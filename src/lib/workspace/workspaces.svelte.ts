@@ -8,7 +8,13 @@ import { Terminals } from "../terminal/terminals.svelte";
 /** The folder's checked-out branch (null when detached), short commit hash and parent branch, guessed or stored. */
 export type BranchInfo = { branch: string | null; head: string; parent: string | null; guessed: boolean };
 
-/** How a file differs from HEAD; untracked files count as added. */
+/** A commit the folder can compare against, as listed by git. */
+export type BaseCommit = { hash: string; short: string; subject: string; kind: "head" | "fork" | "commit" };
+
+/** The picked diff base; HEAD and the fork point follow the repository, a commit stays pinned. */
+export type BaseChoice = { kind: "head" } | { kind: "fork" } | { kind: "commit"; hash: string };
+
+/** How a file differs from the diff base; untracked files count as added. */
 export type Change = "added" | "modified" | "deleted";
 
 /** One open folder with its own editor tabs, terminals, search and sidebar state. */
@@ -22,7 +28,10 @@ export class Workspace {
   /** Null outside a git repository or before its first commit. */
   branch = $state<BranchInfo | null>(null);
   private branchCalls = 0;
-  /** The files under the root changed since HEAD; empty outside a git repository or before its first commit. */
+  base = $state<BaseChoice>({ kind: "head" });
+  commits = $state<BaseCommit[]>([]);
+  private commitsCalls = 0;
+  /** The files under the root changed since the diff base; empty outside a git repository or before its first commit. */
   changes = $state<Map<string, Change>>(new Map());
   /** Set when `changes` may be outdated; the folder's tree rereads them once the folder is focused. */
   changesStale = $state(true);
@@ -43,6 +52,21 @@ export class Workspace {
     if (call === this.branchCalls) this.branch = info;
   }
 
+  /** The revision the tree colors and gutter marks compare against. */
+  get baseRev(): string {
+    if (this.base.kind === "commit") return this.base.hash;
+    const fork = this.base.kind === "fork" && this.commits.find((commit) => commit.kind === "fork");
+    return fork ? fork.hash : "HEAD";
+  }
+
+  /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
+  async refreshCommits() {
+    const call = ++this.commitsCalls;
+    const args = { path: this.root, parent: this.branch?.parent ?? null };
+    const commits = await invoke<BaseCommit[]>("base_commits", args);
+    if (call === this.commitsCalls) this.commits = commits;
+  }
+
   /** Rereads the changed files from git, one run at a time: calls made during a run share one rerun after it. */
   refreshChanges(): Promise<void> {
     this.changesAgain = true;
@@ -54,7 +78,7 @@ export class Workspace {
     try {
       while (this.changesAgain) {
         this.changesAgain = false;
-        const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: "HEAD" });
+        const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: this.baseRev });
         this.changes = new Map(Object.entries(changes ?? {}));
       }
     } finally {

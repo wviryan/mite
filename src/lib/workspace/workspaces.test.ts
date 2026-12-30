@@ -127,3 +127,31 @@ test("lists the deleted files and folders of a folder once each, unless the name
     { name: "dir", path: "/a/dir", is_dir: true, ignored: false, deleted: true },
   ]);
 });
+
+test("the diff base is HEAD, the listed fork point or the picked commit", async () => {
+  const workspace = new Workspace("/a");
+  workspace.base = { kind: "fork" };
+  expect(workspace.baseRev).toBe("HEAD");
+
+  vi.mocked(invoke).mockResolvedValueOnce([
+    { hash: "h3", short: "h3", subject: "three", kind: "head" },
+    { hash: "h2", short: "h2", subject: "two", kind: "fork" },
+  ]);
+  await workspace.refreshCommits();
+  expect(workspace.baseRev).toBe("h2");
+
+  workspace.base = { kind: "commit", hash: "h1" };
+  expect(workspace.baseRev).toBe("h1");
+  workspace.base = { kind: "head" };
+  expect(workspace.baseRev).toBe("HEAD");
+});
+
+test("reads the changes against the chosen base", async () => {
+  const workspace = new Workspace("/a");
+  workspace.base = { kind: "commit", hash: "h1" };
+  vi.mocked(invoke).mockReset().mockResolvedValue({});
+
+  await workspace.refreshChanges();
+
+  expect(invoke).toHaveBeenCalledWith("changes", { path: "/a", base: "h1" });
+});
