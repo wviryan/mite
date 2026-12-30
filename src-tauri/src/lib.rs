@@ -1,5 +1,6 @@
 mod config;
 mod fs;
+mod git;
 mod pty;
 mod root;
 
@@ -22,6 +23,7 @@ pub fn run() {
             fs::list_dir,
             fs::read_file,
             fs::write_file,
+            git::list_worktrees,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

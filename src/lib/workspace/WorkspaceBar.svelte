@@ -1,23 +1,7 @@
 <script module lang="ts">
   import { register } from "../keys/commands";
-  import { pickFolder } from "../root";
   import { workspaces } from "./workspaces.svelte";
 
-  /** The last failure to open a folder, at startup or from the picker. */
-  export const folderStatus = $state({ error: "" });
-
-  /** Asks for a folder and opens it as a tab, or focuses its tab when it is already open. */
-  export async function openFolder() {
-    try {
-      const root = await pickFolder();
-      if (root) workspaces.open(root);
-      folderStatus.error = "";
-    } catch (error) {
-      folderStatus.error = String(error);
-    }
-  }
-
-  register("workspace.open", () => void openFolder());
   // Closing unmounts the folder's terminals, which kills their shells.
   register("workspace.close", () => workspaces.activeRoot && workspaces.close(workspaces.activeRoot));
 </script>

@@ -1,9 +1,9 @@
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
 
 use serde::Serialize;
+
+use crate::git::{git, inside_work_tree};
 
 #[derive(Serialize)]
 pub struct Entry {
@@ -56,30 +56,6 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
     Ok(String::from_utf8_lossy(&out.stdout).split_terminator('\0').map(String::from).collect())
 }
 
-fn inside_work_tree(dir: &Path) -> Result<bool, String> {
-    let out = git(dir, &["rev-parse", "--is-inside-work-tree"], "")?;
-    Ok(out.status.success() && out.stdout.starts_with(b"true"))
-}
-
-fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, String> {
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("git: {e}"))?;
-    // Write from another thread: git may fill its stdout pipe before it has read all of stdin.
-    let mut pipe = child.stdin.take().expect("stdin is piped");
-    let stdin = stdin.to_owned();
-    let writer = std::thread::spawn(move || pipe.write_all(stdin.as_bytes()));
-    let out = child.wait_with_output().map_err(|e| format!("git: {e}"))?;
-    writer.join().expect("stdin writer panicked").map_err(|e| format!("git: {e}"))?;
-    Ok(out)
-}
-
 #[tauri::command]
 pub fn read_file(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| e.to_string())
@@ -94,6 +70,7 @@ pub fn write_file(path: &Path, contents: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::fs;
+    use std::process::Command;
 
     fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();

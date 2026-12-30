@@ -6,7 +6,8 @@
   import { initialRoot } from "./lib/root";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
-  import WorkspaceBar, { folderStatus, openFolder } from "./lib/workspace/WorkspaceBar.svelte";
+  import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
+  import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
   import { workspaces } from "./lib/workspace/workspaces.svelte";
 
   loadKeymap();
@@ -17,6 +18,8 @@
 </script>
 
 <svelte:window onkeydowncapture={dispatchKey} />
+
+<FolderPicker />
 
 <div class="app">
   <WorkspaceBar />
