@@ -5,8 +5,7 @@ use ignore::gitignore::GitignoreBuilder;
 use crate::git::{git, list_worktrees, output};
 
 /// Creates a worktree on a new `branch` cut from the HEAD of `path`, in `<main checkout>-<branch>` beside the main
-/// checkout, records the branch `path` is on, if any, as its parent and copies the main checkout's files listed in
-/// `.worktreeinclude`. Returns the new folder.
+/// checkout, and copies the main checkout's files listed in `.worktreeinclude`. Returns the new folder.
 #[tauri::command(async)]
 pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, String> {
     let worktrees = list_worktrees(path)?;

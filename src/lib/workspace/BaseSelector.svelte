@@ -4,7 +4,7 @@
   // The commit the folder's tree colors and gutter marks compare against.
   let { workspace }: { workspace: Workspace } = $props();
 
-  const prefixes = { head: "HEAD · ", fork: "Fork point · ", commit: "" };
+  const prefixes = { head: "HEAD · ", commit: "" };
   const label = (commit: BaseCommit) => `${prefixes[commit.kind]}${commit.short} ${commit.subject}`;
   // A pinned commit that fell off the list keeps its own entry, by hash.
   const selected = $derived(

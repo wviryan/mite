@@ -128,17 +128,9 @@ test("lists the deleted files and folders of a folder once each, unless the name
   ]);
 });
 
-test("the diff base is HEAD, the listed fork point or the picked commit", async () => {
+test("the diff base is HEAD or the picked commit", async () => {
   const workspace = new Workspace("/a");
-  workspace.base = { kind: "fork" };
   expect(workspace.baseRev).toBe("HEAD");
-
-  vi.mocked(invoke).mockResolvedValueOnce([
-    { hash: "h3", short: "h3", subject: "three", kind: "head" },
-    { hash: "h2", short: "h2", subject: "two", kind: "fork" },
-  ]);
-  await workspace.refreshCommits();
-  expect(workspace.baseRev).toBe("h2");
 
   workspace.base = { kind: "commit", hash: "h1" };
   expect(workspace.baseRev).toBe("h1");
@@ -158,23 +150,21 @@ test("reads the changes against the chosen base", async () => {
 
 test("picking a listed commit sets the base by its kind and selects it", () => {
   const workspace = new Workspace("/a");
-  const [head, fork, commit] = (["head", "fork", "commit"] as const).map((kind) => ({
+  const [head, commit] = (["head", "commit"] as const).map((kind) => ({
     hash: kind,
     short: kind,
     subject: kind,
     kind,
   }));
-  workspace.commits = [head, commit, fork];
+  workspace.commits = [head, commit];
 
   workspace.chooseBase(commit);
   expect(workspace.base).toEqual({ kind: "commit", hash: "commit" });
   expect(workspace.selectedBase).toEqual(commit);
-  workspace.chooseBase(fork);
-  expect(workspace.base).toEqual({ kind: "fork" });
-  expect(workspace.selectedBase).toEqual(fork);
+  workspace.chooseBase(head);
+  expect(workspace.base).toEqual({ kind: "head" });
 
-  // Without a fork point the comparison is with HEAD; a pinned commit no longer listed has no entry.
-  workspace.commits = [head];
+  // A pinned commit no longer listed has no entry.
   expect(workspace.selectedBase).toEqual(head);
   workspace.base = { kind: "commit", hash: "gone" };
   expect(workspace.selectedBase).toBeUndefined();

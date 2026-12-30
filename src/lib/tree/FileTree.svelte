@@ -25,13 +25,11 @@
 
   let { workspace }: { workspace: Workspace } = $props();
 
-  // The offered bases follow HEAD and the parent branch; a base that moved makes the colors outdated.
+  // The offered bases follow HEAD; a base that moved makes the colors outdated.
   const head = $derived(workspace.branch?.head);
-  const parent = $derived(workspace.branch?.parent);
   const baseRev = $derived(workspace.baseRev);
   $effect(() => {
     head;
-    parent;
     untrack(() => workspace.refreshCommits()).catch(
       (error) => (folderStatus.error = `Commits of ${workspace.root}: ${error}`),
     );

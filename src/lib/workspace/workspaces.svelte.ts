@@ -5,14 +5,14 @@ import type { Entry } from "../tree/entry";
 import { Search } from "../search/search.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
 
-/** The folder's checked-out branch (null when detached), short commit hash and parent branch, guessed or stored. */
-export type BranchInfo = { branch: string | null; head: string; parent: string | null; guessed: boolean };
+/** The folder's checked-out branch (null when detached), short commit hash. */
+export type BranchInfo = { branch: string | null; head: string };
 
 /** A commit the folder can compare against, as listed by git. */
-export type BaseCommit = { hash: string; short: string; subject: string; kind: "head" | "fork" | "commit" };
+export type BaseCommit = { hash: string; short: string; subject: string; kind: "head" | "commit" };
 
-/** The picked diff base; HEAD and the fork point follow the repository, a commit stays pinned. */
-export type BaseChoice = { kind: "head" } | { kind: "fork" } | { kind: "commit"; hash: string };
+/** The picked diff base; HEAD follows the repository, a commit stays pinned. */
+export type BaseChoice = { kind: "head" } | { kind: "commit"; hash: string };
 
 /** How a file differs from the diff base; untracked files count as added. */
 export type Change = "added" | "modified" | "deleted";
@@ -54,16 +54,14 @@ export class Workspace {
 
   /** The revision the tree colors and gutter marks compare against. */
   get baseRev(): string {
-    if (this.base.kind === "commit") return this.base.hash;
-    const fork = this.base.kind === "fork" && this.commits.find((commit) => commit.kind === "fork");
-    return fork ? fork.hash : "HEAD";
+    return this.base.kind === "commit" ? this.base.hash : "HEAD";
   }
 
-  /** The listed commit the base stands for: HEAD's without a fork point, none for a pick no longer listed. */
+  /** The listed commit the base stands for: HEAD's leads the list, none for a pick no longer listed. */
   get selectedBase(): BaseCommit | undefined {
     const base = this.base;
     if (base.kind === "commit") return this.commits.find((commit) => commit.hash === base.hash);
-    return this.commits.find((commit) => commit.kind === base.kind) ?? this.commits[0];
+    return this.commits[0];
   }
 
   chooseBase({ kind, hash }: BaseCommit) {
@@ -73,8 +71,7 @@ export class Workspace {
   /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
   async refreshCommits() {
     const call = ++this.commitsCalls;
-    const args = { path: this.root, parent: this.branch?.parent ?? null };
-    const commits = await invoke<BaseCommit[]>("base_commits", args);
+    const commits = await invoke<BaseCommit[]>("base_commits", { path: this.root });
     if (call === this.commitsCalls) this.commits = commits;
   }
 
