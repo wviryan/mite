@@ -1,0 +1,64 @@
+use std::path::Path;
+
+use ignore::WalkBuilder;
+
+/// The one walk over a folder's files, for quick open and search: hidden files are in, only git's ignore
+/// rules apply (not `.ignore` files), also outside a repo, and `.git` is skipped.
+pub fn walker(root: &Path) -> WalkBuilder {
+    let mut walker = WalkBuilder::new(root);
+    walker.hidden(false).ignore(false).require_git(false).filter_entry(|entry| entry.file_name() != ".git");
+    walker
+}
+
+/// Every file under `path`, sorted; what can't be read is left out.
+#[tauri::command]
+pub fn list_files(path: &Path) -> Vec<String> {
+    let mut files: Vec<String> = walker(path)
+        .build()
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| entry.path().to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fs::tests::{folder, repo};
+
+    /// The listed files, relative to the folder.
+    fn listed(root: &Path) -> Vec<String> {
+        let prefix = format!("{}/", root.display());
+        list_files(root).iter().map(|file| file.strip_prefix(&prefix).unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn lists_nested_files_dotfiles_and_linked_files_without_the_git_folder() {
+        let dir = repo(&[("src/deep/a.rs", ""), (".env.example", ""), ("b.txt", "")]);
+        std::os::unix::fs::symlink("b.txt", dir.path().join("link")).unwrap();
+
+        assert_eq!(listed(dir.path()), [".env.example", "b.txt", "link", "src/deep/a.rs"]);
+    }
+
+    #[test]
+    fn skips_what_git_ignores_but_not_what_only_dot_ignore_files_name() {
+        let dir = repo(&[
+            (".gitignore", "*.log\nout/\n"),
+            (".ignore", "kept\n"),
+            ("app.log", ""),
+            ("out/nested/x", ""),
+            ("kept", ""),
+        ]);
+
+        assert_eq!(listed(dir.path()), [".gitignore", ".ignore", "kept"]);
+    }
+
+    #[test]
+    fn follows_gitignore_outside_a_repository() {
+        let dir = folder(&[(".gitignore", "*.log\n"), ("app.log", ""), ("kept", "")]);
+
+        assert_eq!(listed(dir.path()), [".gitignore", "kept"]);
+    }
+}

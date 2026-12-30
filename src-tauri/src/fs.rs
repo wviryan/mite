@@ -67,12 +67,12 @@ pub fn write_file(path: &Path, contents: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::fs;
     use std::process::Command;
 
-    fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
+    pub(crate) fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         for (file, contents) in files {
             let file = dir.path().join(file);
@@ -82,7 +82,7 @@ mod tests {
         dir
     }
 
-    fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
+    pub(crate) fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = folder(files);
         let init = Command::new("git").arg("-C").arg(dir.path()).args(["init", "-q"]).status();
         assert!(init.unwrap().success());

@@ -1,5 +1,6 @@
 mod config;
 mod dialog;
+mod files;
 mod fs;
 mod git;
 mod pty;
@@ -32,6 +33,7 @@ pub fn run() {
             dialog::ask_unsaved,
             dialog::ask_reload,
             config::load_keymap,
+            files::list_files,
             fs::list_dir,
             fs::read_file,
             fs::write_file,
