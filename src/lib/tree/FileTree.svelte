@@ -9,11 +9,32 @@
 </script>
 
 <script lang="ts">
+  import { Channel, invoke } from "@tauri-apps/api/core";
   import { openFile } from "../editor/files.svelte";
+  import { folderStatus } from "../workspace/FolderPicker.svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
 
   let { workspace }: { workspace: Workspace } = $props();
+
+  // Watches the folder while its tree is mounted, i.e. while the folder is open.
+  $effect(() => {
+    const watched = workspace;
+    const onChange = new Channel<string[]>();
+    onChange.onmessage = (paths) => watched.changed(paths);
+    let id: number | undefined;
+    let closed = false;
+    invoke<number>("watch", { path: watched.root, onChange })
+      .then((started) => {
+        id = started;
+        if (closed) invoke("unwatch", { id });
+      })
+      .catch((error) => (folderStatus.error = `Watching ${watched.root}: ${error}`));
+    return () => {
+      closed = true;
+      if (id !== undefined) invoke("unwatch", { id });
+    };
+  });
 
   const root: Entry = $derived({
     name: workspace.root.split("/").pop() || workspace.root,

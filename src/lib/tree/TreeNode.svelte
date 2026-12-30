@@ -15,6 +15,20 @@
   let { entry, workspace, onopen, expanded = false, depth = 0 }: Props = $props();
 
   let open = $state(untrack(() => expanded));
+  let children = $state<Entry[]>([]);
+  let error = $state<string | null>(null);
+
+  // Lists the folder while open and again whenever it changes on disk; children keep their own open state.
+  $effect(() => {
+    if (!open) return;
+    workspace.dirVersion(entry.path);
+    let current = true;
+    invoke<Entry[]>("list_dir", { path: entry.path }).then(
+      (listed) => current && ((children = listed), (error = null)),
+      (e) => current && (error = String(e)),
+    );
+    return () => (current = false);
+  });
 
   function click() {
     if (entry.is_dir) open = !open;
@@ -28,13 +42,13 @@
   </button>
   {#if open}
     <ul>
-      {#await invoke<Entry[]>("list_dir", { path: entry.path }) then children}
+      {#if error}
+        <li>{error}</li>
+      {:else}
         {#each children.filter((c) => workspace.showIgnored || !c.ignored) as child (child.path)}
           <TreeNode entry={child} {workspace} {onopen} depth={depth + 1} />
         {/each}
-      {:catch error}
-        <li>{error}</li>
-      {/await}
+      {/if}
     </ul>
   {/if}
 </li>

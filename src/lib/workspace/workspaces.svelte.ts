@@ -1,3 +1,4 @@
+import { SvelteMap } from "svelte/reactivity";
 import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
 
@@ -7,9 +8,27 @@ export class Workspace {
   readonly tabs = new Tabs();
   readonly terminals = new Terminals();
   showIgnored = $state(true);
+  private dirVersions = new SvelteMap<string, number>();
+  private rescans = $state(0);
 
   constructor(root: string) {
     this.root = root;
+  }
+
+  /** Changes whenever the listing of the folder `dir` may have changed on disk. */
+  dirVersion(dir: string): number {
+    return this.rescans + (this.dirVersions.get(dir) ?? 0);
+  }
+
+  /** Marks the folders holding `paths` as changed; the root itself means every folder. */
+  changed(paths: string[]) {
+    for (const path of paths) {
+      if (path === this.root) this.rescans++;
+      else {
+        const dir = path.slice(0, path.lastIndexOf("/"));
+        this.dirVersions.set(dir, (this.dirVersions.get(dir) ?? 0) + 1);
+      }
+    }
   }
 }
 

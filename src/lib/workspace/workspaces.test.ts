@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
-import { Workspaces } from "./workspaces.svelte";
+import { Workspace, Workspaces } from "./workspaces.svelte";
 
 test("opening a folder twice keeps one workspace and focuses it", () => {
   const workspaces = new Workspaces();
@@ -64,4 +64,26 @@ test("unsaved lists the dirty tabs of every workspace", () => {
     ["/a", "/a/dirty"],
     ["/b", "/b/dirty"],
   ]);
+});
+
+test("a change batch bumps the folders holding the changed paths only", () => {
+  const workspace = new Workspace("/a");
+  const before = (dir: string) => workspace.dirVersion(dir);
+  const [root, sub, other, file] = ["/a", "/a/sub", "/a/other", "/a/sub/f"].map(before);
+
+  workspace.changed(["/a/sub/f", "/a/g"]);
+
+  expect(workspace.dirVersion("/a")).not.toBe(root);
+  expect(workspace.dirVersion("/a/sub")).not.toBe(sub);
+  expect(workspace.dirVersion("/a/other")).toBe(other);
+  expect(workspace.dirVersion("/a/sub/f")).toBe(file);
+});
+
+test("a change of the root itself bumps every folder", () => {
+  const workspace = new Workspace("/a");
+  const deep = workspace.dirVersion("/a/x/y");
+
+  workspace.changed(["/a"]);
+
+  expect(workspace.dirVersion("/a/x/y")).not.toBe(deep);
 });
