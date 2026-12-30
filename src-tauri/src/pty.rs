@@ -1,0 +1,199 @@
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use tauri::State;
+use tauri::ipc::{Channel, InvokeResponseBody};
+
+/// Shell sessions by id, each a pty whose output a reader thread forwards until the shell exits.
+#[derive(Default)]
+pub struct Ptys {
+    next_id: AtomicU32,
+    sessions: Mutex<HashMap<u32, Session>>,
+}
+
+struct Session {
+    master: Box<dyn MasterPty + Send>,
+    writer: Box<dyn Write + Send>,
+    child: Box<dyn Child + Send + Sync>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Ptys {
+    /// Starts `command` in a new pty; `on_data` gets each chunk of output, and is dropped when the output ends.
+    fn spawn(
+        &self,
+        command: CommandBuilder,
+        cols: u16,
+        rows: u16,
+        mut on_data: impl FnMut(Vec<u8>) + Send + 'static,
+    ) -> Result<u32, String> {
+        let pair = native_pty_system()
+            .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .map_err(|e| e.to_string())?;
+        let child = pair.slave.spawn_command(command).map_err(|e| e.to_string())?;
+        // The output only ends once every handle on the slave side is closed, ours included.
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            while let Ok(n @ 1..) = reader.read(&mut buf) {
+                on_data(buf[..n].to_vec());
+            }
+        });
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let session = Session { master: pair.master, writer, child };
+        self.sessions.lock().unwrap().insert(id, session);
+        Ok(id)
+    }
+
+    fn write(&self, id: u32, data: &[u8]) -> Result<(), String> {
+        let mut sessions = self.sessions.lock().unwrap();
+        let session = sessions.get_mut(&id).ok_or_else(|| format!("no shell {id}"))?;
+        session.writer.write_all(data).map_err(|e| e.to_string())
+    }
+
+    fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String> {
+        let sessions = self.sessions.lock().unwrap();
+        let session = sessions.get(&id).ok_or_else(|| format!("no shell {id}"))?;
+        session
+            .master
+            .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .map_err(|e| e.to_string())
+    }
+
+    /// Kills the shell; its output ends, so the reader thread stops. Unknown ids are already gone.
+    fn kill(&self, id: u32) {
+        let session = self.sessions.lock().unwrap().remove(&id);
+        drop(session);
+    }
+
+    /// Kills every shell, for when the window closes.
+    pub fn kill_all(&self) {
+        let sessions = std::mem::take(&mut *self.sessions.lock().unwrap());
+        drop(sessions);
+    }
+}
+
+/// The user's login shell in `cwd`; output arrives on `on_data` as raw bytes.
+#[tauri::command]
+pub fn pty_spawn(
+    ptys: State<Ptys>,
+    cwd: &Path,
+    cols: u16,
+    rows: u16,
+    on_data: Channel,
+) -> Result<u32, String> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let mut command = CommandBuilder::new(shell);
+    command.arg("-l");
+    command.cwd(cwd);
+    command.env("TERM", "xterm-256color");
+    ptys.spawn(command, cols, rows, move |data| {
+        let _ = on_data.send(InvokeResponseBody::Raw(data));
+    })
+}
+
+#[tauri::command]
+pub fn pty_write(ptys: State<Ptys>, id: u32, data: String) -> Result<(), String> {
+    ptys.write(id, data.as_bytes())
+}
+
+#[tauri::command]
+pub fn pty_resize(ptys: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), String> {
+    ptys.resize(id, cols, rows)
+}
+
+#[tauri::command]
+pub fn pty_kill(ptys: State<Ptys>, id: u32) {
+    ptys.kill(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    fn sh(script: &str) -> CommandBuilder {
+        let mut command = CommandBuilder::new("/bin/sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    fn spawn(ptys: &Ptys, command: CommandBuilder) -> (u32, Receiver<Vec<u8>>) {
+        let (tx, rx) = mpsc::channel();
+        let id = ptys.spawn(command, 80, 24, move |data| tx.send(data).unwrap()).unwrap();
+        (id, rx)
+    }
+
+    /// All output until the reader drops its callback; panics if that takes over 5 s.
+    fn output_until_end(rx: &Receiver<Vec<u8>>) -> String {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut out = Vec::new();
+        loop {
+            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(data) => out.extend(data),
+                Err(RecvTimeoutError::Disconnected) => return String::from_utf8_lossy(&out).into(),
+                Err(RecvTimeoutError::Timeout) => panic!("output never ended: {:?}", String::from_utf8_lossy(&out)),
+            }
+        }
+    }
+
+    #[test]
+    fn forwards_shell_output() {
+        let ptys = Ptys::default();
+        let (_, rx) = spawn(&ptys, sh("echo hi"));
+
+        assert!(output_until_end(&rx).contains("hi"));
+    }
+
+    #[test]
+    fn written_input_reaches_the_shell() {
+        let ptys = Ptys::default();
+        let (id, rx) = spawn(&ptys, sh("read line; echo got-$line"));
+
+        ptys.write(id, b"abc\r").unwrap();
+
+        assert!(output_until_end(&rx).contains("got-abc"));
+    }
+
+    #[test]
+    fn resize_reaches_the_shell() {
+        let ptys = Ptys::default();
+        let (id, rx) = spawn(&ptys, sh("read _; stty size"));
+
+        ptys.resize(id, 100, 30).unwrap();
+        ptys.write(id, b"\r").unwrap();
+
+        assert!(output_until_end(&rx).contains("30 100"));
+    }
+
+    #[test]
+    fn kill_ends_the_output() {
+        let ptys = Ptys::default();
+        let (id, rx) = spawn(&ptys, sh("sleep 30"));
+
+        ptys.kill(id);
+
+        output_until_end(&rx);
+    }
+
+    #[test]
+    fn unknown_session_is_an_error() {
+        let ptys = Ptys::default();
+
+        assert!(ptys.write(7, b"x").is_err());
+    }
+}
