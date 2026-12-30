@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { syntaxHighlighting } from "@codemirror/language";
+import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { basicSetup } from "codemirror";
+import { languageFor } from "./language";
 import { Tabs } from "./tabs.svelte";
 
 export const tabs = new Tabs();
@@ -11,7 +14,7 @@ export const editorStatus = $state({ error: "" });
 // Cmd+S; moves into the keymap with item 5. Undo, redo, copy and paste come from basicSetup.
 const saveKey = keymap.of([{ key: "Mod-s", run: () => (void saveActive(), true) }]);
 
-// Cursor, selection and gutter readable on the dark app background; syntax colours come with item 4.
+// Cursor, selection and gutter readable on the dark app background; syntax colours from One Dark.
 const darkTheme = EditorView.theme(
   {
     "&": { height: "100%", fontSize: "13px" },
@@ -24,12 +27,15 @@ const darkTheme = EditorView.theme(
   },
   { dark: true },
 );
+const highlighting = syntaxHighlighting(oneDarkHighlightStyle);
 
 export async function openFile(path: string) {
   if (tabs.focus(path)) return;
   await report(async () => {
-    const doc = await invoke<string>("read_file", { path });
-    tabs.open(path, EditorState.create({ doc, extensions: [basicSetup, darkTheme, saveKey] }));
+    // The language pack loads before the state exists, so every tab is highlighted from its first frame.
+    const [doc, language] = await Promise.all([invoke<string>("read_file", { path }), languageFor(path)?.load()]);
+    const extensions = [basicSetup, darkTheme, highlighting, saveKey, language ?? []];
+    tabs.open(path, EditorState.create({ doc, extensions }));
   });
 }
 
