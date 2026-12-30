@@ -3,10 +3,16 @@
   import { untrack } from "svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
-  import { treeView } from "./view.svelte";
+  import type { Workspace } from "../workspace/workspaces.svelte";
 
-  type Props = { entry: Entry; onopen: (path: string) => void; expanded?: boolean; depth?: number };
-  let { entry, onopen, expanded = false, depth = 0 }: Props = $props();
+  type Props = {
+    entry: Entry;
+    workspace: Workspace;
+    onopen: (path: string) => void;
+    expanded?: boolean;
+    depth?: number;
+  };
+  let { entry, workspace, onopen, expanded = false, depth = 0 }: Props = $props();
 
   let open = $state(untrack(() => expanded));
 
@@ -23,8 +29,8 @@
   {#if open}
     <ul>
       {#await invoke<Entry[]>("list_dir", { path: entry.path }) then children}
-        {#each children.filter((c) => treeView.showIgnored || !c.ignored) as child (child.path)}
-          <TreeNode entry={child} {onopen} depth={depth + 1} />
+        {#each children.filter((c) => workspace.showIgnored || !c.ignored) as child (child.path)}
+          <TreeNode entry={child} {workspace} {onopen} depth={depth + 1} />
         {/each}
       {:catch error}
         <li>{error}</li>

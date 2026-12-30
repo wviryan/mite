@@ -1,34 +1,52 @@
 <script lang="ts">
   import { dispatchKey, keymapStatus, loadKeymap } from "./lib/keys/bindings.svelte";
   import Editor from "./lib/editor/Editor.svelte";
-  import { editorStatus, openFile } from "./lib/editor/files.svelte";
+  import { editorStatus } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
+  import { rootPath } from "./lib/root";
   import { terminals } from "./lib/terminal/terminals.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
+  import { workspaces } from "./lib/workspace/workspaces.svelte";
+
+  let startupError = $state("");
+  const workspace = $derived(workspaces.active);
 
   loadKeymap();
+  rootPath.then(
+    (root) => root && workspaces.open(root),
+    (error) => (startupError = String(error)),
+  );
 </script>
 
 <svelte:window onkeydowncapture={dispatchKey} />
 
 <div class="app">
-  <FileTree onopen={openFile} />
-  <main>
-    <!-- Editor and terminals take turns in the main area; both stay mounted so tabs and shells survive a switch. -->
-    <div class={["editor", { hidden: terminals.shown }]}>
-      <TabBar />
-      <Editor />
-    </div>
-    <TerminalTabs />
-    {#if editorStatus.error}
-      <p>{editorStatus.error}</p>
-    {/if}
-    {#if keymapStatus.error}
-      <p>keybindings.json: {keymapStatus.error}</p>
-    {/if}
-  </main>
+  {#if workspace}
+    <FileTree {workspace} />
+    <main>
+      <!-- Editor and terminals take turns in the main area; both stay mounted so tabs and shells survive a switch. -->
+      <div class={["editor", { hidden: terminals.shown }]}>
+        <TabBar {workspace} />
+        <Editor {workspace} />
+      </div>
+      <TerminalTabs />
+      {@render messages()}
+    </main>
+  {:else}
+    <nav><p class="empty">{startupError || "No folder open"}</p></nav>
+    <main>{@render messages()}</main>
+  {/if}
 </div>
+
+{#snippet messages()}
+  {#if editorStatus.error}
+    <p>{editorStatus.error}</p>
+  {/if}
+  {#if keymapStatus.error}
+    <p>keybindings.json: {keymapStatus.error}</p>
+  {/if}
+{/snippet}
 
 <style>
   :global(body) {
@@ -76,5 +94,10 @@
     padding: 4px 8px;
     font-size: 12px;
     color: #f48771;
+  }
+
+  .empty {
+    color: inherit;
+    font-size: 13px;
   }
 </style>

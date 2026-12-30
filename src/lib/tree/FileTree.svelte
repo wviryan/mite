@@ -1,32 +1,32 @@
-<script lang="ts">
+<script module lang="ts">
   import { register } from "../keys/commands";
+  import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
+
+  register("tree.toggleIgnored", () => {
+    const workspace = workspaces.active;
+    if (workspace) workspace.showIgnored = !workspace.showIgnored;
+  });
+</script>
+
+<script lang="ts">
+  import { openFile } from "../editor/files.svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
-  import { rootPath } from "../root";
-  import { treeView } from "./view.svelte";
 
-  let { onopen }: { onopen: (path: string) => void } = $props();
+  let { workspace }: { workspace: Workspace } = $props();
 
-  async function loadRoot(): Promise<Entry | null> {
-    const path = await rootPath;
-    return path === null ? null : { name: path.split("/").pop() || path, path, is_dir: true, ignored: false };
-  }
-
-  $effect(() => register("tree.toggleIgnored", () => (treeView.showIgnored = !treeView.showIgnored)));
+  const root: Entry = $derived({
+    name: workspace.root.split("/").pop() || workspace.root,
+    path: workspace.root,
+    is_dir: true,
+    ignored: false,
+  });
 </script>
 
 <nav>
-  {#await loadRoot() then root}
-    {#if root}
-      <ul>
-        <TreeNode entry={root} {onopen} expanded />
-      </ul>
-    {:else}
-      <p>No folder open</p>
-    {/if}
-  {:catch error}
-    <p>{error}</p>
-  {/await}
+  <ul>
+    <TreeNode entry={root} {workspace} onopen={(path) => openFile(workspace, path)} expanded />
+  </ul>
 </nav>
 
 <style>
@@ -39,9 +39,5 @@
   ul {
     margin: 0;
     padding: 4px 0;
-  }
-
-  p {
-    padding: 0 8px;
   }
 </style>

@@ -6,9 +6,8 @@ import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { register } from "../keys/commands";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
-import { Tabs } from "./tabs.svelte";
+import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
-export const tabs = new Tabs();
 /** The last failed open or save, shown under the editor until the next one succeeds. */
 export const editorStatus = $state({ error: "" });
 
@@ -29,7 +28,9 @@ const darkTheme = EditorView.theme(
 );
 const highlighting = syntaxHighlighting(oneDarkHighlightStyle);
 
-export async function openFile(path: string) {
+/** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there. */
+export async function openFile(workspace: Workspace, path: string) {
+  const { tabs } = workspace;
   if (tabs.focus(path)) return;
   await report(async () => {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
@@ -40,8 +41,9 @@ export async function openFile(path: string) {
 }
 
 async function saveActive() {
-  const tab = tabs.active;
-  if (!tab) return;
+  const tabs = workspaces.active?.tabs;
+  const tab = tabs?.active;
+  if (!tabs || !tab) return;
   const { path } = tab;
   const doc = tab.state.doc;
   await report(async () => {
