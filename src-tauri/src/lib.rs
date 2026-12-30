@@ -46,6 +46,8 @@ pub fn run() {
             search::replace_in_files,
             git::list_worktrees,
             git::branch_info,
+            git::changes,
+            git::base_text,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

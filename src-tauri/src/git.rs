@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -84,6 +85,60 @@ fn guess_parent(dir: &Path) -> Result<Option<String>, String> {
         }
     }
     Ok(best.map(|(_, branch)| branch))
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Change {
+    Added,
+    Modified,
+    Deleted,
+}
+
+/// How the files under `path` differ from HEAD, untracked ones counting as added; keys are spelled under `path`.
+/// Outside a git work tree, or before the first commit, there is none.
+#[tauri::command]
+pub fn changes(path: &Path) -> Result<Option<HashMap<PathBuf, Change>>, String> {
+    if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", "HEAD"])?.is_none() {
+        return Ok(None);
+    }
+    // Status names files from the repository root, so `path`'s place in it is cut off again.
+    let prefix = output(path, &["rev-parse", "--show-prefix"])?.unwrap_or_default();
+    // No optional locks: status must not rewrite the index under a running git command or wake the watcher.
+    let out = git(
+        path,
+        &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", "."],
+        "",
+    )?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    let mut changes = HashMap::new();
+    for entry in String::from_utf8_lossy(&out.stdout).split_terminator('\0') {
+        let (code, file) = entry.split_at(3);
+        let change = match code.trim_end_matches(' ') {
+            "??" => Change::Added,
+            // Staged and then removed again: neither in HEAD nor on disk.
+            "AD" => continue,
+            // Deleted on one side of a merge: the file is still there.
+            "UD" | "DU" => Change::Modified,
+            c if c.contains('D') => Change::Deleted,
+            c if c.starts_with('A') => Change::Added,
+            _ => Change::Modified,
+        };
+        // A nested repository is listed as a folder, with a trailing slash.
+        let file = file.strip_prefix(&prefix).unwrap_or(file).trim_end_matches('/');
+        changes.insert(path.join(file), change);
+    }
+    Ok(Some(changes))
+}
+
+/// The content of `file`, a file under `path`, as committed at HEAD; none when HEAD lacks it or it isn't UTF-8.
+#[tauri::command]
+pub fn base_text(path: &Path, file: &Path) -> Result<Option<String>, String> {
+    let file = file.strip_prefix(path).map_err(|e| format!("{}: {e}", file.display()))?;
+    let out = git(path, &["cat-file", "blob", &format!("HEAD:./{}", file.display())], "")?;
+    Ok(out.status.success().then(|| String::from_utf8(out.stdout).ok()).flatten())
 }
 
 /// Trimmed stdout of a git command that succeeded with output; none when it failed or printed nothing.
@@ -214,4 +269,69 @@ mod tests {
 
         assert_eq!(list_worktrees(dir.path()).unwrap(), []);
     }
+
+    /// A repository with one commit holding `kept`, `edited`, `removed` and `sub/with space`.
+    fn committed() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        run(repo, &["init", "-q"]);
+        std::fs::create_dir(repo.join("sub")).unwrap();
+        for file in ["kept", "edited", "removed", "sub/with space"] {
+            std::fs::write(repo.join(file), "old\n").unwrap();
+        }
+        run(repo, &["add", "."]);
+        commit(repo, "one");
+        dir
+    }
+
+    #[test]
+    fn reports_added_modified_and_deleted_files_under_the_folder() {
+        let dir = committed();
+        let repo = dir.path();
+        std::fs::write(repo.join("edited"), "new\n").unwrap();
+        std::fs::write(repo.join("sub/with space"), "new\n").unwrap();
+        std::fs::remove_file(repo.join("removed")).unwrap();
+        std::fs::write(repo.join("staged"), "").unwrap();
+        run(repo, &["add", "staged"]);
+        std::fs::write(repo.join("sub/untracked"), "").unwrap();
+
+        assert_eq!(
+            changes(repo).unwrap().unwrap(),
+            HashMap::from([
+                (repo.join("edited"), Change::Modified),
+                (repo.join("sub/with space"), Change::Modified),
+                (repo.join("removed"), Change::Deleted),
+                (repo.join("staged"), Change::Added),
+                (repo.join("sub/untracked"), Change::Added),
+            ])
+        );
+        assert_eq!(
+            changes(&repo.join("sub")).unwrap().unwrap(),
+            HashMap::from([
+                (repo.join("sub/with space"), Change::Modified),
+                (repo.join("sub/untracked"), Change::Added),
+            ])
+        );
+    }
+
+    #[test]
+    fn no_changes_to_report_without_a_commit_to_compare_with() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(changes(dir.path()).unwrap(), None);
+
+        run(dir.path(), &["init", "-q"]);
+        assert_eq!(changes(dir.path()).unwrap(), None);
+    }
+
+    #[test]
+    fn base_text_is_the_committed_content_of_a_file() {
+        let dir = committed();
+        let sub = dir.path().join("sub");
+        std::fs::write(sub.join("with space"), "new\n").unwrap();
+        std::fs::write(sub.join("untracked"), "new\n").unwrap();
+
+        assert_eq!(base_text(&sub, &sub.join("with space")).unwrap().as_deref(), Some("old\n"));
+        assert_eq!(base_text(&sub, &sub.join("untracked")).unwrap(), None);
+    }
+
 }
