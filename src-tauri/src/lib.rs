@@ -6,6 +6,7 @@ mod git;
 mod pty;
 mod quit;
 mod root;
+mod search;
 mod watch;
 
 use tauri::{Manager, WindowEvent};
@@ -16,6 +17,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(pty::Ptys::default())
         .manage(watch::Watchers::default())
+        .manage(search::Searches::default())
         .menu(quit::menu)
         .on_menu_event(quit::on_menu_event)
         .on_window_event(|window, event| match event {
@@ -37,6 +39,8 @@ pub fn run() {
             fs::list_dir,
             fs::read_file,
             fs::write_file,
+            search::search,
+            search::cancel_search,
             git::list_worktrees,
             git::branch_info,
             pty::pty_spawn,
