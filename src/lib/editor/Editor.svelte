@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { redo, undo } from "@codemirror/commands";
   import { EditorView } from "@codemirror/view";
+  import { register } from "../keys/commands";
   import { tabs } from "./files.svelte";
 
   let host: HTMLDivElement;
@@ -14,7 +16,14 @@
         if (tabs.activePath) tabs.update(tabs.activePath, view.state);
       },
     });
-    return () => view?.destroy();
+    const unregister = [
+      register("edit.undo", () => view && undo(view)),
+      register("edit.redo", () => view && redo(view)),
+    ];
+    return () => {
+      unregister.forEach((off) => off());
+      view?.destroy();
+    };
   });
 
   // Switching tabs swaps in that tab's whole state, so its undo history and cursor come back with it.

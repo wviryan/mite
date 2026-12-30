@@ -1,9 +1,14 @@
 <script lang="ts">
+  import { dispatchKey, keymapStatus, loadKeymap } from "./lib/keys/bindings.svelte";
   import Editor from "./lib/editor/Editor.svelte";
   import { editorStatus, openFile } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
+
+  loadKeymap();
 </script>
+
+<svelte:window onkeydowncapture={dispatchKey} />
 
 <div class="app">
   <FileTree onopen={openFile} />
@@ -12,6 +17,9 @@
     <Editor />
     {#if editorStatus.error}
       <p>{editorStatus.error}</p>
+    {/if}
+    {#if keymapStatus.error}
+      <p>keybindings.json: {keymapStatus.error}</p>
     {/if}
   </main>
 </div>
@@ -36,7 +44,7 @@
 
   main {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto 1fr auto auto;
     min-width: 0;
   }
 

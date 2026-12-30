@@ -1,3 +1,4 @@
+mod config;
 mod fs;
 mod root;
 
@@ -7,6 +8,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             root::get_root,
+            config::load_keymap,
             fs::list_dir,
             fs::read_file,
             fs::write_file

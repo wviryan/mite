@@ -1,0 +1,58 @@
+import { expect, test } from "vitest";
+import { chordOf, commandFor, conflicts, parseChord, withOverrides } from "./keymap";
+
+const key = (code: string, key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
+  code,
+  key,
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
+  ...mods,
+});
+
+test("chords normalise modifier names, order and case", () => {
+  expect(parseChord("shift+cmd+z")).toBe("Cmd+Shift+Z");
+  expect(parseChord("Option+Control+Command+.")).toBe("Cmd+Ctrl+Alt+.");
+  expect(parseChord("Ctrl+Enter")).toBe("Ctrl+Enter");
+});
+
+test("chords without a key or with an unknown modifier are rejected", () => {
+  expect(() => parseChord("Cmd+Shift")).toThrow();
+  expect(() => parseChord("Hyper+S")).toThrow();
+  expect(() => parseChord("Cmd+S+T")).toThrow();
+});
+
+test("key events map to chords by physical key, keeping Cmd and Ctrl apart", () => {
+  expect(chordOf(key("KeyS", "s", { metaKey: true }))).toBe("Cmd+S");
+  expect(chordOf(key("KeyS", "s", { ctrlKey: true }))).toBe("Ctrl+S");
+  expect(chordOf(key("KeyZ", "Z", { metaKey: true, shiftKey: true }))).toBe("Cmd+Shift+Z");
+  expect(chordOf(key("Period", ">", { metaKey: true, shiftKey: true }))).toBe("Cmd+Shift+.");
+  expect(chordOf(key("Enter", "Enter", { shiftKey: true }))).toBe("Shift+Enter");
+});
+
+test("a lone modifier press is no chord", () => {
+  expect(chordOf(key("MetaLeft", "Meta", { metaKey: true }))).toBeNull();
+});
+
+test("overrides replace the default chord of their command and keep the rest", () => {
+  const { keymap, errors } = withOverrides({ "file.save": "Cmd+S", "edit.undo": "Cmd+Z" }, { "file.save": "ctrl+s" });
+
+  expect(keymap).toEqual({ "file.save": "Ctrl+S", "edit.undo": "Cmd+Z" });
+  expect(errors).toEqual([]);
+  expect(commandFor(keymap, "Ctrl+S")).toBe("file.save");
+  expect(commandFor(keymap, "Cmd+S")).toBeUndefined();
+});
+
+test("an invalid override is reported and its command keeps the default", () => {
+  const { keymap, errors } = withOverrides({ "file.save": "Cmd+S" }, { "file.save": "Cmd+" });
+
+  expect(keymap).toEqual({ "file.save": "Cmd+S" });
+  expect(errors).toHaveLength(1);
+});
+
+test("conflicts list chords bound to more than one command", () => {
+  const keymap = { "file.save": "Cmd+S", "edit.redo": "Cmd+S", "edit.undo": "Cmd+Z" };
+
+  expect(conflicts(keymap)).toEqual([{ chord: "Cmd+S", commands: ["file.save", "edit.redo"] }]);
+});

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { register } from "../keys/commands";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
   import { treeView } from "./view.svelte";
@@ -11,16 +12,8 @@
     return path === null ? null : { name: path.split("/").pop() || path, path, is_dir: true, ignored: false };
   }
 
-  // Cmd+Shift+. like Finder's hidden-files toggle; moves into the keymap with item 5.
-  function keydown(event: KeyboardEvent) {
-    if (event.metaKey && event.shiftKey && event.code === "Period") {
-      event.preventDefault();
-      treeView.showIgnored = !treeView.showIgnored;
-    }
-  }
+  $effect(() => register("tree.toggleIgnored", () => (treeView.showIgnored = !treeView.showIgnored)));
 </script>
-
-<svelte:window onkeydown={keydown} />
 
 <nav>
   {#await loadRoot() then root}
