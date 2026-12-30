@@ -48,6 +48,7 @@ pub fn run() {
             git::branch_info,
             git::changes,
             git::base_text,
+            git::base_commits,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

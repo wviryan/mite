@@ -89,6 +89,59 @@ fn guess_parent(dir: &Path) -> Result<Option<String>, String> {
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
+pub enum BaseKind {
+    Head,
+    Fork,
+    Commit,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct BaseCommit {
+    hash: String,
+    short: String,
+    subject: String,
+    kind: BaseKind,
+}
+
+/// The commits the folder at `path` can compare against: HEAD, then the fork point from `parent` and the commits
+/// between the two, newest first; only HEAD when it is the fork point. Without a fork point, the last 50 commits.
+/// Outside a git work tree, or before the first commit, the list is empty.
+#[tauri::command]
+pub fn base_commits(path: &Path, parent: Option<String>) -> Result<Vec<BaseCommit>, String> {
+    if !inside_work_tree(path)? {
+        return Ok(Vec::new());
+    }
+    let Some(head) = output(path, &["rev-parse", "--verify", "-q", "HEAD"])? else { return Ok(Vec::new()) };
+    let fork = match parent {
+        Some(parent) => output(path, &["merge-base", "HEAD", &parent])?,
+        None => None,
+    };
+    let Some(fork) = fork else { return log(path, &["-n", "50"]) };
+    let mut commits = log(path, &["-n", "1", &head])?;
+    if fork != head {
+        commits.extend(log(path, &["-n", "1", &fork])?.into_iter().map(|c| BaseCommit { kind: BaseKind::Fork, ..c }));
+        // The first of the range is HEAD, already listed.
+        commits.extend(log(path, &["-n", "100", &format!("{fork}..HEAD")])?.into_iter().skip(1));
+    }
+    Ok(commits)
+}
+
+/// The commits `git log` selects with `range`, newest first, HEAD marked as such.
+fn log(dir: &Path, range: &[&str]) -> Result<Vec<BaseCommit>, String> {
+    let head = output(dir, &["rev-parse", "HEAD"])?;
+    let format = ["log", "--no-show-signature", "--format=%H%x00%h%x00%s"];
+    let out = list(dir, &[&format[..], range].concat())?;
+    let commits = out.lines().filter_map(|line| {
+        let mut fields = line.splitn(3, '\0');
+        let (hash, short, subject) = (fields.next()?, fields.next()?, fields.next()?);
+        let kind = if head.as_deref() == Some(hash) { BaseKind::Head } else { BaseKind::Commit };
+        Some(BaseCommit { hash: hash.to_owned(), short: short.to_owned(), subject: subject.to_owned(), kind })
+    });
+    Ok(commits.collect())
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
 pub enum Change {
     Added,
     Modified,
@@ -377,5 +430,49 @@ mod tests {
                 (repo.join("edited"), Change::Modified),
             ])
         );
+    }
+
+    fn picks(dir: &Path, parent: Option<&str>) -> Vec<(BaseKind, String)> {
+        let commits = base_commits(dir, parent.map(String::from)).unwrap();
+        commits.into_iter().map(|c| (c.kind, c.subject)).collect()
+    }
+
+    #[test]
+    fn offers_head_the_fork_point_and_the_commits_between_as_bases() {
+        let dir = branches();
+        let repo = dir.path();
+        let pick = |kind, subject: &str| (kind, subject.to_owned());
+
+        assert_eq!(picks(repo, Some("main")), [pick(BaseKind::Head, "three"), pick(BaseKind::Fork, "two")]);
+        // `sub` contains HEAD, so HEAD is the fork point.
+        assert_eq!(picks(repo, Some("sub")), [pick(BaseKind::Head, "three")]);
+
+        commit(repo, "five");
+        assert_eq!(
+            picks(repo, Some("main")),
+            [pick(BaseKind::Head, "five"), pick(BaseKind::Fork, "two"), pick(BaseKind::Commit, "three")]
+        );
+
+        let head = &base_commits(repo, None).unwrap()[0];
+        assert!(head.hash.starts_with(&head.short) && head.hash.len() > head.short.len());
+    }
+
+    #[test]
+    fn offers_the_last_commits_as_bases_without_a_fork_point() {
+        let dir = branches();
+        let history = [(BaseKind::Head, "three"), (BaseKind::Commit, "two"), (BaseKind::Commit, "one")]
+            .map(|(kind, subject)| (kind, subject.to_owned()));
+
+        assert_eq!(picks(dir.path(), None), history);
+        assert_eq!(picks(dir.path(), Some("no-such-branch")), history);
+    }
+
+    #[test]
+    fn offers_no_bases_without_a_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(picks(dir.path(), None), []);
+
+        run(dir.path(), &["init", "-q"]);
+        assert_eq!(picks(dir.path(), None), []);
     }
 }
