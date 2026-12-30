@@ -108,7 +108,9 @@
     padding: 2px 8px;
   }
 
+  /* As wide as the longest row, so deeply nested names can be scrolled to. */
   ul {
+    min-width: max-content;
     margin: 0;
     padding: 4px 0;
   }

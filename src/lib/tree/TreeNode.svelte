@@ -80,7 +80,7 @@
 
   button {
     display: flex;
-    width: 100%;
+    min-width: 100%;
     padding: 2px 8px;
     border: 0;
     color: inherit;

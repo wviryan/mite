@@ -97,6 +97,12 @@
 {/snippet}
 
 <style>
+  /* The page itself never scrolls or bounces; the panes scroll on their own. */
+  :global(html, body) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   :global(body) {
     margin: 0;
     font-family: system-ui, sans-serif;
