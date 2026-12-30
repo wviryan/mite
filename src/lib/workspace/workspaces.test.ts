@@ -155,3 +155,27 @@ test("reads the changes against the chosen base", async () => {
 
   expect(invoke).toHaveBeenCalledWith("changes", { path: "/a", base: "h1" });
 });
+
+test("picking a listed commit sets the base by its kind and selects it", () => {
+  const workspace = new Workspace("/a");
+  const [head, fork, commit] = (["head", "fork", "commit"] as const).map((kind) => ({
+    hash: kind,
+    short: kind,
+    subject: kind,
+    kind,
+  }));
+  workspace.commits = [head, commit, fork];
+
+  workspace.chooseBase(commit);
+  expect(workspace.base).toEqual({ kind: "commit", hash: "commit" });
+  expect(workspace.selectedBase).toEqual(commit);
+  workspace.chooseBase(fork);
+  expect(workspace.base).toEqual({ kind: "fork" });
+  expect(workspace.selectedBase).toEqual(fork);
+
+  // Without a fork point the comparison is with HEAD; a pinned commit no longer listed has no entry.
+  workspace.commits = [head];
+  expect(workspace.selectedBase).toEqual(head);
+  workspace.base = { kind: "commit", hash: "gone" };
+  expect(workspace.selectedBase).toBeUndefined();
+});

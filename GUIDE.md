@@ -48,11 +48,12 @@ Esc closes.
 
 ### Git changes
 
-In a git repository with a commit, changes since the last commit are marked:
+In a git repository with a commit, changes are marked against a base commit, the last one (HEAD) by default. The
+picker above the tree switches the folder's base to the fork point with the parent branch or to an earlier commit:
 
 - The tree colors new files green and changed files yellow, and folders holding changes yellow.
 - The editor's left margin shows a green bar beside added lines, a yellow bar beside changed lines and a red triangle
-  where lines were deleted. The marks follow your typing. Files the last commit doesn't have, and files over about
+  where lines were deleted. The marks follow your typing. Files the base commit doesn't have, and files over about
   1 MB, have none.
 
 ## Search in files

@@ -59,6 +59,17 @@ export class Workspace {
     return fork ? fork.hash : "HEAD";
   }
 
+  /** The listed commit the base stands for: HEAD's without a fork point, none for a pick no longer listed. */
+  get selectedBase(): BaseCommit | undefined {
+    const base = this.base;
+    if (base.kind === "commit") return this.commits.find((commit) => commit.hash === base.hash);
+    return this.commits.find((commit) => commit.kind === base.kind) ?? this.commits[0];
+  }
+
+  chooseBase({ kind, hash }: BaseCommit) {
+    this.base = kind === "commit" ? { kind, hash } : { kind };
+  }
+
   /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
   async refreshCommits() {
     const call = ++this.commitsCalls;
