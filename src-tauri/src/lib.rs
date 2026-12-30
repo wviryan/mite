@@ -36,6 +36,7 @@ pub fn run() {
             fs::read_file,
             fs::write_file,
             git::list_worktrees,
+            git::branch_info,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

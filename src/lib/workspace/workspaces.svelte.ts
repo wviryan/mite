@@ -1,6 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap } from "svelte/reactivity";
 import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
+
+/** The folder's checked-out branch (null when detached), short commit hash and parent branch, guessed or stored. */
+export type BranchInfo = { branch: string | null; head: string; parent: string | null; guessed: boolean };
 
 /** One open folder with its own editor tabs, terminals and tree display state. */
 export class Workspace {
@@ -8,11 +12,21 @@ export class Workspace {
   readonly tabs = new Tabs();
   readonly terminals = new Terminals();
   showIgnored = $state(true);
+  /** Null outside a git repository or before its first commit. */
+  branch = $state<BranchInfo | null>(null);
+  private branchCalls = 0;
   private dirVersions = new SvelteMap<string, number>();
   private rescans = $state(0);
 
   constructor(root: string) {
     this.root = root;
+  }
+
+  /** Rereads the branch label from git; a reply overtaken by a later call is dropped. */
+  async refreshBranch() {
+    const call = ++this.branchCalls;
+    const info = await invoke<BranchInfo | null>("branch_info", { path: this.root });
+    if (call === this.branchCalls) this.branch = info;
   }
 
   /** Changes whenever the listing of the folder `dir` may have changed on disk. */

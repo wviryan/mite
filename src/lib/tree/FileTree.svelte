@@ -1,29 +1,38 @@
 <script module lang="ts">
   import { register } from "../keys/commands";
+  import { folderStatus } from "../workspace/FolderPicker.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
   register("tree.toggleIgnored", () => {
     const workspace = workspaces.active;
     if (workspace) workspace.showIgnored = !workspace.showIgnored;
   });
+
+  /** Rereads the folder's branch label, showing a git failure in the status line. */
+  export function refreshBranch(workspace: Workspace) {
+    workspace.refreshBranch().catch((error) => (folderStatus.error = `Branch of ${workspace.root}: ${error}`));
+  }
 </script>
 
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { openFile, reloadChanged } from "../editor/files.svelte";
-  import { folderStatus } from "../workspace/FolderPicker.svelte";
+  import BranchLabel from "../workspace/BranchLabel.svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
 
   let { workspace }: { workspace: Workspace } = $props();
 
-  // Watches the folder while its tree is mounted, i.e. while the folder is open; changes refresh the tree and open tabs.
+  // Watches the folder while its tree is mounted, i.e. while the folder is open; changes refresh the tree,
+  // open tabs and the branch label.
   $effect(() => {
     const watched = workspace;
+    refreshBranch(watched);
     const onChange = new Channel<string[]>();
     onChange.onmessage = (paths) => {
       watched.changed(paths);
       reloadChanged(watched, paths);
+      refreshBranch(watched);
     };
     let id: number | undefined;
     let closed = false;
@@ -48,6 +57,9 @@
 </script>
 
 <nav>
+  {#if workspace.branch}
+    <div class="branch"><BranchLabel info={workspace.branch} /></div>
+  {/if}
   <ul>
     <TreeNode entry={root} {workspace} onopen={(path) => openFile(workspace, path)} expanded />
   </ul>
@@ -58,6 +70,11 @@
     overflow: auto;
     font-size: 13px;
     user-select: none;
+  }
+
+  .branch {
+    padding: 6px 8px 2px;
+    color: #9d9d9d;
   }
 
   ul {

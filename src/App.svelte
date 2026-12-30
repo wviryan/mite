@@ -5,7 +5,7 @@
   import TabBar from "./lib/editor/TabBar.svelte";
   import { initialRoot } from "./lib/root";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
-  import FileTree from "./lib/tree/FileTree.svelte";
+  import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
   import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
   import { workspaces } from "./lib/workspace/workspaces.svelte";
@@ -17,7 +17,8 @@
   );
 </script>
 
-<svelte:window onkeydowncapture={dispatchKey} />
+<!-- Focus rereads branch labels: a linked worktree's HEAD lives outside its folder, so the watcher misses switches. -->
+<svelte:window onkeydowncapture={dispatchKey} onfocus={() => workspaces.list.forEach(refreshBranch)} />
 
 <FolderPicker />
 
