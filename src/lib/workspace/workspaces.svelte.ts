@@ -54,7 +54,7 @@ export class Workspace {
     try {
       while (this.changesAgain) {
         this.changesAgain = false;
-        const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root });
+        const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: "HEAD" });
         this.changes = new Map(Object.entries(changes ?? {}));
       }
     } finally {

@@ -57,7 +57,7 @@ async function load(workspace: Workspace, path: string, deleted: boolean) {
 }
 
 async function committedText(workspace: Workspace, path: string): Promise<string> {
-  const text = await invoke<string | null>("base_text", { path: workspace.root, file: path });
+  const text = await invoke<string | null>("base_text", { path: workspace.root, file: path, base: "HEAD" });
   if (text === null) throw `No committed version of ${path.slice(workspace.root.length + 1)}`;
   return text;
 }
@@ -70,7 +70,8 @@ export async function refreshBases(workspace: Workspace) {
 
 async function loadBase(workspace: Workspace, path: string) {
   try {
-    workspace.tabs.setBase(path, await invoke<string | null>("base_text", { path: workspace.root, file: path }));
+    const args = { path: workspace.root, file: path, base: "HEAD" };
+    workspace.tabs.setBase(path, await invoke<string | null>("base_text", args));
   } catch (error) {
     editorStatus.error = String(error);
   }

@@ -95,50 +95,55 @@ pub enum Change {
     Deleted,
 }
 
-/// How the files under `path` differ from HEAD, untracked ones counting as added; keys are spelled under `path`.
-/// Outside a git work tree, or before the first commit, there is none.
+/// How the files under `path` differ from the commit `base`, untracked ones counting as added; keys are spelled
+/// under `path`. Outside a git work tree, or when `base` names no commit, there is none.
 #[tauri::command]
-pub fn changes(path: &Path) -> Result<Option<HashMap<PathBuf, Change>>, String> {
-    if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", "HEAD"])?.is_none() {
+pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, String> {
+    let commit = format!("{base}^{{commit}}");
+    if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", &commit])?.is_none() {
         return Ok(None);
     }
-    // Status names files from the repository root, so `path`'s place in it is cut off again.
+    // Diff names files from the repository root, so `path`'s place in it is cut off again.
     let prefix = output(path, &["rev-parse", "--show-prefix"])?.unwrap_or_default();
-    // No optional locks: status must not rewrite the index under a running git command or wake the watcher.
-    let out = git(
-        path,
-        &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", "."],
-        "",
-    )?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
+    let diff = list(path, &["diff", "--name-status", "-z", "--no-renames", &base, "--", "."])?;
     let mut changes = HashMap::new();
-    for entry in String::from_utf8_lossy(&out.stdout).split_terminator('\0') {
-        let (code, file) = entry.split_at(3);
-        let change = match code.trim_end_matches(' ') {
-            "??" => Change::Added,
-            // Staged and then removed again: neither in HEAD nor on disk.
-            "AD" => continue,
-            // Deleted on one side of a merge: the file is still there.
-            "UD" | "DU" => Change::Modified,
-            c if c.contains('D') => Change::Deleted,
-            c if c.starts_with('A') => Change::Added,
+    let mut fields = diff.split_terminator('\0');
+    while let (Some(code), Some(file)) = (fields.next(), fields.next()) {
+        let file = path.join(file.strip_prefix(&prefix).unwrap_or(file));
+        let change = match code {
+            "A" => Change::Added,
+            // No longer tracked, yet a file is still there.
+            "D" if file.symlink_metadata().is_ok_and(|m| !m.is_dir()) => Change::Modified,
+            "D" => Change::Deleted,
             _ => Change::Modified,
         };
+        changes.insert(file, change);
+    }
+    // Unlike diff, ls-files names files from `path`.
+    let untracked = list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."])?;
+    for file in untracked.split_terminator('\0') {
         // A nested repository is listed as a folder, with a trailing slash.
-        let file = file.strip_prefix(&prefix).unwrap_or(file).trim_end_matches('/');
-        changes.insert(path.join(file), change);
+        changes.entry(path.join(file.trim_end_matches('/'))).or_insert(Change::Added);
     }
     Ok(Some(changes))
 }
 
-/// The content of `file`, a file under `path`, as committed at HEAD; none when HEAD lacks it or it isn't UTF-8.
+/// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
 #[tauri::command]
-pub fn base_text(path: &Path, file: &Path) -> Result<Option<String>, String> {
+pub fn base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, String> {
     let file = file.strip_prefix(path).map_err(|e| format!("{}: {e}", file.display()))?;
-    let out = git(path, &["cat-file", "blob", &format!("HEAD:./{}", file.display())], "")?;
+    let out = git(path, &["cat-file", "blob", &format!("{base}:./{}", file.display())], "")?;
     Ok(out.status.success().then(|| String::from_utf8(out.stdout).ok()).flatten())
+}
+
+/// Stdout of a git command that lists files. No optional locks: it must not rewrite the index under a running
+/// git command or wake the watcher.
+fn list(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let out = git(dir, &[&["--no-optional-locks"], args].concat(), "")?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Trimmed stdout of a git command that succeeded with output; none when it failed or printed nothing.
@@ -296,7 +301,7 @@ mod tests {
         std::fs::write(repo.join("sub/untracked"), "").unwrap();
 
         assert_eq!(
-            changes(repo).unwrap().unwrap(),
+            changes(repo, "HEAD".into()).unwrap().unwrap(),
             HashMap::from([
                 (repo.join("edited"), Change::Modified),
                 (repo.join("sub/with space"), Change::Modified),
@@ -306,7 +311,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            changes(&repo.join("sub")).unwrap().unwrap(),
+            changes(&repo.join("sub"), "HEAD".into()).unwrap().unwrap(),
             HashMap::from([
                 (repo.join("sub/with space"), Change::Modified),
                 (repo.join("sub/untracked"), Change::Added),
@@ -317,10 +322,10 @@ mod tests {
     #[test]
     fn no_changes_to_report_without_a_commit_to_compare_with() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(changes(dir.path()).unwrap(), None);
+        assert_eq!(changes(dir.path(), "HEAD".into()).unwrap(), None);
 
         run(dir.path(), &["init", "-q"]);
-        assert_eq!(changes(dir.path()).unwrap(), None);
+        assert_eq!(changes(dir.path(), "HEAD".into()).unwrap(), None);
     }
 
     #[test]
@@ -330,8 +335,47 @@ mod tests {
         std::fs::write(sub.join("with space"), "new\n").unwrap();
         std::fs::write(sub.join("untracked"), "new\n").unwrap();
 
-        assert_eq!(base_text(&sub, &sub.join("with space")).unwrap().as_deref(), Some("old\n"));
-        assert_eq!(base_text(&sub, &sub.join("untracked")).unwrap(), None);
+        assert_eq!(base_text(&sub, &sub.join("with space"), "HEAD".into()).unwrap().as_deref(), Some("old\n"));
+        assert_eq!(base_text(&sub, &sub.join("untracked"), "HEAD".into()).unwrap(), None);
     }
 
+    #[test]
+    fn compares_files_and_their_content_with_an_older_commit() {
+        let dir = committed();
+        let repo = dir.path();
+        std::fs::write(repo.join("edited"), "new\n").unwrap();
+        std::fs::write(repo.join("added"), "").unwrap();
+        std::fs::remove_file(repo.join("removed")).unwrap();
+        run(repo, &["add", "-A"]);
+        commit(repo, "two");
+
+        assert_eq!(
+            changes(repo, "HEAD~1".into()).unwrap().unwrap(),
+            HashMap::from([
+                (repo.join("edited"), Change::Modified),
+                (repo.join("added"), Change::Added),
+                (repo.join("removed"), Change::Deleted),
+            ])
+        );
+        let old = base_text(repo, &repo.join("edited"), "HEAD~1".into()).unwrap();
+        assert_eq!(old.as_deref(), Some("old\n"));
+        assert_eq!(changes(repo, "no-such-commit".into()).unwrap(), None);
+    }
+
+    #[test]
+    fn a_file_no_longer_tracked_but_still_on_disk_is_not_deleted() {
+        let dir = committed();
+        let repo = dir.path();
+        std::fs::write(repo.join(".gitignore"), "kept\n").unwrap();
+        run(repo, &["rm", "-q", "--cached", "kept", "edited"]);
+
+        assert_eq!(
+            changes(repo, "HEAD".into()).unwrap().unwrap(),
+            HashMap::from([
+                (repo.join(".gitignore"), Change::Added),
+                (repo.join("kept"), Change::Modified),
+                (repo.join("edited"), Change::Modified),
+            ])
+        );
+    }
 }
