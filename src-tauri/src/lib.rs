@@ -3,6 +3,7 @@ mod dialog;
 mod fs;
 mod git;
 mod pty;
+mod quit;
 mod root;
 
 use tauri::{Manager, WindowEvent};
@@ -12,10 +13,16 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(pty::Ptys::default())
-        .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event {
-                window.state::<pty::Ptys>().kill_all();
+        .menu(quit::menu)
+        .on_menu_event(quit::on_menu_event)
+        .on_window_event(|window, event| match event {
+            // Closing the window quits mite, so it asks about unsaved edits first, like Cmd+Q.
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                quit::request(window);
             }
+            WindowEvent::Destroyed => window.state::<pty::Ptys>().kill_all(),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             root::initial_root,
@@ -29,7 +36,8 @@ pub fn run() {
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
-            pty::pty_kill
+            pty::pty_kill,
+            quit::quit
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

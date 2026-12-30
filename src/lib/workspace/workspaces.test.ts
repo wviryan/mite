@@ -49,3 +49,19 @@ test("closing the last workspace leaves none active", () => {
   expect(workspaces.list).toHaveLength(0);
   expect(workspaces.active).toBeUndefined();
 });
+
+test("unsaved lists the dirty tabs of every workspace", () => {
+  const workspaces = new Workspaces();
+  for (const root of ["/a", "/b"]) {
+    workspaces.open(root);
+    workspaces.active!.tabs.open(`${root}/clean`, EditorState.create({ doc: "" }));
+    workspaces.active!.tabs.open(`${root}/dirty`, EditorState.create({ doc: "" }));
+    const tab = workspaces.active!.tabs.active!;
+    tab.state = tab.state.update({ changes: { from: 0, insert: "x" } }).state;
+  }
+
+  expect(workspaces.unsaved().map(({ workspace, tab }) => [workspace.root, tab.path])).toEqual([
+    ["/a", "/a/dirty"],
+    ["/b", "/b/dirty"],
+  ]);
+});

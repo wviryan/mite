@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
@@ -6,13 +7,14 @@ import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { register } from "../keys/commands";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
-import { dirtyTabs, type Tab, type Tabs } from "./tabs.svelte";
-import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
+import { type Tab, type Tabs } from "./tabs.svelte";
+import { type Unsaved, unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
 /** The last failed open or save, shown under the editor until the next one succeeds. */
 export const editorStatus = $state({ error: "" });
 
 register("file.save", () => void saveActive());
+void listen("quit-requested", () => void quit());
 
 // Cursor, selection and gutter readable on the dark app background; syntax colours from One Dark.
 const darkTheme = EditorView.theme(
@@ -49,24 +51,43 @@ async function saveActive() {
 
 /** Closes the tab for `path` in `workspace`; unsaved edits ask save, discard or cancel first. */
 export async function closeTab(workspace: Workspace, path: string) {
-  const tab = workspace.tabs.list.find((tab) => tab.path === path);
-  if (tab && (await confirmClose(workspace, [tab]))) workspace.tabs.close(path);
+  const tabs = workspace.tabs.list.filter((tab) => tab.path === path);
+  if (tabs.length && (await confirmClose(unsavedIn(workspace, tabs)))) workspace.tabs.close(path);
 }
 
 /** Closes `workspace`, asking once for all its tabs with unsaved edits. */
 export async function closeWorkspace(workspace: Workspace) {
-  if (await confirmClose(workspace, workspace.tabs.list)) workspaces.close(workspace.root);
+  if (await confirmClose(unsavedIn(workspace))) workspaces.close(workspace.root);
 }
 
-/** Whether `tabs` may close: none dirty, the user discards, or every dirty one saved. */
-async function confirmClose(workspace: Workspace, tabs: Tab[]): Promise<boolean> {
-  const dirty = dirtyTabs(tabs);
-  if (dirty.length === 0) return true;
-  const names = dirty.map((tab) => tab.path.slice(workspace.root.length + 1));
+let quitting = false;
+
+/** Quits mite, asking once for the unsaved tabs of every folder; Rust asks on Cmd+Q and window close.
+ *  A request while one is still being answered is ignored, so the dialogs don't stack. */
+async function quit() {
+  if (quitting) return;
+  quitting = true;
+  try {
+    if (await confirmClose(workspaces.unsaved())) await invoke("quit");
+  } finally {
+    quitting = false;
+  }
+}
+
+/** Whether the `unsaved` tabs may close: none, the user discards, or every one saved. */
+async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
+  if (unsaved.length === 0) return true;
+  // Tabs from several folders are named with their folder, so equal relative paths stay apart.
+  const severalFolders = new Set(unsaved.map(({ workspace }) => workspace)).size > 1;
+  const names = unsaved.map(({ workspace, tab }) => {
+    const folder = workspace.root.slice(workspace.root.lastIndexOf("/") + 1);
+    const relative = tab.path.slice(workspace.root.length + 1);
+    return severalFolders ? `${folder}/${relative}` : relative;
+  });
   const choice = await invoke<"save" | "discard" | "cancel">("ask_unsaved", { names });
   if (choice !== "save") return choice === "discard";
   return report(async () => {
-    for (const tab of dirty) await save(workspace.tabs, tab);
+    for (const { workspace, tab } of unsaved) await save(workspace.tabs, tab);
   });
 }
 

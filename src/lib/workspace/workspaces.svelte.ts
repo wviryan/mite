@@ -1,4 +1,4 @@
-import { Tabs } from "../editor/tabs.svelte";
+import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
 
 /** One open folder with its own editor tabs, terminals and tree display state. */
@@ -11,6 +11,14 @@ export class Workspace {
   constructor(root: string) {
     this.root = root;
   }
+}
+
+/** A tab with unsaved edits and the folder it belongs to. */
+export type Unsaved = { workspace: Workspace; tab: Tab };
+
+/** The tabs among `tabs` of `workspace` with unsaved edits. */
+export function unsavedIn(workspace: Workspace, tabs: Tab[] = workspace.tabs.list): Unsaved[] {
+  return dirtyTabs(tabs).map((tab) => ({ workspace, tab }));
 }
 
 /** Open folders and the focused one; each folder appears once. */
@@ -26,6 +34,11 @@ export class Workspaces {
   open(root: string) {
     if (!this.list.some((workspace) => workspace.root === root)) this.list.push(new Workspace(root));
     this.activeRoot = root;
+  }
+
+  /** Tabs with unsaved edits across every open folder. */
+  unsaved(): Unsaved[] {
+    return this.list.flatMap((workspace) => unsavedIn(workspace));
   }
 
   /** Closes the workspace for `root`; closing the active one focuses its right neighbour, else its left one. */
