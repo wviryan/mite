@@ -1,7 +1,10 @@
+import { indentUnit } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
+import { flushSync } from "svelte";
 import { expect, test, vi } from "vitest";
 import { runCommand } from "../keys/commands";
+import { settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
 import { closeFocused, openFile, refreshBases } from "./files.svelte";
 import { markedLines } from "./gutter";
@@ -61,4 +64,21 @@ test("opens a deleted file at its committed text, read-only and never written, u
   await openFile(workspace, "/d/x");
   expect(workspace.tabs.active?.deleted).toBe(false);
   expect(workspace.tabs.active?.state.doc.toString()).toBe("restored\n");
+});
+
+test("an open tab takes tab width and indent from the settings and follows a change", async () => {
+  workspaces.open("/s");
+  const workspace = workspaces.active!;
+  vi.mocked(invoke).mockImplementation(async (command) => (command === "base_text" ? null : "text\n"));
+  const indent = () => {
+    const { state } = workspace.tabs.active!;
+    return [state.tabSize, state.facet(indentUnit)];
+  };
+
+  await openFile(workspace, "/s/x");
+  expect(indent()).toEqual([2, "  "]);
+
+  settings["editor.tabWidth"] = 4;
+  flushSync();
+  expect(indent()).toEqual([4, "    "]);
 });

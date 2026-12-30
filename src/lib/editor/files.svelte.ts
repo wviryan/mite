@@ -1,11 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { syntaxHighlighting } from "@codemirror/language";
+import { indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
+import { untrack } from "svelte";
 import { register } from "../keys/commands";
 import { saveNow } from "../session/session.svelte";
+import { settings } from "../settings/settings.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
@@ -22,7 +24,7 @@ void listen("quit-requested", () => void quit());
 // Cursor, selection and gutter readable on the dark app background; syntax colours from One Dark.
 const darkTheme = EditorView.theme(
   {
-    "&": { height: "100%", fontSize: "13px" },
+    "&": { height: "100%" },
     ".cm-scroller": { fontFamily: "ui-monospace, Menlo, monospace" },
     ".cm-content": { caretColor: "#e6e6e6" },
     ".cm-cursor": { borderLeftColor: "#e6e6e6" },
@@ -34,6 +36,25 @@ const darkTheme = EditorView.theme(
 );
 const highlighting = syntaxHighlighting(oneDarkHighlightStyle);
 const readOnly = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
+
+// Font size and indentation follow the settings, in open tabs too.
+const fromSettings = new Compartment();
+
+function settingsExtensions() {
+  const width = settings["editor.tabWidth"];
+  return [
+    EditorView.editorAttributes.of({ style: `font-size: ${settings["editor.fontSize"]}px` }),
+    EditorState.tabSize.of(width),
+    indentUnit.of(" ".repeat(width)),
+  ];
+}
+
+$effect.root(() => {
+  $effect(() => {
+    const effects = fromSettings.reconfigure(settingsExtensions());
+    untrack(() => workspaces.list.forEach((workspace) => workspace.tabs.configure(effects)));
+  });
+});
 
 /** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there; with a
  *  1-based `line`, the cursor goes there. */
@@ -51,7 +72,9 @@ async function load(workspace: Workspace, path: string, deleted: boolean) {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const text = deleted ? committedText(workspace, path) : invoke<string>("read_file", { path });
     const [doc, language] = await Promise.all([text, languageFor(path)?.load()]);
-    const extensions = [editorSetup, deleted ? readOnly : diffGutter, darkTheme, highlighting, language ?? []];
+    const marks = deleted ? readOnly : diffGutter;
+    const configured = fromSettings.of(settingsExtensions());
+    const extensions = [editorSetup, marks, darkTheme, highlighting, language ?? [], configured];
     workspace.tabs.open(path, EditorState.create({ doc, extensions }), deleted);
     if (!deleted) void loadBase(workspace, path);
   });

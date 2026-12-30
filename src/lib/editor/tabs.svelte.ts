@@ -1,4 +1,4 @@
-import type { EditorState, Text } from "@codemirror/state";
+import type { EditorState, StateEffect, Text } from "@codemirror/state";
 import { setBase } from "./gutter";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
@@ -91,6 +91,11 @@ export class Tabs {
   setBase(path: string, base: string | null) {
     const tab = this.find(path);
     if (tab) tab.state = tab.state.update({ effects: setBase.of(base) }).state;
+  }
+
+  /** Applies a configuration change to every tab. */
+  configure(effects: StateEffect<unknown>) {
+    for (const tab of this.list) tab.state = tab.state.update({ effects }).state;
   }
 
   /** Notes that the tab's file is gone from disk, so the tab counts as unsaved. */

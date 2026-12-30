@@ -3,10 +3,13 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
+  import { untrack } from "svelte";
+  import { settings } from "../settings/settings.svelte";
   let { cwd, active }: { cwd: string; active: boolean } = $props();
 
   let host: HTMLDivElement;
   let term: Terminal | undefined;
+  const fit = new FitAddon();
 
   /** Shift+Enter sends ESC+CR, which Claude Code and zsh read as a newline instead of submit. */
   function shiftEnterAsNewline(term: Terminal, send: (data: string) => void) {
@@ -23,11 +26,10 @@
   $effect(() => {
     const terminal = new Terminal({
       fontFamily: "ui-monospace, Menlo, monospace",
-      fontSize: 13,
+      fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
       theme: { background: "#1e1e1e" },
     });
-    const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(host);
     fit.fit();
@@ -59,6 +61,13 @@
       if (id !== undefined) invoke("pty_kill", { id });
       terminal.dispose();
     };
+  });
+
+  $effect(() => {
+    const size = settings["terminal.fontSize"];
+    if (!term) return;
+    term.options.fontSize = size;
+    fit.fit();
   });
 
   $effect(() => {
