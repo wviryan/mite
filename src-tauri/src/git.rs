@@ -11,6 +11,12 @@ pub struct Worktree {
     branch: Option<String>,
 }
 
+impl Worktree {
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 /// The worktrees of the repository holding `path`, main one first; detached ones have no branch.
 /// Outside a git work tree the list is empty.
 #[tauri::command]
@@ -200,7 +206,7 @@ fn list(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// Trimmed stdout of a git command that succeeded with output; none when it failed or printed nothing.
-fn output(dir: &Path, args: &[&str]) -> Result<Option<String>, String> {
+pub(crate) fn output(dir: &Path, args: &[&str]) -> Result<Option<String>, String> {
     let out = git(dir, args, "")?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
     Ok((out.status.success() && !text.is_empty()).then_some(text))
@@ -231,10 +237,10 @@ pub(crate) fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, Stri
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn run(dir: &Path, args: &[&str]) {
+    pub(crate) fn run(dir: &Path, args: &[&str]) {
         let status = Command::new("git").arg("-C").arg(dir).args(args).status();
         assert!(status.unwrap().success(), "git {args:?}");
     }
@@ -259,7 +265,7 @@ mod tests {
         );
     }
 
-    fn commit(dir: &Path, message: &str) {
+    pub(crate) fn commit(dir: &Path, message: &str) {
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message]);
     }
 

@@ -8,6 +8,7 @@ mod quit;
 mod root;
 mod search;
 mod watch;
+mod worktree;
 
 use tauri::{Manager, WindowEvent};
 
@@ -49,6 +50,7 @@ pub fn run() {
             git::changes,
             git::base_text,
             git::base_commits,
+            worktree::create_worktree,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
