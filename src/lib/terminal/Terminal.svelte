@@ -3,9 +3,7 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
-  import { rootPath } from "../root";
-
-  let { active }: { active: boolean } = $props();
+  let { cwd, active }: { cwd: string; active: boolean } = $props();
 
   let host: HTMLDivElement;
   let term: Terminal | undefined;
@@ -44,8 +42,7 @@
     terminal.onData(send);
     terminal.onResize(({ cols, rows }) => id !== undefined && invoke("pty_resize", { id, cols, rows }));
 
-    rootPath
-      .then((cwd) => invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData }))
+    invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData })
       .then((spawned) => {
         id = spawned;
         if (closed) invoke("pty_kill", { id });

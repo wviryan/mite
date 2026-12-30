@@ -4,13 +4,11 @@
   import { editorStatus } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
   import { rootPath } from "./lib/root";
-  import { terminals } from "./lib/terminal/terminals.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
   import { workspaces } from "./lib/workspace/workspaces.svelte";
 
   let startupError = $state("");
-  const workspace = $derived(workspaces.active);
 
   loadKeymap();
   rootPath.then(
@@ -22,21 +20,24 @@
 <svelte:window onkeydowncapture={dispatchKey} />
 
 <div class="app">
-  {#if workspace}
-    <FileTree {workspace} />
-    <main>
-      <!-- Editor and terminals take turns in the main area; both stay mounted so tabs and shells survive a switch. -->
-      <div class={["editor", { hidden: terminals.shown }]}>
-        <TabBar {workspace} />
-        <Editor {workspace} />
-      </div>
-      <TerminalTabs />
-      {@render messages()}
-    </main>
+  <!-- Every open folder stays mounted, hidden unless focused, so its editor state and shells live on. -->
+  {#each workspaces.list as workspace (workspace.root)}
+    <div class={["workspace", { hidden: workspace.root !== workspaces.activeRoot }]}>
+      <FileTree {workspace} />
+      <main>
+        <!-- Editor and terminals take turns in the main area; both stay mounted so tabs and shells survive a switch. -->
+        <div class={["editor", { hidden: workspace.terminals.shown }]}>
+          <TabBar {workspace} />
+          <Editor {workspace} />
+        </div>
+        <TerminalTabs {workspace} />
+        {@render messages()}
+      </main>
+    </div>
   {:else}
     <nav><p class="empty">{startupError || "No folder open"}</p></nav>
     <main>{@render messages()}</main>
-  {/if}
+  {/each}
 </div>
 
 {#snippet messages()}
@@ -62,7 +63,11 @@
     grid-template-rows: 100vh;
   }
 
-  .app > :global(nav) {
+  .workspace {
+    display: contents;
+  }
+
+  .app :global(nav) {
     border-right: 1px solid #333;
   }
 

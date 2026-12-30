@@ -1,6 +1,19 @@
+<script module lang="ts">
+  import { register } from "../keys/commands";
+  import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
+
+  register("terminal.newTab", () => workspaces.active?.terminals.add());
+  register("terminal.toggle", () => workspaces.active?.terminals.toggle());
+</script>
+
 <script lang="ts">
   import Terminal from "./Terminal.svelte";
-  import { terminals } from "./terminals.svelte";
+
+  let { workspace }: { workspace: Workspace } = $props();
+
+  const terminals = $derived(workspace.terminals);
+  // Only the focused folder's shown terminal takes keyboard focus.
+  const visible = $derived(workspaces.activeRoot === workspace.root && terminals.shown);
 </script>
 
 <!-- Hidden while the editor shows; it stays mounted so the shells keep running. -->
@@ -16,7 +29,7 @@
     </div>
     <!-- Inactive terminals stay mounted, so their shells keep running and their scrollback stays. -->
     {#each terminals.list as tab (tab.key)}
-      <Terminal active={terminals.shown && tab.key === terminals.activeKey} />
+      <Terminal cwd={workspace.root} active={visible && tab.key === terminals.activeKey} />
     {/each}
   </section>
 {/if}

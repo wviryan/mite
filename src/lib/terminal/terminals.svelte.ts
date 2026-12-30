@@ -1,5 +1,3 @@
-import { register } from "../keys/commands";
-
 /** A terminal tab; its shell lives in the Terminal component mounted for it, keyed by `key`. */
 export type TerminalTab = { key: number; title: string };
 
@@ -38,8 +36,3 @@ export class Terminals {
     if (this.activeKey === key) this.activeKey = (this.list[index] ?? this.list[index - 1])?.key ?? null;
   }
 }
-
-export const terminals = new Terminals();
-
-register("terminal.newTab", () => terminals.add());
-register("terminal.toggle", () => terminals.toggle());

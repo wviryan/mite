@@ -2,7 +2,6 @@
   import { redo, undo } from "@codemirror/commands";
   import { EditorView } from "@codemirror/view";
   import { register } from "../keys/commands";
-  import { terminals } from "../terminal/terminals.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -42,9 +41,10 @@
     }
   });
 
-  // Coming back from the terminals puts the cursor back in the editor.
+  // Coming back from the terminals, or to this folder, puts the cursor back in the editor.
   $effect(() => {
-    if (!terminals.shown && workspace.tabs.active) view?.focus();
+    const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown;
+    if (visible && workspace.tabs.active) view?.focus();
   });
 </script>
 
