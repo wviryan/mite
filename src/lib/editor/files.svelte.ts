@@ -5,6 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { register } from "../keys/commands";
+import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
 import { type Tab, type Tabs } from "./tabs.svelte";
@@ -36,17 +37,31 @@ const highlighting = syntaxHighlighting(oneDarkHighlightStyle);
  *  1-based `line`, the cursor goes there. */
 export async function openFile(workspace: Workspace, path: string, line?: number) {
   const { tabs } = workspace;
-  if (!tabs.focus(path)) await load(tabs, path);
+  if (!tabs.focus(path)) await load(workspace, path);
   if (line) tabs.reveal(path, line);
 }
 
-async function load(tabs: Tabs, path: string) {
+async function load(workspace: Workspace, path: string) {
   await report(async () => {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const [doc, language] = await Promise.all([invoke<string>("read_file", { path }), languageFor(path)?.load()]);
-    const extensions = [editorSetup, darkTheme, highlighting, language ?? []];
-    tabs.open(path, EditorState.create({ doc, extensions }));
+    const extensions = [editorSetup, diffGutter, darkTheme, highlighting, language ?? []];
+    workspace.tabs.open(path, EditorState.create({ doc, extensions }));
+    void loadBase(workspace, path);
   });
+}
+
+/** Rereads the committed text behind the gutter marks of every tab of `workspace`. */
+export async function refreshBases(workspace: Workspace) {
+  await Promise.all(workspace.tabs.list.map((tab) => loadBase(workspace, tab.path)));
+}
+
+async function loadBase(workspace: Workspace, path: string) {
+  try {
+    workspace.tabs.setBase(path, await invoke<string | null>("base_text", { path: workspace.root, file: path }));
+  } catch (error) {
+    editorStatus.error = String(error);
+  }
 }
 
 let reloads = Promise.resolve();

@@ -1,4 +1,5 @@
 import type { EditorState, Text } from "@codemirror/state";
+import { setBase } from "./gutter";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. */
@@ -78,6 +79,12 @@ export class Tabs {
     this.edit(path, text);
     const tab = this.find(path);
     if (tab) tab.saved = tab.state.doc;
+  }
+
+  /** Gives the tab the committed text its gutter marks compare against; null for none. */
+  setBase(path: string, base: string | null) {
+    const tab = this.find(path);
+    if (tab) tab.state = tab.state.update({ effects: setBase.of(base) }).state;
   }
 
   /** Notes that the tab's file is gone from disk, so the tab counts as unsaved. */

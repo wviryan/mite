@@ -46,6 +46,15 @@ Esc closes.
 - Files ignored by git are dimmed in the tree; **Cmd+Shift+.** hides or shows them. Cmd+P never lists them.
 - The tree can't create, rename or delete files; use a terminal. It updates by itself.
 
+### Git changes
+
+In a git repository with a commit, changes since the last commit are marked:
+
+- The tree colors new files green and changed files yellow, and folders holding changes yellow.
+- The editor's left margin shows a green bar beside added lines, a yellow bar beside changed lines and a red triangle
+  where lines were deleted. The marks follow your typing. Files the last commit doesn't have, and files over about
+  1 MB, have none.
+
 ## Search in files
 
 **Cmd+Shift+F** swaps the file tree for a search of the current folder, and back. Results are grouped by file; click

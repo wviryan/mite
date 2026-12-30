@@ -1,7 +1,9 @@
 <script lang="ts">
   import { redo, undo } from "@codemirror/commands";
   import { EditorView } from "@codemirror/view";
+  import { untrack } from "svelte";
   import { register } from "../keys/commands";
+  import { refreshBases } from "./files.svelte";
   import type { Tab } from "./tabs.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
@@ -21,6 +23,13 @@
       },
     });
     return () => view?.destroy();
+  });
+
+  // A commit or branch switch changes the text the gutter marks compare against.
+  const head = $derived(workspace.branch?.head);
+  $effect(() => {
+    head;
+    untrack(() => void refreshBases(workspace));
   });
 
   // Undo and redo go to the editor of the focused folder only.
