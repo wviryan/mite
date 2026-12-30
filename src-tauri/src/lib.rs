@@ -7,6 +7,7 @@ mod pty;
 mod quit;
 mod root;
 mod search;
+mod session;
 mod watch;
 mod worktree;
 
@@ -37,6 +38,8 @@ pub fn run() {
             dialog::ask_reload,
             dialog::ask_replace,
             config::load_keymap,
+            session::load_session,
+            session::save_session,
             files::list_files,
             fs::list_dir,
             fs::read_file,
