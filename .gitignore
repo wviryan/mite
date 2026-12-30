@@ -18,3 +18,7 @@ coverage/
 .vscode/
 *.log
 .DS_Store
+
+# Vite temporary config bundles
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
