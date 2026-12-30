@@ -1,4 +1,5 @@
 mod config;
+mod dialog;
 mod fs;
 mod git;
 mod pty;
@@ -19,6 +20,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             root::initial_root,
             root::pick_folder,
+            dialog::ask_unsaved,
             config::load_keymap,
             fs::list_dir,
             fs::read_file,

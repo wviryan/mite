@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Workspace } from "../workspace/workspaces.svelte";
+  import { closeTab } from "./files.svelte";
   import { isDirty } from "./tabs.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -9,7 +10,7 @@
   {#each workspace.tabs.list as tab (tab.path)}
     <div class={["tab", { active: tab.path === workspace.tabs.activePath }]} title={tab.path}>
       <button class="name" onclick={() => workspace.tabs.focus(tab.path)}>{tab.path.split("/").pop()}</button>
-      <button class="close" aria-label="Close" onclick={() => workspace.tabs.close(tab.path)}>
+      <button class="close" aria-label="Close" onclick={() => closeTab(workspace, tab.path)}>
         {isDirty(tab) ? "●" : "×"}
       </button>
     </div>

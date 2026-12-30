@@ -51,3 +51,7 @@ export class Tabs {
 export function isDirty(tab: Tab): boolean {
   return !tab.state.doc.eq(tab.saved);
 }
+
+export function dirtyTabs(tabs: Tab[]): Tab[] {
+  return tabs.filter(isDirty);
+}

@@ -1,9 +1,10 @@
 <script module lang="ts">
+  import { closeWorkspace } from "../editor/files.svelte";
   import { register } from "../keys/commands";
   import { workspaces } from "./workspaces.svelte";
 
-  // Closing unmounts the folder's terminals, which kills their shells.
-  register("workspace.close", () => workspaces.activeRoot && workspaces.close(workspaces.activeRoot));
+  // Closing unmounts the folder's terminals, which kills their shells; unsaved edits ask first.
+  register("workspace.close", () => workspaces.active && closeWorkspace(workspaces.active));
 </script>
 
 <div class="bar">
@@ -12,7 +13,7 @@
       <button class="name" onclick={() => workspaces.open(workspace.root)}>
         {workspace.root.split("/").pop() || workspace.root}
       </button>
-      <button class="close" aria-label="Close folder" onclick={() => workspaces.close(workspace.root)}>×</button>
+      <button class="close" aria-label="Close folder" onclick={() => closeWorkspace(workspace)}>×</button>
     </div>
   {/each}
 </div>
