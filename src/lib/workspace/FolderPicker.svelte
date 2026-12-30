@@ -1,30 +1,35 @@
 <script module lang="ts">
   import { register } from "../keys/commands";
-  import { listWorktrees, pickFolder, type Worktree } from "../root";
+  import { createWorktree, listWorktrees, pickFolder, type Worktree } from "../root";
   import { workspaces } from "./workspaces.svelte";
 
   /** The last failure to open a folder, at startup or from the picker. */
   export const folderStatus = $state({ error: "" });
-  /** The worktrees the picker offers; empty while it is closed. */
-  const picker = $state({ choices: [] as Worktree[] });
+  /**
+   * `from` is the folder a new worktree is cut from, null while the picker is closed; `choices` are the worktrees it
+   * offers and `naming` is set while it asks for the new branch's name.
+   */
+  const picker = $state({ from: null as string | null, choices: [] as Worktree[], naming: false });
 
   /**
-   * Offers the active folder's worktrees that aren't open yet, plus any other folder; with no such worktree it goes
-   * straight to the folder dialog.
+   * In a repository, offers the active folder's worktrees that aren't open yet, a new worktree and any other folder;
+   * outside one it goes straight to the folder dialog.
    */
   export async function openFolder() {
     await reportingErrors(async () => {
       const active = workspaces.activeRoot;
       const open = new Set(workspaces.list.map((workspace) => workspace.root));
-      const choices = active ? (await listWorktrees(active)).filter((worktree) => !open.has(worktree.path)) : [];
-      if (choices.length > 0) picker.choices = choices;
-      else await openOther();
+      const worktrees = active ? await listWorktrees(active) : [];
+      if (worktrees.length === 0) return openOther();
+      picker.choices = worktrees.filter((worktree) => !open.has(worktree.path));
+      picker.naming = false;
+      picker.from = active;
     });
   }
 
   /** Asks for a folder and opens it as a tab, or focuses its tab when it is already open. */
   async function openOther() {
-    picker.choices = [];
+    close();
     await reportingErrors(async () => {
       const root = await pickFolder();
       if (root) workspaces.open(root);
@@ -32,8 +37,19 @@
   }
 
   function openWorktree(path: string) {
-    picker.choices = [];
+    close();
     workspaces.open(path);
+  }
+
+  async function openNew(branch: string) {
+    const from = picker.from;
+    if (!from || !branch) return;
+    close();
+    await reportingErrors(async () => workspaces.open(await createWorktree(from, branch)));
+  }
+
+  function close() {
+    picker.from = null;
   }
 
   async function reportingErrors(run: () => Promise<void>) {
@@ -50,16 +66,22 @@
 
 <script lang="ts">
   let list = $state<HTMLElement>();
+  let branch = $state("");
 
   $effect(() => {
-    if (picker.choices.length > 0) list?.querySelector("button")?.focus();
+    if (picker.from) list?.querySelector<HTMLElement>(picker.naming ? "input" : "button")?.focus();
   });
 
-  /** Arrow keys move between the choices, Esc closes; Enter clicks the focused button natively. */
+  function nameWorktree() {
+    branch = "";
+    picker.naming = true;
+  }
+
+  /** Arrow keys move between the choices, Esc closes; Enter clicks the focused button or submits the name natively. */
   function onkeydown(event: KeyboardEvent) {
     const buttons = [...(list?.querySelectorAll("button") ?? [])];
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === "Escape") picker.choices = [];
+    if (event.key === "Escape") close();
     else if (event.key === "ArrowDown") buttons[(index + 1) % buttons.length]?.focus();
     else if (event.key === "ArrowUp") buttons[(index - 1 + buttons.length) % buttons.length]?.focus();
     else return;
@@ -67,18 +89,36 @@
   }
 </script>
 
-{#if picker.choices.length > 0}
-  <div class="backdrop" role="presentation" onclick={() => (picker.choices = [])}>
+{#if picker.from}
+  <div class="backdrop" role="presentation" onclick={close}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div class="picker" role="listbox" tabindex="-1" bind:this={list} {onkeydown} onclick={(e) => e.stopPropagation()}>
-      {#each picker.choices as worktree (worktree.path)}
-        <button onclick={() => openWorktree(worktree.path)} title={worktree.path}>
-          <span class="name">{worktree.path.split("/").pop()}</span>
-          <span class="branch">{worktree.branch ?? "detached"}</span>
-          <span class="path">{worktree.path}</span>
-        </button>
-      {/each}
-      <button onclick={() => void openOther()}><span class="name">Other folder…</span></button>
+      {#if picker.naming}
+        <form
+          onsubmit={(e) => {
+            e.preventDefault();
+            void openNew(branch.trim());
+          }}
+        >
+          <input
+            bind:value={branch}
+            placeholder="Branch name for the new worktree"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+          />
+        </form>
+      {:else}
+        {#each picker.choices as worktree (worktree.path)}
+          <button onclick={() => openWorktree(worktree.path)} title={worktree.path}>
+            <span class="name">{worktree.path.split("/").pop()}</span>
+            <span class="branch">{worktree.branch ?? "detached"}</span>
+            <span class="path">{worktree.path}</span>
+          </button>
+        {/each}
+        <button onclick={nameWorktree}><span class="name">New worktree…</span></button>
+        <button onclick={() => void openOther()}><span class="name">Other folder…</span></button>
+      {/if}
     </div>
   </div>
 {/if}
@@ -125,6 +165,19 @@
   button:focus {
     outline: none;
     background: #04395e;
+  }
+
+  input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #454545;
+    border-radius: 4px;
+    color: #e6e6e6;
+    font: inherit;
+    font-size: 13px;
+    background: #1e1e1e;
+    outline: none;
   }
 
   .branch {
