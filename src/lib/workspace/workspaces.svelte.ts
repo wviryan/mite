@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap } from "svelte/reactivity";
 import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
+import type { Entry } from "../tree/entry";
 import { Search } from "../search/search.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
 
@@ -64,6 +65,19 @@ export class Workspace {
   /** Whether any changed file lies under the folder `dir`. */
   changedUnder(dir: string): boolean {
     return [...this.changes.keys()].some((path) => path.startsWith(`${dir}/`));
+  }
+
+  /** The deleted files and folders directly in `dir` that `listed`, its listing on disk, doesn't name. */
+  deletedIn(dir: string, listed: Entry[]): Entry[] {
+    const onDisk = new Set(listed.map((entry) => entry.name));
+    const deleted = new Map<string, Entry>();
+    for (const [path, change] of this.changes) {
+      if (change !== "deleted" || !path.startsWith(`${dir}/`)) continue;
+      const [name, ...below] = path.slice(dir.length + 1).split("/");
+      if (onDisk.has(name)) continue;
+      deleted.set(name, { name, path: `${dir}/${name}`, is_dir: below.length > 0, ignored: false, deleted: true });
+    }
+    return [...deleted.values()];
   }
 
   /** Changes whenever the listing of the folder `dir` may have changed on disk. */

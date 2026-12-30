@@ -109,3 +109,21 @@ test("a folder holds changes when a changed file lies anywhere under it", () => 
   expect(["/a", "/a/sub", "/a/sub/deep"].map((dir) => workspace.changedUnder(dir))).toEqual([true, true, true]);
   expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => workspace.changedUnder(dir))).toEqual([false, false, false]);
 });
+
+test("lists the deleted files and folders of a folder once each, unless the name is on disk", () => {
+  const workspace = new Workspace("/a");
+  workspace.changes = new Map([
+    ["/a/gone.txt", "deleted"],
+    ["/a/dir/x", "deleted"],
+    ["/a/dir/sub/y", "deleted"],
+    ["/a/replaced", "deleted"],
+    ["/a/edited", "modified"],
+    ["/ab/other", "deleted"],
+  ]);
+  const listed = [{ name: "replaced", path: "/a/replaced", is_dir: true, ignored: false }];
+
+  expect(workspace.deletedIn("/a", listed)).toEqual([
+    { name: "gone.txt", path: "/a/gone.txt", is_dir: false, ignored: false, deleted: true },
+    { name: "dir", path: "/a/dir", is_dir: true, ignored: false, deleted: true },
+  ]);
+});

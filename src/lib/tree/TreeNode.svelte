@@ -15,23 +15,34 @@
   let { entry, workspace, onopen, expanded = false, depth = 0 }: Props = $props();
 
   let open = $state(untrack(() => expanded));
-  let children = $state<Entry[]>([]);
+  let listed = $state<Entry[]>([]);
   let error = $state<string | null>(null);
 
   // Lists the folder while open and again whenever it changes on disk; children keep their own open state.
   $effect(() => {
-    if (!open) return;
+    if (!open || entry.deleted) return;
     workspace.dirVersion(entry.path);
     let current = true;
     invoke<Entry[]>("list_dir", { path: entry.path }).then(
-      (listed) => current && ((children = listed), (error = null)),
+      (entries) => current && ((listed = entries), (error = null)),
       (e) => current && (error = String(e)),
     );
     return () => (current = false);
   });
 
+  // A deleted folder isn't on disk, so it holds only what git still knows about.
+  const children = $derived.by(() => {
+    const onDisk = entry.deleted ? [] : listed;
+    // Folders first, then by name, like `list_dir`.
+    const key = (child: Entry) => `${child.is_dir ? 0 : 1}${child.name.toLowerCase()}`;
+    return [...onDisk, ...workspace.deletedIn(entry.path, onDisk)].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+  });
+
   const change = $derived(
-    workspace.changes.get(entry.path) ?? (entry.is_dir && workspace.changedUnder(entry.path) ? "modified" : undefined),
+    entry.deleted
+      ? "deleted"
+      : (workspace.changes.get(entry.path) ??
+          (entry.is_dir && workspace.changedUnder(entry.path) ? "modified" : undefined)),
   );
 
   function click() {
@@ -46,7 +57,7 @@
   </button>
   {#if open}
     <ul>
-      {#if error}
+      {#if error && !entry.deleted}
         <li>{error}</li>
       {:else}
         {#each children.filter((c) => workspace.showIgnored || !c.ignored) as child (child.path)}
