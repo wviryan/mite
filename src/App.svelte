@@ -12,6 +12,15 @@
   import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
   import { workspaces } from "./lib/workspace/workspaces.svelte";
 
+  // Focus rereads branch labels and git colors: a linked worktree's git dir lives outside its folder, so the
+  // watcher misses commits and switches there.
+  function refreshGit() {
+    for (const workspace of workspaces.list) {
+      refreshBranch(workspace);
+      workspace.changesStale = true;
+    }
+  }
+
   loadKeymap();
   initialRoot.then(
     (root) => root && workspaces.open(root),
@@ -19,8 +28,7 @@
   );
 </script>
 
-<!-- Focus rereads branch labels: a linked worktree's HEAD lives outside its folder, so the watcher misses switches. -->
-<svelte:window onkeydowncapture={dispatchKey} onfocus={() => workspaces.list.forEach(refreshBranch)} />
+<svelte:window onkeydowncapture={dispatchKey} onfocus={refreshGit} />
 
 <FolderPicker />
 <QuickOpen />

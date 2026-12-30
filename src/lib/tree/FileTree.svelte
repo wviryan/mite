@@ -23,8 +23,15 @@
 
   let { workspace }: { workspace: Workspace } = $props();
 
+  // Git status runs only for the focused folder; a hidden one catches up when focused.
+  $effect(() => {
+    if (workspaces.activeRoot !== workspace.root || !workspace.changesStale) return;
+    workspace.changesStale = false;
+    workspace.refreshChanges().catch((error) => (folderStatus.error = `Changes of ${workspace.root}: ${error}`));
+  });
+
   // Watches the folder while its tree is mounted, i.e. while the folder is open; changes refresh the tree,
-  // open tabs and the branch label.
+  // open tabs, the branch label and the git colors.
   $effect(() => {
     const watched = workspace;
     refreshBranch(watched);
@@ -33,6 +40,7 @@
       watched.changed(paths);
       reloadChanged(watched, paths);
       refreshBranch(watched);
+      watched.changesStale = true;
     };
     let id: number | undefined;
     let closed = false;

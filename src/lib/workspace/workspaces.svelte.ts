@@ -7,6 +7,9 @@ import { Terminals } from "../terminal/terminals.svelte";
 /** The folder's checked-out branch (null when detached), short commit hash and parent branch, guessed or stored. */
 export type BranchInfo = { branch: string | null; head: string; parent: string | null; guessed: boolean };
 
+/** How a file differs from HEAD; untracked files count as added. */
+export type Change = "added" | "modified" | "deleted";
+
 /** One open folder with its own editor tabs, terminals, search and sidebar state. */
 export class Workspace {
   readonly root: string;
@@ -18,6 +21,12 @@ export class Workspace {
   /** Null outside a git repository or before its first commit. */
   branch = $state<BranchInfo | null>(null);
   private branchCalls = 0;
+  /** The files under the root changed since HEAD; empty outside a git repository or before its first commit. */
+  changes = $state<Map<string, Change>>(new Map());
+  /** Set when `changes` may be outdated; the folder's tree rereads them once the folder is focused. */
+  changesStale = $state(true);
+  private changesRun: Promise<void> | null = null;
+  private changesAgain = false;
   private dirVersions = new SvelteMap<string, number>();
   private rescans = $state(0);
 
@@ -31,6 +40,30 @@ export class Workspace {
     const call = ++this.branchCalls;
     const info = await invoke<BranchInfo | null>("branch_info", { path: this.root });
     if (call === this.branchCalls) this.branch = info;
+  }
+
+  /** Rereads the changed files from git, one run at a time: calls made during a run share one rerun after it. */
+  refreshChanges(): Promise<void> {
+    this.changesAgain = true;
+    this.changesRun ??= this.readChanges();
+    return this.changesRun;
+  }
+
+  private async readChanges() {
+    try {
+      while (this.changesAgain) {
+        this.changesAgain = false;
+        const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root });
+        this.changes = new Map(Object.entries(changes ?? {}));
+      }
+    } finally {
+      this.changesRun = null;
+    }
+  }
+
+  /** Whether any changed file lies under the folder `dir`. */
+  changedUnder(dir: string): boolean {
+    return [...this.changes.keys()].some((path) => path.startsWith(`${dir}/`));
   }
 
   /** Changes whenever the listing of the folder `dir` may have changed on disk. */

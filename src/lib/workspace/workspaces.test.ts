@@ -1,6 +1,9 @@
 import { EditorState } from "@codemirror/state";
-import { expect, test } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { expect, test, vi } from "vitest";
 import { Workspace, Workspaces } from "./workspaces.svelte";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 test("opening a folder twice keeps one workspace and focuses it", () => {
   const workspaces = new Workspaces();
@@ -86,4 +89,23 @@ test("a change of the root itself bumps every folder", () => {
   workspace.changed(["/a"]);
 
   expect(workspace.dirVersion("/a/x/y")).not.toBe(deep);
+});
+
+test("calls made while git status runs share one rerun", async () => {
+  vi.mocked(invoke).mockClear().mockResolvedValue({ "/a/x": "added" });
+  const workspace = new Workspace("/a");
+
+  await Promise.all([workspace.refreshChanges(), workspace.refreshChanges(), workspace.refreshChanges()]);
+
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(workspace.changes.get("/a/x")).toBe("added");
+});
+
+test("a folder holds changes when a changed file lies anywhere under it", () => {
+  const workspace = new Workspace("/a");
+
+  workspace.changes = new Map([["/a/sub/deep/f", "modified"]]);
+
+  expect(["/a", "/a/sub", "/a/sub/deep"].map((dir) => workspace.changedUnder(dir))).toEqual([true, true, true]);
+  expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => workspace.changedUnder(dir))).toEqual([false, false, false]);
 });

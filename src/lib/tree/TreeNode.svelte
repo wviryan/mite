@@ -30,6 +30,10 @@
     return () => (current = false);
   });
 
+  const change = $derived(
+    workspace.changes.get(entry.path) ?? (entry.is_dir && workspace.changedUnder(entry.path) ? "modified" : undefined),
+  );
+
   function click() {
     if (entry.is_dir) open = !open;
     else onopen(entry.path);
@@ -37,7 +41,7 @@
 </script>
 
 <li>
-  <button class:ignored={entry.ignored} style:padding-left="{8 + depth * 12}px" onclick={click}>
+  <button class={[change, { ignored: entry.ignored }]} style:padding-left="{8 + depth * 12}px" onclick={click}>
     <span>{entry.is_dir ? (open ? "▾" : "▸") : ""}</span>{entry.name}
   </button>
   {#if open}
@@ -77,6 +81,18 @@
 
   .ignored {
     color: #7a7a7a;
+  }
+
+  .added {
+    color: #73c991;
+  }
+
+  .modified {
+    color: #e2c08d;
+  }
+
+  .deleted {
+    color: #f48771;
   }
 
   button:hover {
