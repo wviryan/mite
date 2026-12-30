@@ -76,3 +76,10 @@ test("in a terminal only Cmd chords go to mite, unless their binding passes them
   expect(goesToMiteFromTerminal("Alt+F", "file.save", pass)).toBe(false);
   expect(goesToMiteFromTerminal("Cmd+Shift+Z", "edit.redo", pass)).toBe(false);
 });
+
+test("an empty override unbinds its command", () => {
+  const { keymap, errors } = withOverrides({ "file.save": "Cmd+S", "edit.undo": "Cmd+Z" }, { "file.save": "" });
+
+  expect(keymap).toEqual({ "edit.undo": "Cmd+Z" });
+  expect(errors).toEqual([]);
+});

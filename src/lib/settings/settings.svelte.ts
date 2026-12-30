@@ -55,11 +55,19 @@ export async function setSetting(key: Setting, value: number): Promise<boolean> 
 
 /** Makes a focused terminal keep the command's chord for the shell, or gives it back to mite. */
 export async function passThrough(command: string, pass: boolean) {
+  await writeShortcut(command, shortcuts.keymap[command] ?? "", pass);
+}
+
+/** Binds `chord` to the command ("" unbinds it), keeping whether a terminal gets it. */
+export async function setShortcut(command: string, chord: string) {
+  await writeShortcut(command, chord, shortcuts.passToTerminal.has(command));
+}
+
+// The default needs no override.
+async function writeShortcut(command: string, chord: string, pass: boolean) {
   const file = "keybindings";
-  const chord = shortcuts.keymap[command];
-  if (pass) await write("set_override", { file, key: command, value: { chord, passToTerminal: true } });
-  else if (chord === defaultKeymap[command]) await resetOverride(file, command);
-  else await write("set_override", { file, key: command, value: chord });
+  if (!pass && chord === defaultKeymap[command]) await resetOverride(file, command);
+  else await write("set_override", { file, key: command, value: pass ? { chord, passToTerminal: true } : chord });
 }
 
 export async function resetOverride(file: "settings" | "keybindings", key: string) {

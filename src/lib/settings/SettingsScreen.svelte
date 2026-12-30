@@ -1,16 +1,64 @@
 <script lang="ts">
-  import { shortcuts } from "../keys/bindings.svelte";
-  import { defaultKeymap } from "../keys/keymap";
-  import { passThrough, ranges, resetOverride, screen, type Setting, setSetting, settings } from "./settings.svelte";
+  import { recording, shortcuts } from "../keys/bindings.svelte";
+  import { chordOf, defaultKeymap } from "../keys/keymap";
+  import { assign, holderOf, recordable } from "./record";
+  import {
+    passThrough,
+    ranges,
+    resetOverride,
+    screen,
+    type Setting,
+    setSetting,
+    setShortcut,
+    settings,
+  } from "./settings.svelte";
 
   let section: HTMLElement;
 
+  // The command whose next key press is its new shortcut, and a recorded chord another command already has.
+  let target = $state("");
+  let taken = $state({ command: "", chord: "" });
+
   // Takes the keyboard from the hidden editor or terminal.
   $effect(() => section.focus());
+  // Closing the screen mid-recording gives the shortcuts back.
+  $effect(() => () => (recording.active = false));
+
+  function record(command: string) {
+    target = command;
+    taken = { command: "", chord: "" };
+    recording.active = true;
+  }
+
+  function stopRecording() {
+    target = "";
+    recording.active = false;
+  }
+
+  function capture(event: KeyboardEvent) {
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const chord = chordOf(event);
+    if (chord === "Escape") return stopRecording();
+    if (!chord || !recordable(chord)) return;
+    const command = target;
+    stopRecording();
+    if (holderOf(shortcuts.keymap, command, chord)) taken = { command, chord };
+    else save(command, chord);
+  }
+
+  // One write at a time: each rewrites the whole file.
+  async function save(command: string, chord: string) {
+    taken = { command: "", chord: "" };
+    for (const [name, key] of Object.entries(assign(shortcuts.keymap, command, chord))) await setShortcut(name, key);
+  }
 
   function keydown(event: KeyboardEvent) {
     // A picker over the screen keeps its own Esc.
-    if (event.key === "Escape" && !event.defaultPrevented) screen.shown = false;
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (taken.command) taken = { command: "", chord: "" };
+    else screen.shown = false;
   }
 
   async function change(key: Setting, input: HTMLInputElement) {
@@ -18,7 +66,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydowncapture={capture} onkeydown={keydown} />
 
 <section bind:this={section} tabindex="-1" aria-label="Settings">
   <h2>Settings</h2>
@@ -65,7 +113,20 @@
       {#each Object.keys(defaultKeymap) as command (command)}
         <tr>
           <td>{command}</td>
-          <td><kbd>{shortcuts.keymap[command]}</kbd></td>
+          <td>
+            <button title="Record a new shortcut" onclick={() => record(command)}>
+              {#if target === command}
+                Press keys, Esc cancels
+              {:else}
+                <kbd>{shortcuts.keymap[command] ?? "none"}</kbd>
+              {/if}
+            </button>
+            {#if taken.command === command}
+              <p>{taken.chord} is bound to {holderOf(shortcuts.keymap, command, taken.chord)}: replace?</p>
+              <button onclick={() => save(command, taken.chord)}>Replace</button>
+              <button onclick={() => (taken = { command: "", chord: "" })}>Cancel</button>
+            {/if}
+          </td>
           <td>
             <input
               type="checkbox"

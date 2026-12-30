@@ -80,7 +80,8 @@ export function chordOf(event: KeyPress): string | null {
 
 /**
  * `defaults` with each valid override's chord in place of its command's default, plus the commands whose override
- * passes their chord through to a focused terminal; invalid overrides are reported.
+ * passes their chord through to a focused terminal; an empty chord unbinds its command, invalid overrides are
+ * reported.
  */
 export function withOverrides(
   defaults: Keymap,
@@ -93,7 +94,8 @@ export function withOverrides(
     try {
       const chord = typeof override === "string" ? override : override?.chord;
       if (typeof chord !== "string") throw new Error('expected a chord or { "chord": ..., "passToTerminal": true }');
-      keymap[command] = parseChord(chord);
+      if (chord === "") delete keymap[command];
+      else keymap[command] = parseChord(chord);
       if (typeof override === "object" && override.passToTerminal) passToTerminal.add(command);
     } catch (error) {
       errors.push(`${command}: ${(error as Error).message}`);
