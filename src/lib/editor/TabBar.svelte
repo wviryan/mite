@@ -1,0 +1,59 @@
+<script lang="ts">
+  import { tabs } from "./files.svelte";
+  import { isDirty } from "./tabs.svelte";
+</script>
+
+<div class="bar">
+  {#each tabs.list as tab (tab.path)}
+    <div class={["tab", { active: tab.path === tabs.activePath }]} title={tab.path}>
+      <button class="name" onclick={() => tabs.focus(tab.path)}>{tab.path.split("/").pop()}</button>
+      <button class="close" aria-label="Close" onclick={() => tabs.close(tab.path)}>
+        {isDirty(tab) ? "●" : "×"}
+      </button>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .bar {
+    display: flex;
+    overflow-x: auto;
+    font-size: 13px;
+    background: #252526;
+    user-select: none;
+  }
+
+  .tab {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border-right: 1px solid #1e1e1e;
+    color: #9d9d9d;
+  }
+
+  .tab.active {
+    color: #e6e6e6;
+    background: #1e1e1e;
+  }
+
+  button {
+    border: 0;
+    color: inherit;
+    font: inherit;
+    background: none;
+    cursor: default;
+  }
+
+  .name {
+    padding: 6px 4px 6px 12px;
+  }
+
+  .close {
+    width: 24px;
+    padding: 6px 0;
+  }
+
+  .close:hover {
+    color: #e6e6e6;
+  }
+</style>

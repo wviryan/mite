@@ -1,12 +1,18 @@
 <script lang="ts">
+  import Editor from "./lib/editor/Editor.svelte";
+  import { editorStatus, openFile } from "./lib/editor/files.svelte";
+  import TabBar from "./lib/editor/TabBar.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
 </script>
 
 <div class="app">
-  <!-- Opening files comes with the editor tabs. -->
-  <FileTree onopen={() => {}} />
+  <FileTree onopen={openFile} />
   <main>
-    <h1>mite</h1>
+    <TabBar />
+    <Editor />
+    {#if editorStatus.error}
+      <p>{editorStatus.error}</p>
+    {/if}
   </main>
 </div>
 
@@ -30,6 +36,14 @@
 
   main {
     display: grid;
-    place-items: center;
+    grid-template-rows: auto 1fr auto;
+    min-width: 0;
+  }
+
+  p {
+    margin: 0;
+    padding: 4px 8px;
+    font-size: 12px;
+    color: #f48771;
   }
 </style>
