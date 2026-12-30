@@ -15,6 +15,7 @@ export const defaultKeymap: Keymap = {
   "search.toggle": "Cmd+Shift+F",
   "workspace.open": "Cmd+O",
   "workspace.close": "Cmd+Shift+W",
+  "settings.toggle": "Cmd+,",
 };
 
 // Chords list modifiers in this order, then one key.

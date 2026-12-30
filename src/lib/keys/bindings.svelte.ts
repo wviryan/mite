@@ -11,10 +11,16 @@ import {
   withOverrides,
 } from "./keymap";
 
-/** The active shortcuts: defaults until keybindings.json is loaded, then the defaults with its overrides. */
-let keymap: Keymap = defaultKeymap;
-/** Commands whose chord a focused terminal keeps for the shell. */
-let passToTerminal = new Set<string>();
+/**
+ * The active shortcuts: defaults until keybindings.json is loaded, then the defaults with its overrides.
+ * `passToTerminal` has the commands whose chord a focused terminal keeps for the shell; `overridden` the commands
+ * keybindings.json names.
+ */
+export const shortcuts = $state({
+  keymap: defaultKeymap as Keymap,
+  passToTerminal: new Set<string>(),
+  overridden: [] as string[],
+});
 /** Problems in keybindings.json (bad JSON, bad chords, conflicts), shown until the next load. */
 export const keymapStatus = $state({ error: "" });
 /** Set while the next key press is being recorded as a shortcut: shortcuts and config reloads pause. */
@@ -22,10 +28,12 @@ export const recording = $state({ active: false });
 
 export async function loadKeymap() {
   try {
-    const loaded = withOverrides(defaultKeymap, await invoke<Record<string, Override>>("load_keymap"));
-    keymap = loaded.keymap;
-    passToTerminal = loaded.passToTerminal;
-    const clashes = conflicts(keymap).map(({ chord, commands }) => `${chord} is bound to ${commands.join(" and ")}`);
+    const overrides = await invoke<Record<string, Override>>("load_keymap");
+    const loaded = withOverrides(defaultKeymap, overrides);
+    shortcuts.keymap = loaded.keymap;
+    shortcuts.passToTerminal = loaded.passToTerminal;
+    shortcuts.overridden = Object.keys(overrides);
+    const clashes = conflicts(shortcuts.keymap).map(({ chord, commands }) => `${chord} is bound to ${commands.join(" and ")}`);
     keymapStatus.error = [...loaded.errors, ...clashes].join("; ");
   } catch (error) {
     keymapStatus.error = String(error);
@@ -39,10 +47,10 @@ export async function loadKeymap() {
 export function dispatchKey(event: KeyboardEvent) {
   if (recording.active) return;
   const chord = chordOf(event);
-  const command = chord && commandFor(keymap, chord);
+  const command = chord && commandFor(shortcuts.keymap, chord);
   if (!command) return;
   const inTerminal = event.target instanceof Element && event.target.closest(".xterm") !== null;
-  if (inTerminal && !goesToMiteFromTerminal(chord, command, passToTerminal)) return;
+  if (inTerminal && !goesToMiteFromTerminal(chord, command, shortcuts.passToTerminal)) return;
   if (runCommand(command)) {
     event.preventDefault();
     event.stopPropagation();

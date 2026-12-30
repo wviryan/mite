@@ -97,11 +97,23 @@ When a shell exits, close its tab with Cmd+W or ×.
 **Cmd+Q** and the window's close button quit mite, after asking about unsaved files. Cmd+W never does. Quitting from the
 Dock or logging out does **not** ask.
 
-Nothing is restored on the next start: open folders, tabs and terminals are gone.
+The next start reopens your folders, editor tabs, cursors and terminals (as fresh shells).
+
+## Settings
+
+**Cmd+,** shows the settings in place of the editor; Cmd+, again or Esc goes back. Set the editor font size, tab width
+and terminal font size there, and tick **Pass to terminal** to leave a shortcut to the shell while a terminal has focus.
+**Reset** brings back a default. Changes apply at once.
+
+They are saved in `~/Library/Application Support/dev.mite.app/settings.json`, which you can also edit by hand:
+
+```json
+{ "editor.fontSize": 15, "editor.tabWidth": 4, "terminal.fontSize": 14 }
+```
 
 ## Shortcuts
 
-To change shortcuts, create `~/Library/Application Support/dev.mite.app/keybindings.json` and restart mite:
+To change shortcuts, edit `keybindings.json` in the same folder:
 
 ```json
 {
@@ -126,3 +138,4 @@ focus. Mistakes and clashes are shown at the bottom of the window.
 | `tree.toggleIgnored`   | Cmd+Shift+. |
 | `terminal.toggle`      | Cmd+J       |
 | `terminal.newTab`      | Cmd+T       |
+| `settings.toggle`      | Cmd+,       |

@@ -7,7 +7,7 @@ import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { untrack } from "svelte";
 import { register } from "../keys/commands";
 import { saveNow } from "../session/session.svelte";
-import { settings } from "../settings/settings.svelte";
+import { screen, settings } from "../settings/settings.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
@@ -59,6 +59,7 @@ $effect.root(() => {
 /** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there; with a
  *  1-based `line`, the cursor goes there. */
 export async function openFile(workspace: Workspace, path: string, line?: number) {
+  screen.shown = false;
   const { tabs } = workspace;
   // The file is back since its committed text was opened: the tab gives way to the file itself.
   const deleted = workspace.changes.get(path) === "deleted";
@@ -142,10 +143,12 @@ export async function closeTab(workspace: Workspace, path: string) {
   if (tabs.length && (await confirmClose(unsavedIn(workspace, tabs)))) workspace.tabs.close(path);
 }
 
-/** Closes what has the main area: the focused terminal while the terminals show, else the focused editor tab. */
+/** Closes what has the main area: the settings screen, else the focused terminal while the terminals show, else
+ *  the focused editor tab. */
 export async function closeFocused(workspace: Workspace) {
   const { terminals, tabs } = workspace;
-  if (terminals.shown) {
+  if (screen.shown) screen.shown = false;
+  else if (terminals.shown) {
     if (terminals.activeKey !== null) terminals.close(terminals.activeKey);
   } else if (tabs.activePath) await closeTab(workspace, tabs.activePath);
 }

@@ -3,6 +3,7 @@
   import { EditorView } from "@codemirror/view";
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
+  import { screen } from "../settings/settings.svelte";
   import { refreshBases } from "./files.svelte";
   import type { Tab } from "./tabs.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
@@ -38,8 +39,8 @@
   $effect(() => {
     if (workspaces.activeRoot !== workspace.root) return;
     const unregister = [
-      register("edit.undo", () => view && undo(view)),
-      register("edit.redo", () => view && redo(view)),
+      register("edit.undo", () => view && !screen.shown && undo(view)),
+      register("edit.redo", () => view && !screen.shown && redo(view)),
     ];
     return () => unregister.forEach((off) => off());
   });
@@ -66,9 +67,9 @@
     }
   });
 
-  // Coming back from the terminals, or to this folder, puts the cursor back in the editor.
+  // Coming back from the terminals or the settings, or to this folder, puts the cursor back in the editor.
   $effect(() => {
-    const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown;
+    const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown;
     if (visible && workspace.tabs.active) view?.focus();
   });
 </script>

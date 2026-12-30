@@ -1,9 +1,17 @@
 <script module lang="ts">
   import { register } from "../keys/commands";
+  import { screen } from "../settings/settings.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
-  register("terminal.newTab", () => workspaces.active?.terminals.add());
-  register("terminal.toggle", () => workspaces.active?.terminals.toggle());
+  // Both leave the settings screen, so what they did is seen.
+  register("terminal.newTab", () => {
+    screen.shown = false;
+    workspaces.active?.terminals.add();
+  });
+  register("terminal.toggle", () => {
+    screen.shown = false;
+    workspaces.active?.terminals.toggle();
+  });
 </script>
 
 <script lang="ts">
@@ -13,12 +21,12 @@
 
   const terminals = $derived(workspace.terminals);
   // Only the focused folder's shown terminal takes keyboard focus.
-  const visible = $derived(workspaces.activeRoot === workspace.root && terminals.shown);
+  const visible = $derived(workspaces.activeRoot === workspace.root && terminals.shown && !screen.shown);
 </script>
 
-<!-- Hidden while the editor shows; it stays mounted so the shells keep running. -->
+<!-- Hidden while the editor or the settings show; it stays mounted so the shells keep running. -->
 {#if terminals.list.length}
-  <section class={{ hidden: !terminals.shown }}>
+  <section class={{ hidden: !terminals.shown || screen.shown }}>
     <div class="bar">
       {#each terminals.list as tab (tab.key)}
         <div class={["tab", { active: tab.key === terminals.activeKey }]}>

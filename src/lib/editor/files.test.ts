@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { flushSync } from "svelte";
 import { expect, test, vi } from "vitest";
 import { runCommand } from "../keys/commands";
-import { settings } from "../settings/settings.svelte";
+import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
 import { closeFocused, openFile, refreshBases } from "./files.svelte";
 import { markedLines } from "./gutter";
@@ -25,6 +25,20 @@ test("closes the shown terminal, and the file only while the editor shows", asyn
   expect(workspace.tabs.list).toEqual([]);
 
   await closeFocused(workspace);
+});
+
+test("while the settings show, closing hides them and keeps the tab; opening a file hides them too", async () => {
+  const workspace = new Workspace("/a");
+  workspace.tabs.open("/a/x", EditorState.create());
+
+  screen.shown = true;
+  await closeFocused(workspace);
+  expect(screen.shown).toBe(false);
+  expect(workspace.tabs.list).toHaveLength(1);
+
+  screen.shown = true;
+  await openFile(workspace, "/a/x");
+  expect(screen.shown).toBe(false);
 });
 
 test("marks an opened file against its committed text, and again after that text changes", async () => {

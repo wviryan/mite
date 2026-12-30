@@ -1,9 +1,13 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { loadKeymap, recording } from "../keys/bindings.svelte";
+import { loadKeymap, recording, shortcuts } from "../keys/bindings.svelte";
+import { register } from "../keys/commands";
+import { defaultKeymap } from "../keys/keymap";
+
+export type Setting = keyof typeof defaults;
 
 const defaults = { "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
 /** The whole numbers each setting accepts, both ends included. */
-const ranges: Record<keyof typeof defaults, [number, number]> = {
+export const ranges: Record<Setting, [number, number]> = {
   "editor.fontSize": [6, 72],
   "editor.tabWidth": [1, 16],
   "terminal.fontSize": [6, 72],
@@ -14,22 +18,61 @@ export const settings = $state({ ...defaults });
 /** Problems in settings.json (bad JSON, bad values), shown until the next load. */
 export const settingsStatus = $state({ error: "" });
 
+/** The settings screen: whether it has the main area, the settings settings.json names, and its last failed write. */
+export const screen = $state({ shown: false, overridden: [] as string[], error: "" });
+
+register("settings.toggle", () => (screen.shown = !screen.shown));
+
+const inRange = (key: Setting, value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= ranges[key][0] && value <= ranges[key][1];
+
 export async function loadSettings() {
   try {
     const overrides = await invoke<Record<string, unknown>>("load_settings");
     const loaded = { ...defaults };
     const errors: string[] = [];
-    for (const key of Object.keys(ranges) as (keyof typeof defaults)[]) {
+    for (const key of Object.keys(ranges) as Setting[]) {
       if (!(key in overrides)) continue;
       const value = overrides[key];
-      const [min, max] = ranges[key];
-      if (typeof value === "number" && Number.isInteger(value) && value >= min && value <= max) loaded[key] = value;
-      else errors.push(`${key}: expected a whole number from ${min} to ${max}`);
+      if (inRange(key, value)) loaded[key] = value;
+      else errors.push(`${key}: expected a whole number from ${ranges[key].join(" to ")}`);
     }
     Object.assign(settings, loaded);
+    screen.overridden = Object.keys(overrides);
     settingsStatus.error = errors.join("; ");
   } catch (error) {
     settingsStatus.error = String(error);
+  }
+}
+
+/** Writes a setting to settings.json, or removes it there when it is the default; false when out of range. */
+export async function setSetting(key: Setting, value: number): Promise<boolean> {
+  if (!inRange(key, value)) return false;
+  if (value === defaults[key]) await resetOverride("settings", key);
+  else await write("set_override", { file: "settings", key, value });
+  return true;
+}
+
+/** Makes a focused terminal keep the command's chord for the shell, or gives it back to mite. */
+export async function passThrough(command: string, pass: boolean) {
+  const file = "keybindings";
+  const chord = shortcuts.keymap[command];
+  if (pass) await write("set_override", { file, key: command, value: { chord, passToTerminal: true } });
+  else if (chord === defaultKeymap[command]) await resetOverride(file, command);
+  else await write("set_override", { file, key: command, value: chord });
+}
+
+export async function resetOverride(file: "settings" | "keybindings", key: string) {
+  await write("reset_override", { file, key });
+}
+
+// The config watcher reloads what was written, so the screen and the app follow the files.
+async function write(command: string, args: Record<string, unknown>) {
+  try {
+    await invoke(command, args);
+    screen.error = "";
+  } catch (error) {
+    screen.error = String(error);
   }
 }
 

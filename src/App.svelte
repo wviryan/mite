@@ -7,7 +7,8 @@
   import { initialRoot } from "./lib/root";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
   import { startSession } from "./lib/session/session.svelte";
-  import { loadSettings, settingsStatus, watchConfig } from "./lib/settings/settings.svelte";
+  import { loadSettings, screen, settingsStatus, watchConfig } from "./lib/settings/settings.svelte";
+  import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
@@ -57,17 +58,24 @@
       </div>
       <main>
         <!-- Editor and terminals take turns in the main area; both stay mounted so tabs and shells survive a switch. -->
-        <div class={["editor", { hidden: workspace.terminals.shown }]}>
+        <div class={["editor", { hidden: workspace.terminals.shown || screen.shown }]}>
           <TabBar {workspace} />
           <Editor {workspace} />
         </div>
         <TerminalTabs {workspace} />
+        {#if screen.shown && workspace.root === workspaces.activeRoot}
+          <SettingsScreen />
+        {/if}
         {@render messages()}
       </main>
     </div>
   {:else}
     <main class="start">
-      <button onclick={openFolder}>Open folder</button>
+      {#if screen.shown}
+        <SettingsScreen />
+      {:else}
+        <button onclick={openFolder}>Open folder</button>
+      {/if}
       {@render messages()}
     </main>
   {/each}

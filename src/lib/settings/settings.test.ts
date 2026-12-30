@@ -1,8 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { dispatchKey, recording } from "../keys/bindings.svelte";
-import { register } from "../keys/commands";
-import { loadSettings, settings, settingsStatus, watchConfig } from "./settings.svelte";
+import { register, runCommand } from "../keys/commands";
+import {
+  loadSettings,
+  passThrough,
+  screen,
+  setSetting,
+  settings,
+  settingsStatus,
+  watchConfig,
+} from "./settings.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -77,4 +85,34 @@ test("shortcuts don't run while one is recorded", () => {
   expect(run).toHaveBeenCalledOnce();
   unregister();
   vi.unstubAllGlobals();
+});
+
+test("the settings command shows the screen and hides it again", () => {
+  runCommand("settings.toggle");
+  expect(screen.shown).toBe(true);
+  runCommand("settings.toggle");
+  expect(screen.shown).toBe(false);
+});
+
+test("the screen writes only overrides: a default value resets, an out of range one is refused", async () => {
+  await setSetting("editor.fontSize", 18);
+  expect(invoke).toHaveBeenLastCalledWith("set_override", { file: "settings", key: "editor.fontSize", value: 18 });
+
+  await setSetting("editor.fontSize", 13);
+  expect(invoke).toHaveBeenLastCalledWith("reset_override", { file: "settings", key: "editor.fontSize" });
+
+  vi.mocked(invoke).mockClear();
+  expect(await setSetting("editor.fontSize", 100)).toBe(false);
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+test("the terminal box writes the chord with passToTerminal, and unticking it on a default chord resets", async () => {
+  const file = "keybindings";
+
+  await passThrough("file.save", true);
+  const value = { chord: "Cmd+S", passToTerminal: true };
+  expect(invoke).toHaveBeenLastCalledWith("set_override", { file, key: "file.save", value });
+
+  await passThrough("file.save", false);
+  expect(invoke).toHaveBeenLastCalledWith("reset_override", { file, key: "file.save" });
 });
