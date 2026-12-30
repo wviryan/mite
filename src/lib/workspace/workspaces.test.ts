@@ -39,3 +39,13 @@ test("each workspace keeps its own editor tabs and terminals", () => {
   expect(workspaces.active?.tabs.active?.path).toBe("/a/x");
   expect(workspaces.active?.terminals.list).toHaveLength(1);
 });
+
+test("closing the last workspace leaves none active", () => {
+  const workspaces = new Workspaces();
+  workspaces.open("/a");
+
+  workspaces.close("/a");
+
+  expect(workspaces.list).toHaveLength(0);
+  expect(workspaces.active).toBeUndefined();
+});

@@ -3,23 +3,23 @@
   import Editor from "./lib/editor/Editor.svelte";
   import { editorStatus } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
-  import { rootPath } from "./lib/root";
+  import { initialRoot } from "./lib/root";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
+  import WorkspaceBar, { folderStatus, openFolder } from "./lib/workspace/WorkspaceBar.svelte";
   import { workspaces } from "./lib/workspace/workspaces.svelte";
 
-  let startupError = $state("");
-
   loadKeymap();
-  rootPath.then(
+  initialRoot.then(
     (root) => root && workspaces.open(root),
-    (error) => (startupError = String(error)),
+    (error) => (folderStatus.error = String(error)),
   );
 </script>
 
 <svelte:window onkeydowncapture={dispatchKey} />
 
 <div class="app">
+  <WorkspaceBar />
   <!-- Every open folder stays mounted, hidden unless focused, so its editor state and shells live on. -->
   {#each workspaces.list as workspace (workspace.root)}
     <div class={["workspace", { hidden: workspace.root !== workspaces.activeRoot }]}>
@@ -35,12 +35,17 @@
       </main>
     </div>
   {:else}
-    <nav><p class="empty">{startupError || "No folder open"}</p></nav>
-    <main>{@render messages()}</main>
+    <main class="start">
+      <button onclick={openFolder}>Open folder</button>
+      {@render messages()}
+    </main>
   {/each}
 </div>
 
 {#snippet messages()}
+  {#if folderStatus.error}
+    <p>{folderStatus.error}</p>
+  {/if}
   {#if editorStatus.error}
     <p>{editorStatus.error}</p>
   {/if}
@@ -60,11 +65,16 @@
   .app {
     display: grid;
     grid-template-columns: 250px 1fr;
-    grid-template-rows: 100vh;
+    grid-template-rows: auto 1fr;
+    height: 100vh;
   }
 
   .workspace {
     display: contents;
+  }
+
+  .app > :global(.bar) {
+    grid-column: 1 / -1;
   }
 
   .app :global(nav) {
@@ -101,8 +111,25 @@
     color: #f48771;
   }
 
-  .empty {
+  .start {
+    grid-column: 1 / -1;
+    grid-template-rows: none;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+  }
+
+  .start button {
+    padding: 6px 16px;
+    border: 1px solid #555;
+    border-radius: 4px;
     color: inherit;
+    font: inherit;
     font-size: 13px;
+    background: #2d2d2d;
+  }
+
+  .start button:hover {
+    background: #383838;
   }
 </style>

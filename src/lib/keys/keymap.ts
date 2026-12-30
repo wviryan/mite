@@ -10,6 +10,8 @@ export const defaultKeymap: Keymap = {
   "tree.toggleIgnored": "Cmd+Shift+.",
   "terminal.newTab": "Cmd+T",
   "terminal.toggle": "Cmd+J",
+  "workspace.open": "Cmd+O",
+  "workspace.close": "Cmd+Shift+W",
 };
 
 // Chords list modifiers in this order, then one key.
