@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { openFile } from "../editor/files.svelte";
+  import { iconFor } from "../icons/icons";
   import { register } from "../keys/commands";
   import { folderStatus } from "../workspace/FolderPicker.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
@@ -84,9 +85,11 @@
       />
       <ul role="listbox" bind:this={list}>
         {#each matches as file, i (file)}
-          {@const slash = file.lastIndexOf("/")}
+          {const slash = $derived(file.lastIndexOf("/"))}
+          {const name = $derived(file.slice(slash + 1))}
           <li role="option" aria-selected={i === search.selected} title={file} onclick={() => pick(file)}>
-            <span>{file.slice(slash + 1)}</span>
+            <img src={iconFor(name, false)} alt="" />
+            <span>{name}</span>
             <span class="folder">{file.slice(0, Math.max(slash, 0))}</span>
           </li>
         {/each}
@@ -152,6 +155,13 @@
 
   li[aria-selected="true"] {
     background: #04395e;
+  }
+
+  img {
+    flex: none;
+    align-self: center;
+    width: 16px;
+    height: 16px;
   }
 
   .folder {
