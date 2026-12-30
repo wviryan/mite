@@ -1,8 +1,12 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 
+const test = !!process.env.VITEST;
+
 export default defineConfig({
-  plugins: [svelte()],
+  // Tests compile and run Svelte as for the browser, so effects run; the server build drops them.
+  plugins: [svelte(test ? { dynamicCompileOptions: () => ({ generate: "client" }) } : {})],
+  ssr: test ? { resolve: { conditions: ["browser"] }, noExternal: ["svelte"] } : undefined,
   // Keep Rust errors visible under `tauri dev`.
   clearScreen: false,
   // Must match devUrl in src-tauri/tauri.conf.json.

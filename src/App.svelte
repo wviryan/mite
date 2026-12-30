@@ -6,6 +6,7 @@
   import QuickOpen from "./lib/quickopen/QuickOpen.svelte";
   import { initialRoot } from "./lib/root";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
+  import { startSession } from "./lib/session/session.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
@@ -22,10 +23,14 @@
   }
 
   loadKeymap();
-  initialRoot.then(
-    (root) => root && workspaces.open(root),
-    (error) => (folderStatus.error = String(error)),
-  );
+  // The command line's folder opens after the session, so it ends up focused.
+  startSession()
+    .catch((error) => (folderStatus.error = String(error)))
+    .then(() => initialRoot)
+    .then(
+      (root) => root && workspaces.open(root),
+      (error) => (folderStatus.error = String(error)),
+    );
 </script>
 
 <svelte:window onkeydowncapture={dispatchKey} onfocus={refreshGit} />

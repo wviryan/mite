@@ -5,6 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { register } from "../keys/commands";
+import { saveNow } from "../session/session.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
@@ -139,7 +140,9 @@ async function quit() {
   if (quitting) return;
   quitting = true;
   try {
-    if (await confirmClose(workspaces.unsaved())) await invoke("quit");
+    if (!(await confirmClose(workspaces.unsaved()))) return;
+    await saveNow();
+    await invoke("quit");
   } finally {
     quitting = false;
   }

@@ -1,5 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import { editorStatus, openFile } from "../editor/files.svelte";
-import type { Workspaces } from "../workspace/workspaces.svelte";
+import { type Workspaces, workspaces as openFolders } from "../workspace/workspaces.svelte";
 
 /** What is open, as `session.rs` stores it; `cursor` is an offset in the editor's text. */
 export type Session = {
@@ -44,4 +45,42 @@ export async function restore(workspaces: Workspaces, session: Session) {
   }
   if (session.active) workspaces.open(session.active);
   editorStatus.error = "";
+}
+
+/** How long after the last change the session is saved. */
+const SAVE_DELAY = 1000;
+let saving = false;
+let pending: ReturnType<typeof setTimeout> | undefined;
+
+/** Restores the last session, then saves it after every change; rejects when the session can't be loaded, with
+ *  saving still started. Nothing is saved before, so a half-restored session never replaces the stored one. */
+export async function startSession() {
+  try {
+    const session = await invoke<Session | null>("load_session");
+    if (session) await restore(openFolders, session);
+  } finally {
+    saving = true;
+    $effect.root(() => {
+      $effect(() => {
+        const session = snapshot(openFolders);
+        clearTimeout(pending);
+        pending = setTimeout(() => void save(session), SAVE_DELAY);
+      });
+    });
+  }
+}
+
+/** Saves the session at once; does nothing while it is still being restored. */
+export async function saveNow() {
+  if (!saving) return;
+  clearTimeout(pending);
+  await save(snapshot(openFolders));
+}
+
+async function save(session: Session) {
+  try {
+    await invoke("save_session", { session });
+  } catch (error) {
+    editorStatus.error = String(error);
+  }
 }

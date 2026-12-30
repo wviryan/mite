@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
+import { flushSync } from "svelte";
 import { expect, test, vi } from "vitest";
 import { editorStatus, openFile } from "../editor/files.svelte";
-import { Workspaces } from "../workspace/workspaces.svelte";
-import { restore, type Session, snapshot } from "./session.svelte";
+import { Workspaces, workspaces as open } from "../workspace/workspaces.svelte";
+import { restore, saveNow, type Session, snapshot, startSession } from "./session.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -70,4 +71,35 @@ test("restore skips a file that can't be read and keeps a cursor inside its text
 
   expect(snapshot(workspaces).folders[0]).toMatchObject({ tabs: [{ path: "/a/x", cursor: 8 }], activeTab: "/a/x" });
   expect(editorStatus.error).toBe("");
+});
+
+test("nothing is saved until the session is restored, then changes are saved a second later and at quit", async () => {
+  vi.useFakeTimers();
+  let load = (_: Session) => {};
+  const saves: Session[] = [];
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "load_session") return new Promise((resolve) => (load = resolve));
+    if (command === "save_session") saves.push((args as { session: Session }).session);
+    return Promise.resolve(null);
+  });
+
+  const started = startSession();
+  open.open("/early");
+  await saveNow();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(saves).toEqual([]);
+
+  load({ active: null, folders: [] });
+  await started;
+  open.open("/later");
+  flushSync();
+  await vi.advanceTimersByTimeAsync(999);
+  expect(saves).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(saves.map((session) => session.active)).toEqual(["/later"]);
+
+  open.open("/early");
+  await saveNow();
+  expect(saves.map((session) => session.active)).toEqual(["/later", "/early"]);
+  vi.useRealTimers();
 });
