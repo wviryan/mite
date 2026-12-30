@@ -1,0 +1,102 @@
+# Using mite
+
+mite is a small macOS editor: a file tree, editor tabs and terminals, with one tab per open folder.
+
+## Start
+
+You need macOS, Node 26 or newer, Rust and git.
+
+```sh
+npm install
+npm run tauri dev
+```
+
+To build an app instead, run `npm run tauri build`; `mite.app` lands in `src-tauri/target/release/bundle/macos/`.
+The app's binary takes a folder to open:
+
+```sh
+mite.app/Contents/MacOS/mite /path/to/project
+```
+
+Without one, click **Open folder** or press Cmd+O.
+
+## Folders and worktrees
+
+Each open folder has its own tab at the top, with its own file tree, editor tabs and terminals. Switching folders
+keeps all of them, and the shells keep running.
+
+- **Cmd+O** opens a folder. In a git repository it first lists the worktrees that aren't open yet; pick one, or
+  **Other folder…**.
+- **Cmd+Shift+W** (or ×) closes the current folder. Its terminals are killed, and mite asks about unsaved files.
+
+### Branch label
+
+In a git repository the folder tab and the tree show `branch ← parent` (a short commit hash when HEAD is detached).
+An italic parent with `?` is a guess. To set the parent yourself:
+
+```sh
+git config branch.<branch>.mite-parent <parent>
+```
+
+## Files
+
+Click a file in the tree to open it, or press **Cmd+P** and type part of its name. Arrow keys move, Enter opens,
+Esc closes.
+
+- Files ignored by git are dimmed in the tree; **Cmd+Shift+.** hides or shows them. Cmd+P never lists them.
+- The tree can't create, rename or delete files; use a terminal. It updates by itself.
+
+## Editing
+
+- **Cmd+S** saves. A ● on a tab means unsaved edits; click it to close the tab, and mite asks what to do.
+- **Cmd+Z** undoes, **Cmd+Shift+Z** redoes.
+- **Cmd+F** finds and replaces in the current file, **Cmd+D** selects the next occurrence, **Cmd+/** toggles a
+  comment.
+
+When a file changes outside mite (a `git switch`, a formatter, an agent):
+
+- A tab without unsaved edits reloads. Cmd+Z brings the old text back.
+- A tab with unsaved edits asks: **Reload** or **Keep mine**.
+- If the file was deleted, the tab stays open as unsaved.
+
+## Terminals
+
+- **Cmd+J** swaps between the editor and the terminals.
+- **Cmd+T** opens a new terminal in the folder.
+- **Shift+Enter** inserts a newline (in Claude Code and zsh) instead of submitting.
+
+Terminals run your login shell. In a terminal only Cmd shortcuts go to mite; Ctrl, Alt and Esc go to the shell.
+When a shell exits, close its tab with ×.
+
+## Quitting
+
+**Cmd+Q**, Cmd+W and the window's close button quit mite, after asking about unsaved files. Cmd+W does not close a
+tab. Quitting from the Dock or logging out does **not** ask.
+
+Nothing is restored on the next start: open folders, tabs and terminals are gone.
+
+## Shortcuts
+
+To change shortcuts, create `~/Library/Application Support/dev.mite.app/keybindings.json` and restart mite:
+
+```json
+{
+  "quickOpen.show": "Cmd+E",
+  "terminal.toggle": { "chord": "Cmd+K", "passToTerminal": true }
+}
+```
+
+Modifiers are `Cmd`, `Ctrl`, `Alt` and `Shift`. `passToTerminal` leaves the key to the shell while a terminal has
+focus. Mistakes and clashes are shown at the bottom of the window.
+
+| Command                | Default     |
+| ---------------------- | ----------- |
+| `workspace.open`       | Cmd+O       |
+| `workspace.close`      | Cmd+Shift+W |
+| `quickOpen.show`       | Cmd+P       |
+| `file.save`            | Cmd+S       |
+| `edit.undo`            | Cmd+Z       |
+| `edit.redo`            | Cmd+Shift+Z |
+| `tree.toggleIgnored`   | Cmd+Shift+. |
+| `terminal.toggle`      | Cmd+J       |
+| `terminal.newTab`      | Cmd+T       |
