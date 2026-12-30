@@ -1,4 +1,4 @@
-// SVGs vendored from Material Icon Theme (MIT, see LICENSE).
+// SVGs vendored from Material Icon Theme (MIT, see LICENSE), recolored to one gray.
 const urls = import.meta.glob<string>("./*.svg", { query: "?url", import: "default", eager: true });
 
 const byName = new Map([
