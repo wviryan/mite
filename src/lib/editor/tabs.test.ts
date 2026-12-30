@@ -1,4 +1,4 @@
-import { history, undoDepth } from "@codemirror/commands";
+import { history, undo, undoDepth } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
 import { dirtyTabs, isDirty, Tabs } from "./tabs.svelte";
@@ -125,4 +125,17 @@ test("revealing a line moves the tab's cursor to its start, clamped to the last 
 
   tabs.reveal("/a", 9);
   expect(tabs.active!.state.selection.main.head).toBe(8);
+});
+
+test("an edit leaves the tab unsaved, and one undo brings the old text back", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", EditorState.create({ doc: "old, old", extensions: history() }));
+
+  tabs.edit("/a", "new, new");
+  const tab = tabs.active!;
+  expect(tab.state.doc.toString()).toBe("new, new");
+  expect(isDirty(tab)).toBe(true);
+
+  undo({ state: tab.state, dispatch: (transaction) => tabs.update("/a", transaction.state) });
+  expect(tab.state.doc.toString()).toBe("old, old");
 });

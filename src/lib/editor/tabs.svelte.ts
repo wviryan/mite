@@ -65,13 +65,19 @@ export class Tabs {
     else this.replace(path, text);
   }
 
-  /** Replaces the tab's text with `text` from disk as one undoable change, so the cursor moves with the text. */
-  replace(path: string, text: string) {
+  /** Turns the tab's text into `text` as one undoable change, so the cursor moves with the text. */
+  edit(path: string, text: string) {
     const tab = this.find(path);
     if (!tab) return;
-    const disk = tab.state.toText(text).toString(); // line breaks as the editor spells them
-    tab.state = tab.state.update({ changes: changeTo(tab.state.doc.toString(), disk) }).state;
-    tab.saved = tab.state.doc;
+    const next = tab.state.toText(text).toString(); // line breaks as the editor spells them
+    tab.state = tab.state.update({ changes: changeTo(tab.state.doc.toString(), next) }).state;
+  }
+
+  /** Takes `text` from disk as an edit that leaves the tab saved. */
+  replace(path: string, text: string) {
+    this.edit(path, text);
+    const tab = this.find(path);
+    if (tab) tab.saved = tab.state.doc;
   }
 
   /** Notes that the tab's file is gone from disk, so the tab counts as unsaved. */

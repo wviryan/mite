@@ -54,6 +54,9 @@ one to open the file at that line.
 - **Aa** matches case, **.\*** takes the query as a regular expression, **ab** matches whole words only.
 - Files ignored by git and binary files are skipped. The search reads the files on disk, so unsaved edits are not
   seen. It stops after 5000 matches.
+- **Replace all** asks first, then replaces in the files listed. Open files change in their tab, unsaved, and
+  **Cmd+Z** undoes them; until saved they still show up in the search. Closed files are written to disk, which mite
+  can't undo.
 
 ## Editing
 

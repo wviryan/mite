@@ -60,6 +60,19 @@
     {/each}
   </div>
 
+  <div class="query">
+    <input
+      bind:value={search.replacement}
+      placeholder="Replace with"
+      spellcheck="false"
+      autocomplete="off"
+      autocapitalize="off"
+    />
+    <button class="all" disabled={search.replacing || !search.summary?.matches} onclick={() => void search.replaceAll(workspace.tabs)}>
+      Replace all
+    </button>
+  </div>
+
   {#if search.error}
     <p class="error">{search.error}</p>
   {:else if search.summary}
@@ -98,7 +111,11 @@
   .query {
     display: flex;
     gap: 2px;
-    padding: 6px;
+    padding: 6px 6px 0;
+  }
+
+  .query + .query {
+    padding-bottom: 6px;
   }
 
   input {
@@ -120,6 +137,14 @@
     font: inherit;
     background: none;
     cursor: default;
+  }
+
+  .all {
+    border-color: #454545;
+  }
+
+  .all:disabled {
+    color: #6e7681;
   }
 
   button[aria-pressed="true"] {

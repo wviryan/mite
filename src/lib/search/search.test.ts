@@ -1,14 +1,16 @@
+import { EditorState } from "@codemirror/state";
 import { beforeEach, expect, test, vi } from "vitest";
+import { Tabs } from "../editor/tabs.svelte";
 import { type FileMatches, Search, segments } from "./search.svelte";
 
-type Call = { command: string; args: any; resolve: (value: unknown) => void };
+type Call = { command: string; args: any; resolve: (value: unknown) => void; reject: (error: unknown) => void };
 const calls: Call[] = [];
 
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {
     onmessage = (_: unknown) => {};
   },
-  invoke: (command: string, args: unknown) => new Promise((resolve) => calls.push({ command, args, resolve })),
+  invoke: (command: string, args: unknown) => new Promise((resolve, reject) => calls.push({ command, args, resolve, reject })),
 }));
 
 beforeEach(() => void (calls.length = 0));
@@ -32,6 +34,78 @@ test("a newer search cancels the older one and drops its late results", async ()
 
   expect(search.results.map((found) => found.path)).toEqual(["/a/new"]);
   expect(search.summary).toEqual({ matches: 1, truncated: false });
+});
+
+/** Waits for the next call of `command` and answers it with `value`. */
+async function answer(command: string, value: unknown) {
+  await vi.waitFor(() => expect(calls.at(-1)?.command).toBe(command));
+  calls.at(-1)!.resolve(value);
+}
+
+/** A finished search for "old" that matched once in each of /a/open and /a/closed. */
+async function searched() {
+  const search = new Search("/a");
+  search.query = "old";
+  search.replacement = "new";
+  const run = search.run();
+  calls[0].args.onMatch.onmessage([file("/a/open"), file("/a/closed")]);
+  calls[0].resolve({ matches: 2, truncated: false });
+  await run;
+  return search;
+}
+
+test("replace all edits open tabs, rewrites only the closed files and searches again", async () => {
+  const search = await searched();
+  const tabs = new Tabs();
+  tabs.open("/a/open", EditorState.create({ doc: "old" }));
+  search.query = "typed since";
+
+  const replaced = search.replaceAll(tabs);
+  await answer("ask_replace", true);
+  await answer("replace_in_text", { text: "new", count: 1 });
+  await answer("replace_in_files", { files: 1, matches: 1 });
+  await answer("search", { matches: 0, truncated: false });
+  await replaced;
+
+  const args = (command: string) => calls.find((call) => call.command === command)!.args;
+  expect(args("ask_replace")).toEqual({ matches: 2, files: 2 });
+  expect(args("replace_in_text")).toMatchObject({ text: "old", query: "old", replacement: "new" });
+  expect(args("replace_in_files")).toMatchObject({ paths: ["/a/closed"], query: "old", replacement: "new" });
+  expect(tabs.active!.state.doc.toString()).toBe("new");
+});
+
+test("a cancelled replace all changes nothing", async () => {
+  const search = await searched();
+
+  const replaced = search.replaceAll(new Tabs());
+  await answer("ask_replace", false);
+  await replaced;
+
+  expect(calls.map((call) => call.command)).toEqual(["search", "ask_replace"]);
+});
+
+test("replace all asks once while its dialog is open", async () => {
+  const search = await searched();
+
+  const first = search.replaceAll(new Tabs());
+  await search.replaceAll(new Tabs());
+  await answer("ask_replace", false);
+  await first;
+
+  expect(calls.map((call) => call.command)).toEqual(["search", "ask_replace"]);
+});
+
+test("a failed replace stays shown after the search reruns", async () => {
+  const search = await searched();
+
+  const replaced = search.replaceAll(new Tabs());
+  await answer("ask_replace", true);
+  await vi.waitFor(() => expect(calls.at(-1)?.command).toBe("replace_in_files"));
+  calls.at(-1)!.reject("/a/closed: denied");
+  await answer("search", { matches: 2, truncated: false });
+  await replaced;
+
+  expect(search.error).toBe("/a/closed: denied");
 });
 
 test("a line splits at its matches' byte offsets, clipped to start near the first one", () => {
