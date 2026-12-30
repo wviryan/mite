@@ -18,8 +18,6 @@
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { openFile, reloadChanged } from "../editor/files.svelte";
-  import BaseSelector from "../workspace/BaseSelector.svelte";
-  import BranchLabel from "../workspace/BranchLabel.svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
 
@@ -81,10 +79,6 @@
 </script>
 
 <nav>
-  {#if workspace.branch}
-    <div class="branch"><BranchLabel info={workspace.branch} /></div>
-    <div class="base"><BaseSelector {workspace} /></div>
-  {/if}
   <ul>
     <TreeNode entry={root} {workspace} onopen={(path) => openFile(workspace, path)} expanded />
   </ul>
@@ -95,15 +89,6 @@
     overflow: auto;
     font-size: 13px;
     user-select: none;
-  }
-
-  .branch {
-    padding: 6px 8px 2px;
-    color: #9d9d9d;
-  }
-
-  .base {
-    padding: 2px 8px;
   }
 
   /* As wide as the longest row, so deeply nested names can be scrolled to. */

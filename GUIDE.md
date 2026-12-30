@@ -29,14 +29,10 @@ keeps all of them, and the shells keep running.
   **Other folder…**.
 - **Cmd+Shift+W** (or ×) closes the current folder. Its terminals are killed, and mite asks about unsaved files.
 
-### Branch label
+### Status bar
 
-In a git repository the folder tab and the tree show `branch ← parent` (a short commit hash when HEAD is detached).
-An italic parent with `?` is a guess. To set the parent yourself:
-
-```sh
-git config branch.<branch>.mite-parent <parent>
-```
+In a git repository the folder tab and the bar at the bottom of the window show the branch (a short commit hash when
+HEAD is detached). The gear at the bar's right end opens the settings.
 
 ## Files
 
@@ -49,7 +45,7 @@ Esc closes.
 ### Git changes
 
 In a git repository with a commit, changes are marked against a base commit, the last one (HEAD) by default. The
-picker above the tree switches the folder's base to the fork point with the parent branch or to an earlier commit:
+picker in the status bar switches the folder's base to an earlier commit, among the last 50:
 
 - The tree colors new files green and changed files yellow, and folders holding changes yellow.
 - The editor's left margin shows a green bar beside added lines, a yellow bar beside changed lines and a red triangle

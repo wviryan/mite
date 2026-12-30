@@ -12,6 +12,7 @@
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
+  import StatusBar from "./lib/workspace/StatusBar.svelte";
   import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
   import { workspaces } from "./lib/workspace/workspaces.svelte";
 
@@ -79,6 +80,7 @@
       {@render messages()}
     </main>
   {/each}
+  <StatusBar />
 </div>
 
 {#snippet messages()}
@@ -113,7 +115,7 @@
   .app {
     display: grid;
     grid-template-columns: 250px 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto 1fr auto;
     height: 100vh;
   }
 
@@ -121,7 +123,8 @@
     display: contents;
   }
 
-  .app > :global(.bar) {
+  .app > :global(.bar),
+  .app > :global(footer) {
     grid-column: 1 / -1;
   }
 

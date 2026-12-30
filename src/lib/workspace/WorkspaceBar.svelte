@@ -57,7 +57,8 @@
 
   .branch {
     margin-left: 6px;
-    opacity: 0.7;
+    font-size: 11px;
+    opacity: 0.6;
   }
 
   .close {
