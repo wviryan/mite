@@ -1,0 +1,51 @@
+// SVGs vendored from Material Icon Theme (MIT, see LICENSE).
+const urls = import.meta.glob<string>("./*.svg", { query: "?url", import: "default", eager: true });
+
+const byName = new Map([
+  ["dockerfile", "docker"],
+  ["docker-compose.yml", "docker"],
+  [".gitignore", "git"],
+  ["build.gradle.kts", "gradle"],
+  ["settings.gradle.kts", "gradle"],
+  ["package.json", "json"],
+  ["package-lock.json", "lock"],
+  ["pnpm-lock.yaml", "lock"],
+  ["cargo.toml", "rust"],
+]);
+
+const byExtension = new Map(
+  Object.entries({
+    java: ["java"],
+    kotlin: ["kt", "kts"],
+    javascript: ["js", "mjs", "cjs", "jsx"],
+    typescript: ["ts", "mts", "cts", "tsx"],
+    json: ["json"],
+    yaml: ["yml", "yaml"],
+    markdown: ["md"],
+    rust: ["rs"],
+    svelte: ["svelte"],
+    html: ["html", "htm"],
+    css: ["css", "scss"],
+    gradle: ["gradle"],
+    xml: ["xml"],
+    console: ["sh", "bash", "zsh"],
+    toml: ["toml"],
+    python: ["py"],
+    go: ["go"],
+    image: ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"],
+    lock: ["lock"],
+    settings: ["env", "properties", "editorconfig"],
+    database: ["sql"],
+    document: ["txt"],
+  }).flatMap(([icon, extensions]) => extensions.map((ext) => [ext, icon] as const)),
+);
+
+export function iconFor(name: string, isDir: boolean, open = false): string {
+  const lower = name.toLowerCase();
+  const icon = isDir
+    ? open
+      ? "folder-open"
+      : "folder"
+    : (byName.get(lower) ?? byExtension.get(lower.slice(lower.lastIndexOf(".") + 1)) ?? "file");
+  return urls[`./${icon}.svg`];
+}
