@@ -2,6 +2,7 @@
   import { redo, undo } from "@codemirror/commands";
   import { EditorView } from "@codemirror/view";
   import { register } from "../keys/commands";
+  import { terminals } from "../terminal/terminals.svelte";
   import { tabs } from "./files.svelte";
 
   let host: HTMLDivElement;
@@ -33,6 +34,11 @@
       view.setState(state);
       view.focus();
     }
+  });
+
+  // Coming back from the terminals puts the cursor back in the editor.
+  $effect(() => {
+    if (!terminals.shown && tabs.active) view?.focus();
   });
 </script>
 

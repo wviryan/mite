@@ -3,6 +3,7 @@
   import Editor from "./lib/editor/Editor.svelte";
   import { editorStatus, openFile } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
+  import { terminals } from "./lib/terminal/terminals.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
 
@@ -14,8 +15,11 @@
 <div class="app">
   <FileTree onopen={openFile} />
   <main>
-    <TabBar />
-    <Editor />
+    <!-- Editor and terminals take turns in the main area; both stay mounted so tabs and shells survive a switch. -->
+    <div class={["editor", { hidden: terminals.shown }]}>
+      <TabBar />
+      <Editor />
+    </div>
     <TerminalTabs />
     {#if editorStatus.error}
       <p>{editorStatus.error}</p>
@@ -46,8 +50,25 @@
 
   main {
     display: grid;
-    grid-template-rows: auto 1fr auto auto auto;
+    grid-template-rows: 1fr auto auto;
     min-width: 0;
+    min-height: 0;
+  }
+
+  main > :global(section),
+  .editor {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .editor {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 0;
+  }
+
+  .hidden {
+    display: none;
   }
 
   p {

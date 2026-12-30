@@ -9,6 +9,7 @@ export const defaultKeymap: Keymap = {
   "edit.redo": "Cmd+Shift+Z",
   "tree.toggleIgnored": "Cmd+Shift+.",
   "terminal.newTab": "Cmd+T",
+  "terminal.toggle": "Cmd+J",
 };
 
 // Chords list modifiers in this order, then one key.

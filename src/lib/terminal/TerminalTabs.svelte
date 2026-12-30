@@ -3,8 +3,9 @@
   import { terminals } from "./terminals.svelte";
 </script>
 
+<!-- Hidden while the editor shows; it stays mounted so the shells keep running. -->
 {#if terminals.list.length}
-  <section>
+  <section class={{ hidden: !terminals.shown }}>
     <div class="bar">
       {#each terminals.list as tab (tab.key)}
         <div class={["tab", { active: tab.key === terminals.activeKey }]}>
@@ -15,7 +16,7 @@
     </div>
     <!-- Inactive terminals stay mounted, so their shells keep running and their scrollback stays. -->
     {#each terminals.list as tab (tab.key)}
-      <Terminal active={tab.key === terminals.activeKey} />
+      <Terminal active={terminals.shown && tab.key === terminals.activeKey} />
     {/each}
   </section>
 {/if}
@@ -24,8 +25,11 @@
   section {
     display: grid;
     grid-template-rows: auto 1fr;
-    height: 40vh;
-    border-top: 1px solid #333;
+    min-height: 0;
+  }
+
+  .hidden {
+    display: none;
   }
 
   .bar {
