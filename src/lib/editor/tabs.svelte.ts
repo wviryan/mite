@@ -38,10 +38,15 @@ export class Tabs {
 
   /** Moves the cursor of the tab for `path` to the start of the 1-based `line`, or of the last line if it is gone. */
   reveal(path: string, line: number) {
+    const doc = this.find(path)?.state.doc;
+    if (doc) this.moveCursor(path, doc.line(Math.min(line, doc.lines)).from);
+  }
+
+  /** Moves the cursor of the tab for `path` to `offset`, or to the end of its text when that is shorter. */
+  moveCursor(path: string, offset: number) {
     const tab = this.find(path);
     if (!tab) return;
-    const { from } = tab.state.doc.line(Math.min(line, tab.state.doc.lines));
-    tab.state = tab.state.update({ selection: { anchor: from } }).state;
+    tab.state = tab.state.update({ selection: { anchor: Math.min(offset, tab.state.doc.length) } }).state;
     tab.reveal = true;
   }
 
