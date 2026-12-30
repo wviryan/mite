@@ -1,8 +1,8 @@
 import type { EditorState, Text } from "@codemirror/state";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
- *  null once the file is gone from disk. */
-export type Tab = { path: string; state: EditorState; saved: Text | null };
+ *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. */
+export type Tab = { path: string; state: EditorState; saved: Text | null; reveal?: boolean };
 
 /** Open editor tabs; each keeps its own EditorState so undo history and cursor survive tab switches. */
 export class Tabs {
@@ -32,6 +32,15 @@ export class Tabs {
     if (index < 0) return;
     this.list.splice(index, 1);
     if (this.activePath === path) this.activePath = (this.list[index] ?? this.list[index - 1])?.path ?? null;
+  }
+
+  /** Moves the cursor of the tab for `path` to the start of the 1-based `line`, or of the last line if it is gone. */
+  reveal(path: string, line: number) {
+    const tab = this.find(path);
+    if (!tab) return;
+    const { from } = tab.state.doc.line(Math.min(line, tab.state.doc.lines));
+    tab.state = tab.state.update({ selection: { anchor: from } }).state;
+    tab.reveal = true;
   }
 
   update(path: string, state: EditorState) {

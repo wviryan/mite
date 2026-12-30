@@ -5,6 +5,7 @@
   import TabBar from "./lib/editor/TabBar.svelte";
   import QuickOpen from "./lib/quickopen/QuickOpen.svelte";
   import { initialRoot } from "./lib/root";
+  import SearchPanel from "./lib/search/SearchPanel.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
@@ -29,7 +30,15 @@
   <!-- Every open folder stays mounted, hidden unless focused, so its editor state and shells live on. -->
   {#each workspaces.list as workspace (workspace.root)}
     <div class={["workspace", { hidden: workspace.root !== workspaces.activeRoot }]}>
-      <FileTree {workspace} />
+      <!-- The tree stays mounted while the search shows, so its folder watcher and open folders live on. -->
+      <div class="sidebar">
+        <div class={["tree", { hidden: workspace.sidebar !== "tree" }]}>
+          <FileTree {workspace} />
+        </div>
+        {#if workspace.sidebar === "search"}
+          <SearchPanel {workspace} />
+        {/if}
+      </div>
       <main>
         <!-- Editor and terminals take turns in the main area; both stay mounted so tabs and shells survive a switch. -->
         <div class={["editor", { hidden: workspace.terminals.shown }]}>
@@ -83,8 +92,15 @@
     grid-column: 1 / -1;
   }
 
-  .app :global(nav) {
+  .sidebar {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
     border-right: 1px solid #333;
+  }
+
+  .tree {
+    display: contents;
   }
 
   main {

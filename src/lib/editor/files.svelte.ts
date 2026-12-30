@@ -32,10 +32,15 @@ const darkTheme = EditorView.theme(
 );
 const highlighting = syntaxHighlighting(oneDarkHighlightStyle);
 
-/** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there. */
-export async function openFile(workspace: Workspace, path: string) {
+/** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there; with a
+ *  1-based `line`, the cursor goes there. */
+export async function openFile(workspace: Workspace, path: string, line?: number) {
   const { tabs } = workspace;
-  if (tabs.focus(path)) return;
+  if (!tabs.focus(path)) await load(tabs, path);
+  if (line) tabs.reveal(path, line);
+}
+
+async function load(tabs: Tabs, path: string) {
   await report(async () => {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const [doc, language] = await Promise.all([invoke<string>("read_file", { path }), languageFor(path)?.load()]);

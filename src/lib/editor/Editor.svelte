@@ -48,6 +48,11 @@
       view.setState(tab.state);
       view.focus();
     }
+    if (tab.reveal) {
+      tab.reveal = false;
+      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" }) });
+      view.focus();
+    }
   });
 
   // Coming back from the terminals, or to this folder, puts the cursor back in the editor.

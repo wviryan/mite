@@ -46,6 +46,15 @@ Esc closes.
 - Files ignored by git are dimmed in the tree; **Cmd+Shift+.** hides or shows them. Cmd+P never lists them.
 - The tree can't create, rename or delete files; use a terminal. It updates by itself.
 
+## Search in files
+
+**Cmd+Shift+F** swaps the file tree for a search of the current folder, and back. Results are grouped by file; click
+one to open the file at that line.
+
+- **Aa** matches case, **.\*** takes the query as a regular expression, **ab** matches whole words only.
+- Files ignored by git and binary files are skipped. The search reads the files on disk, so unsaved edits are not
+  seen. It stops after 5000 matches.
+
 ## Editing
 
 - **Cmd+S** saves. A ● on a tab means unsaved edits.
@@ -96,6 +105,7 @@ focus. Mistakes and clashes are shown at the bottom of the window.
 | `workspace.open`       | Cmd+O       |
 | `workspace.close`      | Cmd+Shift+W |
 | `quickOpen.show`       | Cmd+P       |
+| `search.toggle`        | Cmd+Shift+F |
 | `file.save`            | Cmd+S       |
 | `tab.close`            | Cmd+W       |
 | `edit.undo`            | Cmd+Z       |

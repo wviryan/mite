@@ -12,6 +12,7 @@ export const defaultKeymap: Keymap = {
   "terminal.newTab": "Cmd+T",
   "terminal.toggle": "Cmd+J",
   "quickOpen.show": "Cmd+P",
+  "search.toggle": "Cmd+Shift+F",
   "workspace.open": "Cmd+O",
   "workspace.close": "Cmd+Shift+W",
 };

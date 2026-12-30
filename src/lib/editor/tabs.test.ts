@@ -114,3 +114,15 @@ test("a tab whose file is gone from disk is dirty", () => {
 
   expect(isDirty(tabs.active!)).toBe(true);
 });
+
+test("revealing a line moves the tab's cursor to its start, clamped to the last line", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", EditorState.create({ doc: "one\ntwo\nthree" }));
+
+  tabs.reveal("/a", 2);
+  expect(tabs.active!.state.selection.main.head).toBe(4);
+  expect(tabs.active!.reveal).toBe(true);
+
+  tabs.reveal("/a", 9);
+  expect(tabs.active!.state.selection.main.head).toBe(8);
+});
