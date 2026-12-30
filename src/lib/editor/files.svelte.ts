@@ -14,6 +14,7 @@ import { type Unsaved, unsavedIn, type Workspace, workspaces } from "../workspac
 export const editorStatus = $state({ error: "" });
 
 register("file.save", () => void saveActive());
+register("tab.close", () => workspaces.active && void closeFocused(workspaces.active));
 void listen("quit-requested", () => void quit());
 
 // Cursor, selection and gutter readable on the dark app background; syntax colours from One Dark.
@@ -81,6 +82,14 @@ async function saveActive() {
 export async function closeTab(workspace: Workspace, path: string) {
   const tabs = workspace.tabs.list.filter((tab) => tab.path === path);
   if (tabs.length && (await confirmClose(unsavedIn(workspace, tabs)))) workspace.tabs.close(path);
+}
+
+/** Closes what has the main area: the focused terminal while the terminals show, else the focused editor tab. */
+export async function closeFocused(workspace: Workspace) {
+  const { terminals, tabs } = workspace;
+  if (terminals.shown) {
+    if (terminals.activeKey !== null) terminals.close(terminals.activeKey);
+  } else if (tabs.activePath) await closeTab(workspace, tabs.activePath);
 }
 
 /** Closes `workspace`, asking once for all its tabs with unsaved edits. */

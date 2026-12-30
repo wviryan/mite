@@ -5,6 +5,7 @@ export type Override = string | { chord: string; passToTerminal?: boolean };
 
 export const defaultKeymap: Keymap = {
   "file.save": "Cmd+S",
+  "tab.close": "Cmd+W",
   "edit.undo": "Cmd+Z",
   "edit.redo": "Cmd+Shift+Z",
   "tree.toggleIgnored": "Cmd+Shift+.",

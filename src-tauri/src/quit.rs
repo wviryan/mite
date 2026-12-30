@@ -1,4 +1,4 @@
-use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
+use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Emitter, Runtime, WebviewWindow};
 
 /// Id of mite's own Quit menu item.
@@ -8,6 +8,7 @@ const QUIT_REQUESTED: &str = "quit-requested";
 
 /// The default menu with its stock Quit (Cmd+Q) swapped for mite's own: the stock item ends the
 /// process at once on macOS, with no close event, so unsaved edits could not be asked about.
+/// The stock Close Window items go too: their Cmd+W would quit mite instead of closing a tab.
 pub fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
@@ -16,6 +17,21 @@ pub fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         }
         let label = format!("Quit {}", app.package_info().name);
         app_menu.append(&MenuItem::with_id(app, QUIT_ITEM, label, true, Some("CmdOrCtrl+Q"))?)?;
+    }
+    // On macOS the File menu holds only Close Window; in the Window menu it is last, after a separator.
+    for item in menu.items()? {
+        if let MenuItemKind::Submenu(submenu) = &item
+            && submenu.text()? == "File"
+        {
+            menu.remove(submenu)?;
+        }
+    }
+    if let Some(MenuItemKind::Submenu(window_menu)) = menu.get(WINDOW_SUBMENU_ID) {
+        for _ in 0..2 {
+            if let Some(last) = window_menu.items()?.len().checked_sub(1) {
+                window_menu.remove_at(last)?;
+            }
+        }
     }
     Ok(menu)
 }

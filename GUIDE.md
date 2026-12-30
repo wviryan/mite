@@ -48,7 +48,8 @@ Esc closes.
 
 ## Editing
 
-- **Cmd+S** saves. A ● on a tab means unsaved edits; click it to close the tab, and mite asks what to do.
+- **Cmd+S** saves. A ● on a tab means unsaved edits.
+- **Cmd+W** (or × / ●) closes the file; with unsaved edits mite asks what to do.
 - **Cmd+Z** undoes, **Cmd+Shift+Z** redoes.
 - **Cmd+F** finds and replaces in the current file, **Cmd+D** selects the next occurrence, **Cmd+/** toggles a
   comment.
@@ -63,15 +64,16 @@ When a file changes outside mite (a `git switch`, a formatter, an agent):
 
 - **Cmd+J** swaps between the editor and the terminals.
 - **Cmd+T** opens a new terminal in the folder.
+- **Cmd+W** closes the terminal while the terminals show. Ctrl+W goes to the shell.
 - **Shift+Enter** inserts a newline (in Claude Code and zsh) instead of submitting.
 
 Terminals run your login shell. In a terminal only Cmd shortcuts go to mite; Ctrl, Alt and Esc go to the shell.
-When a shell exits, close its tab with ×.
+When a shell exits, close its tab with Cmd+W or ×.
 
 ## Quitting
 
-**Cmd+Q**, Cmd+W and the window's close button quit mite, after asking about unsaved files. Cmd+W does not close a
-tab. Quitting from the Dock or logging out does **not** ask.
+**Cmd+Q** and the window's close button quit mite, after asking about unsaved files. Cmd+W never does. Quitting from the
+Dock or logging out does **not** ask.
 
 Nothing is restored on the next start: open folders, tabs and terminals are gone.
 
@@ -95,6 +97,7 @@ focus. Mistakes and clashes are shown at the bottom of the window.
 | `workspace.close`      | Cmd+Shift+W |
 | `quickOpen.show`       | Cmd+P       |
 | `file.save`            | Cmd+S       |
+| `tab.close`            | Cmd+W       |
 | `edit.undo`            | Cmd+Z       |
 | `edit.redo`            | Cmd+Shift+Z |
 | `tree.toggleIgnored`   | Cmd+Shift+. |
