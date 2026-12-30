@@ -1,9 +1,12 @@
 use std::path::{Path, PathBuf};
 
+use ignore::gitignore::GitignoreBuilder;
+
 use crate::git::{git, list_worktrees, output};
 
 /// Creates a worktree on a new `branch` cut from the HEAD of `path`, in `<main checkout>-<branch>` beside the main
-/// checkout, and records the branch `path` is on, if any, as its parent. Returns the new folder.
+/// checkout, records the branch `path` is on, if any, as its parent and copies the main checkout's files listed in
+/// `.worktreeinclude`. Returns the new folder.
 #[tauri::command(async)]
 pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, String> {
     let worktrees = list_worktrees(path)?;
@@ -27,16 +30,44 @@ pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, String> {
     if let Some(parent) = parent {
         run(path, &["config", &format!("branch.{branch}.mite-parent"), &parent])?;
     }
+    copy_included(main, &target)?;
     target.canonicalize().map_err(|e| format!("{}: {e}", target.display()))
 }
 
-/// Runs a git command in `dir`, failing with what it wrote to stderr.
-fn run(dir: &Path, args: &[&str]) -> Result<(), String> {
+/// Copies the files of `main` that git ignores and its `.worktreeinclude` (gitignore syntax) lists to the same place
+/// in `target`, keeping what is already there.
+fn copy_included(main: &Path, target: &Path) -> Result<(), String> {
+    let list = main.join(".worktreeinclude");
+    if !list.exists() {
+        return Ok(());
+    }
+    let mut builder = GitignoreBuilder::new(main);
+    if let Some(e) = builder.add(list) {
+        return Err(e.to_string());
+    }
+    let included = builder.build().map_err(|e| e.to_string())?;
+    let ignored = run(main, &["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])?;
+    // A name ending in / is a repository nested in an ignored folder, not a file.
+    for file in String::from_utf8_lossy(&ignored).split_terminator('\0').filter(|f| !f.ends_with('/')) {
+        let to = target.join(file);
+        if !included.matched_path_or_any_parents(file, false).is_ignore() || to.symlink_metadata().is_ok() {
+            continue;
+        }
+        let parent = to.parent().ok_or("a copied file has no folder")?;
+        std::fs::create_dir_all(parent)
+            .and_then(|()| std::fs::copy(main.join(file), &to))
+            .map_err(|e| format!("copying {file}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Runs a git command in `dir` and returns its stdout, failing with what it wrote to stderr.
+fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = git(dir, args, "")?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).into_owned());
     }
-    Ok(())
+    Ok(out.stdout)
 }
 
 #[cfg(test)]
@@ -84,6 +115,47 @@ mod tests {
 
         let stored = crate::git::output(&target, &["config", "--get", "branch.x.mite-parent"]).unwrap();
         assert_eq!(stored, None);
+    }
+
+    fn write(root: &Path, file: &str, text: &str) {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn copies_the_ignored_files_listed_in_worktreeinclude_from_the_main_checkout() {
+        let (_dir, repo) = repo();
+        write(&repo, "tracked", "committed");
+        run(&repo, &["add", "tracked"]);
+        commit(&repo, "two");
+        let linked = create_worktree(&repo, "x".into()).unwrap();
+        write(&repo, "tracked", "edited");
+        write(&repo, ".gitignore", ".env\nsecret\nlocal/\n");
+        write(&repo, ".worktreeinclude", ".env\ntracked\nlocal/notes\n");
+        for file in [".env", "secret", "local/notes", "local/other"] {
+            write(&repo, file, file);
+        }
+
+        let target = create_worktree(&linked, "y".into()).unwrap();
+
+        let read = |file: &str| std::fs::read_to_string(target.join(file)).ok();
+        assert_eq!(read(".env").as_deref(), Some(".env"));
+        assert_eq!(read("local/notes").as_deref(), Some("local/notes"));
+        assert_eq!(read("local/other"), None);
+        assert_eq!(read("secret"), None);
+        assert_eq!(read("tracked").as_deref(), Some("committed"));
+    }
+
+    #[test]
+    fn copies_nothing_without_a_worktreeinclude() {
+        let (_dir, repo) = repo();
+        write(&repo, ".gitignore", ".env\n");
+        write(&repo, ".env", "");
+
+        let target = create_worktree(&repo, "x".into()).unwrap();
+
+        assert!(!target.join(".env").exists());
     }
 
     #[test]
