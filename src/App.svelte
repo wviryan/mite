@@ -3,6 +3,7 @@
   import Editor from "./lib/editor/Editor.svelte";
   import { editorStatus } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
+  import QuickOpen from "./lib/quickopen/QuickOpen.svelte";
   import { initialRoot } from "./lib/root";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
@@ -21,6 +22,7 @@
 <svelte:window onkeydowncapture={dispatchKey} onfocus={() => workspaces.list.forEach(refreshBranch)} />
 
 <FolderPicker />
+<QuickOpen />
 
 <div class="app">
   <WorkspaceBar />

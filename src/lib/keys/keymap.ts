@@ -10,6 +10,7 @@ export const defaultKeymap: Keymap = {
   "tree.toggleIgnored": "Cmd+Shift+.",
   "terminal.newTab": "Cmd+T",
   "terminal.toggle": "Cmd+J",
+  "quickOpen.show": "Cmd+P",
   "workspace.open": "Cmd+O",
   "workspace.close": "Cmd+Shift+W",
 };
