@@ -7,6 +7,7 @@
   import { initialRoot } from "./lib/root";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
   import { startSession } from "./lib/session/session.svelte";
+  import { loadSettings, settingsStatus, watchConfig } from "./lib/settings/settings.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
@@ -23,6 +24,8 @@
   }
 
   loadKeymap();
+  loadSettings();
+  watchConfig().catch((error) => (folderStatus.error = `Watching settings: ${error}`));
   // The command line's folder opens after the session, so it ends up focused.
   startSession()
     .catch((error) => (folderStatus.error = String(error)))
@@ -79,6 +82,9 @@
   {/if}
   {#if keymapStatus.error}
     <p>keybindings.json: {keymapStatus.error}</p>
+  {/if}
+  {#if settingsStatus.error}
+    <p>settings.json: {settingsStatus.error}</p>
   {/if}
 {/snippet}
 

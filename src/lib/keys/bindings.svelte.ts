@@ -17,6 +17,8 @@ let keymap: Keymap = defaultKeymap;
 let passToTerminal = new Set<string>();
 /** Problems in keybindings.json (bad JSON, bad chords, conflicts), shown until the next load. */
 export const keymapStatus = $state({ error: "" });
+/** Set while the next key press is being recorded as a shortcut: shortcuts and config reloads pause. */
+export const recording = $state({ active: false });
 
 export async function loadKeymap() {
   try {
@@ -35,6 +37,7 @@ export async function loadKeymap() {
  * its command. In a terminal only Cmd chords do, so Ctrl, Alt and Esc keys reach the shell.
  */
 export function dispatchKey(event: KeyboardEvent) {
+  if (recording.active) return;
   const chord = chordOf(event);
   const command = chord && commandFor(keymap, chord);
   if (!command) return;
