@@ -5,6 +5,7 @@ mod git;
 mod pty;
 mod quit;
 mod root;
+mod watch;
 
 use tauri::{Manager, WindowEvent};
 
@@ -13,6 +14,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(pty::Ptys::default())
+        .manage(watch::Watchers::default())
         .menu(quit::menu)
         .on_menu_event(quit::on_menu_event)
         .on_window_event(|window, event| match event {
@@ -37,6 +39,8 @@ pub fn run() {
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
+            watch::watch,
+            watch::unwatch,
             quit::quit
         ])
         .run(tauri::generate_context!())
