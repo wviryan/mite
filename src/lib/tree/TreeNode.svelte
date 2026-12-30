@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
+  import { treeView } from "./view.svelte";
 
   type Props = { entry: Entry; onopen: (path: string) => void; expanded?: boolean; depth?: number };
   let { entry, onopen, expanded = false, depth = 0 }: Props = $props();
@@ -16,13 +17,13 @@
 </script>
 
 <li>
-  <button style:padding-left="{8 + depth * 12}px" onclick={click}>
+  <button class:ignored={entry.ignored} style:padding-left="{8 + depth * 12}px" onclick={click}>
     <span>{entry.is_dir ? (open ? "▾" : "▸") : ""}</span>{entry.name}
   </button>
   {#if open}
     <ul>
       {#await invoke<Entry[]>("list_dir", { path: entry.path }) then children}
-        {#each children as child (child.path)}
+        {#each children.filter((c) => treeView.showIgnored || !c.ignored) as child (child.path)}
           <TreeNode entry={child} {onopen} depth={depth + 1} />
         {/each}
       {:catch error}
@@ -52,6 +53,10 @@
     white-space: nowrap;
     background: none;
     cursor: default;
+  }
+
+  .ignored {
+    color: #7a7a7a;
   }
 
   button:hover {
