@@ -3,6 +3,7 @@
   import Editor from "./lib/editor/Editor.svelte";
   import { editorStatus, openFile } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
+  import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
 
   loadKeymap();
@@ -15,6 +16,7 @@
   <main>
     <TabBar />
     <Editor />
+    <TerminalTabs />
     {#if editorStatus.error}
       <p>{editorStatus.error}</p>
     {/if}
@@ -44,7 +46,7 @@
 
   main {
     display: grid;
-    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: auto 1fr auto auto auto;
     min-width: 0;
   }
 

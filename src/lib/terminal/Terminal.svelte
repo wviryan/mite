@@ -1,0 +1,83 @@
+<script lang="ts">
+  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { FitAddon } from "@xterm/addon-fit";
+  import { Terminal } from "@xterm/xterm";
+  import "@xterm/xterm/css/xterm.css";
+  import { rootPath } from "../root";
+
+  let { active }: { active: boolean } = $props();
+
+  let host: HTMLDivElement;
+  let term: Terminal | undefined;
+
+  /** Shift+Enter sends ESC+CR, which Claude Code and zsh read as a newline instead of submit. */
+  function shiftEnterAsNewline(term: Terminal, send: (data: string) => void) {
+    term.attachCustomKeyEventHandler((event) => {
+      const shiftEnter = event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (!shiftEnter) return true;
+      // xterm sees keydown, keypress and keyup; all are kept from it so only one ESC+CR goes out.
+      if (event.type === "keydown") send("\x1b\r");
+      return false;
+    });
+  }
+
+  // One login shell per terminal, killed when the tab closes.
+  $effect(() => {
+    const terminal = new Terminal({
+      fontFamily: "ui-monospace, Menlo, monospace",
+      fontSize: 13,
+      cursorBlink: true,
+      theme: { background: "#1e1e1e" },
+    });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.open(host);
+    fit.fit();
+    term = terminal;
+
+    let id: number | undefined;
+    let closed = false;
+    const send = (data: string) => id !== undefined && invoke("pty_write", { id, data });
+    const onData = new Channel<ArrayBuffer>();
+    onData.onmessage = (bytes) => terminal.write(new Uint8Array(bytes));
+    shiftEnterAsNewline(terminal, send);
+    terminal.onData(send);
+    terminal.onResize(({ cols, rows }) => id !== undefined && invoke("pty_resize", { id, cols, rows }));
+
+    rootPath
+      .then((cwd) => invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData }))
+      .then((spawned) => {
+        id = spawned;
+        if (closed) invoke("pty_kill", { id });
+      })
+      .catch((error) => terminal.write(`\r\n${error}\r\n`));
+
+    // Hidden terminals have no size, so the fit addon leaves them as they are until they show again.
+    const resizes = new ResizeObserver(() => fit.fit());
+    resizes.observe(host);
+
+    return () => {
+      closed = true;
+      resizes.disconnect();
+      if (id !== undefined) invoke("pty_kill", { id });
+      terminal.dispose();
+    };
+  });
+
+  $effect(() => {
+    if (active) term?.focus();
+  });
+</script>
+
+<div bind:this={host} class={{ hidden: !active }}></div>
+
+<style>
+  div {
+    min-height: 0;
+    padding: 4px 0 0 8px;
+  }
+
+  .hidden {
+    display: none;
+  }
+</style>

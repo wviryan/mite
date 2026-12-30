@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { register } from "../keys/commands";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
+  import { rootPath } from "../root";
   import { treeView } from "./view.svelte";
 
   let { onopen }: { onopen: (path: string) => void } = $props();
 
   async function loadRoot(): Promise<Entry | null> {
-    const path = await invoke<string | null>("get_root");
+    const path = await rootPath;
     return path === null ? null : { name: path.split("/").pop() || path, path, is_dir: true, ignored: false };
   }
 

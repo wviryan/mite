@@ -1,11 +1,14 @@
 /** Command id -> chord, e.g. `{ "file.save": "Cmd+S" }`. Chords are normalised by `parseChord`. */
 export type Keymap = Record<string, string>;
+/** A keybindings.json entry: a chord, or a chord whose key press a focused terminal keeps for the shell. */
+export type Override = string | { chord: string; passToTerminal?: boolean };
 
 export const defaultKeymap: Keymap = {
   "file.save": "Cmd+S",
   "edit.undo": "Cmd+Z",
   "edit.redo": "Cmd+Shift+Z",
   "tree.toggleIgnored": "Cmd+Shift+.",
+  "terminal.newTab": "Cmd+T",
 };
 
 // Chords list modifiers in this order, then one key.
@@ -68,18 +71,33 @@ export function chordOf(event: KeyPress): string | null {
   return [...modifiers.filter((_, i) => held[i]), key].join("+");
 }
 
-/** `defaults` with each valid override's chord in place of its command's default; invalid ones are reported. */
-export function withOverrides(defaults: Keymap, overrides: Keymap): { keymap: Keymap; errors: string[] } {
+/**
+ * `defaults` with each valid override's chord in place of its command's default, plus the commands whose override
+ * passes their chord through to a focused terminal; invalid overrides are reported.
+ */
+export function withOverrides(
+  defaults: Keymap,
+  overrides: Record<string, Override>,
+): { keymap: Keymap; passToTerminal: Set<string>; errors: string[] } {
   const keymap = { ...defaults };
+  const passToTerminal = new Set<string>();
   const errors: string[] = [];
-  for (const [command, chord] of Object.entries(overrides)) {
+  for (const [command, override] of Object.entries(overrides)) {
     try {
+      const chord = typeof override === "string" ? override : override?.chord;
+      if (typeof chord !== "string") throw new Error('expected a chord or { "chord": ..., "passToTerminal": true }');
       keymap[command] = parseChord(chord);
+      if (typeof override === "object" && override.passToTerminal) passToTerminal.add(command);
     } catch (error) {
       errors.push(`${command}: ${(error as Error).message}`);
     }
   }
-  return { keymap, errors };
+  return { keymap, passToTerminal, errors };
+}
+
+/** With a terminal focused, a bound chord runs its command only if it uses Cmd and isn't passed through to the shell. */
+export function goesToMiteFromTerminal(chord: string, command: string, passToTerminal: Set<string>): boolean {
+  return chord.startsWith("Cmd+") && !passToTerminal.has(command);
 }
 
 export function commandFor(keymap: Keymap, chord: string): string | undefined {

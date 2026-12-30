@@ -1,18 +1,19 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-/// The user's shortcut overrides (command id -> chord) from `<app config dir>/keybindings.json`;
-/// the frontend merges them over its defaults.
+/// The user's shortcut overrides (command id -> chord or `{ chord, passToTerminal }`) from
+/// `<app config dir>/keybindings.json`; the frontend checks them and merges them over its defaults.
 #[tauri::command]
-pub fn load_keymap(app: AppHandle) -> Result<HashMap<String, String>, String> {
+pub fn load_keymap(app: AppHandle) -> Result<HashMap<String, Value>, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     read_keymap(&dir.join("keybindings.json"))
 }
 
 /// No file means no overrides; unreadable or malformed JSON is an error naming the file.
-fn read_keymap(path: &Path) -> Result<HashMap<String, String>, String> {
+fn read_keymap(path: &Path) -> Result<HashMap<String, Value>, String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
@@ -38,7 +39,7 @@ mod tests {
         let path = dir.path().join("keybindings.json");
         std::fs::write(&path, r#"{ "file.save": "Ctrl+S" }"#).unwrap();
 
-        let expected = HashMap::from([("file.save".to_string(), "Ctrl+S".to_string())]);
+        let expected = HashMap::from([("file.save".to_string(), Value::from("Ctrl+S"))]);
         assert_eq!(read_keymap(&path), Ok(expected));
     }
 

@@ -85,11 +85,11 @@ impl Ptys {
     }
 }
 
-/// The user's login shell in `cwd`; output arrives on `on_data` as raw bytes.
+/// The user's login shell in `cwd` (no folder open: the home folder); output arrives on `on_data` as raw bytes.
 #[tauri::command]
 pub fn pty_spawn(
     ptys: State<Ptys>,
-    cwd: &Path,
+    cwd: Option<&Path>,
     cols: u16,
     rows: u16,
     on_data: Channel,
@@ -97,7 +97,9 @@ pub fn pty_spawn(
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let mut command = CommandBuilder::new(shell);
     command.arg("-l");
-    command.cwd(cwd);
+    if let Some(cwd) = cwd {
+        command.cwd(cwd);
+    }
     command.env("TERM", "xterm-256color");
     ptys.spawn(command, cols, rows, move |data| {
         let _ = on_data.send(InvokeResponseBody::Raw(data));

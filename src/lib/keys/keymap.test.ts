@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { chordOf, commandFor, conflicts, parseChord, withOverrides } from "./keymap";
+import { chordOf, commandFor, conflicts, goesToMiteFromTerminal, parseChord, withOverrides } from "./keymap";
 
 const key = (code: string, key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
   code,
@@ -55,4 +55,24 @@ test("conflicts list chords bound to more than one command", () => {
   const keymap = { "file.save": "Cmd+S", "edit.redo": "Cmd+S", "edit.undo": "Cmd+Z" };
 
   expect(conflicts(keymap)).toEqual([{ chord: "Cmd+S", commands: ["file.save", "edit.redo"] }]);
+});
+
+test("an override object sets the chord and can pass it through to the terminal", () => {
+  const { keymap, passToTerminal, errors } = withOverrides(
+    { "file.save": "Cmd+S", "edit.undo": "Cmd+Z" },
+    { "file.save": { chord: "cmd+k", passToTerminal: true }, "edit.undo": { chord: "Cmd+U" } },
+  );
+
+  expect(keymap).toEqual({ "file.save": "Cmd+K", "edit.undo": "Cmd+U" });
+  expect([...passToTerminal]).toEqual(["file.save"]);
+  expect(errors).toEqual([]);
+});
+
+test("in a terminal only Cmd chords go to mite, unless their binding passes them through", () => {
+  const pass = new Set(["edit.redo"]);
+
+  expect(goesToMiteFromTerminal("Cmd+S", "file.save", pass)).toBe(true);
+  expect(goesToMiteFromTerminal("Ctrl+R", "file.save", pass)).toBe(false);
+  expect(goesToMiteFromTerminal("Alt+F", "file.save", pass)).toBe(false);
+  expect(goesToMiteFromTerminal("Cmd+Shift+Z", "edit.redo", pass)).toBe(false);
 });

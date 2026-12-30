@@ -1,16 +1,28 @@
 import { invoke } from "@tauri-apps/api/core";
 import { runCommand } from "./commands";
-import { chordOf, commandFor, conflicts, defaultKeymap, type Keymap, withOverrides } from "./keymap";
+import {
+  chordOf,
+  commandFor,
+  conflicts,
+  defaultKeymap,
+  goesToMiteFromTerminal,
+  type Keymap,
+  type Override,
+  withOverrides,
+} from "./keymap";
 
 /** The active shortcuts: defaults until keybindings.json is loaded, then the defaults with its overrides. */
 let keymap: Keymap = defaultKeymap;
+/** Commands whose chord a focused terminal keeps for the shell. */
+let passToTerminal = new Set<string>();
 /** Problems in keybindings.json (bad JSON, bad chords, conflicts), shown until the next load. */
 export const keymapStatus = $state({ error: "" });
 
 export async function loadKeymap() {
   try {
-    const loaded = withOverrides(defaultKeymap, await invoke<Keymap>("load_keymap"));
+    const loaded = withOverrides(defaultKeymap, await invoke<Record<string, Override>>("load_keymap"));
     keymap = loaded.keymap;
+    passToTerminal = loaded.passToTerminal;
     const clashes = conflicts(keymap).map(({ chord, commands }) => `${chord} is bound to ${commands.join(" and ")}`);
     keymapStatus.error = [...loaded.errors, ...clashes].join("; ");
   } catch (error) {
@@ -18,11 +30,17 @@ export async function loadKeymap() {
   }
 }
 
-/** The one keydown listener (capture phase, so it runs before CodeMirror): a bound, registered chord runs its command. */
+/**
+ * The one keydown listener (capture phase, so it runs before CodeMirror and xterm): a bound, registered chord runs
+ * its command. In a terminal only Cmd chords do, so Ctrl, Alt and Esc keys reach the shell.
+ */
 export function dispatchKey(event: KeyboardEvent) {
   const chord = chordOf(event);
   const command = chord && commandFor(keymap, chord);
-  if (command && runCommand(command)) {
+  if (!command) return;
+  const inTerminal = event.target instanceof Element && event.target.closest(".xterm") !== null;
+  if (inTerminal && !goesToMiteFromTerminal(chord, command, passToTerminal)) return;
+  if (runCommand(command)) {
     event.preventDefault();
     event.stopPropagation();
   }
