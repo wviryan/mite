@@ -1,9 +1,9 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use grep_matcher::{LineTerminator, Matcher};
+use grep_matcher::{Captures, LineTerminator, Matcher};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkFinish, SinkMatch};
 use serde::{Deserialize, Serialize};
@@ -167,10 +167,108 @@ pub fn cancel_search(searches: State<Searches>, id: u32) {
     }
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Replaced {
+    text: String,
+    count: usize,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct ReplaceSummary {
+    files: usize,
+    matches: usize,
+}
+
+const BOM: &[u8] = b"\xEF\xBB\xBF";
+
+/// Replaces the matches line by line, as `find` sees them, and counts them. In regex mode `$1` and `$name`
+/// in `replacement` stand for the groups.
+fn replace(
+    contents: &[u8],
+    matcher: &RegexMatcher,
+    options: &SearchOptions,
+    replacement: &str,
+) -> Result<(Vec<u8>, usize), String> {
+    let mut out = Vec::with_capacity(contents.len());
+    let mut count = 0;
+    // The search skips a byte order mark, so `^` has to match after it here too.
+    let body = contents.strip_prefix(BOM).unwrap_or(contents);
+    out.extend_from_slice(&contents[..contents.len() - body.len()]);
+    let mut captures = matcher.new_captures().map_err(|e| e.to_string())?;
+    for line in body.split_inclusive(|&byte| byte == b'\n') {
+        let end = line.iter().rposition(|byte| !b"\r\n".contains(byte)).map_or(0, |last| last + 1);
+        let text = &line[..end];
+        let mut copied = 0;
+        matcher
+            .captures_iter(text, &mut captures, |found| {
+                let Some(range) = found.get(0).filter(|range| !range.is_empty()) else {
+                    return true;
+                };
+                out.extend_from_slice(&text[copied..range.start()]);
+                if options.regex {
+                    let index = |name: &str| matcher.capture_index(name);
+                    found.interpolate(index, text, replacement.as_bytes(), &mut out);
+                } else {
+                    out.extend_from_slice(replacement.as_bytes());
+                }
+                copied = range.end();
+                count += 1;
+                true
+            })
+            .map_err(|e| e.to_string())?;
+        out.extend_from_slice(&line[copied..]);
+    }
+    Ok((out, count))
+}
+
+/// Replaces every match in `text`, an open tab's contents.
+#[tauri::command(async)]
+pub fn replace_in_text(
+    text: &str,
+    query: &str,
+    options: SearchOptions,
+    replacement: &str,
+) -> Result<Replaced, String> {
+    let (out, count) = replace(text.as_bytes(), &matcher(query, &options)?, &options, replacement)?;
+    let text = String::from_utf8(out).map_err(|e| e.to_string())?;
+    Ok(Replaced { text, count })
+}
+
+/// Replaces every match in the files `paths`, writing only the files that change. Files with a NUL byte
+/// (binary or UTF-16) are left alone. Stops at the first file that can't be read or written.
+#[tauri::command(async)]
+pub fn replace_in_files(
+    paths: Vec<PathBuf>,
+    query: &str,
+    options: SearchOptions,
+    replacement: &str,
+) -> Result<ReplaceSummary, String> {
+    let matcher = matcher(query, &options)?;
+    let mut summary = ReplaceSummary { files: 0, matches: 0 };
+    for path in paths {
+        let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+        let contents = std::fs::read(&path).map_err(failed)?;
+        if contents.contains(&0) {
+            continue;
+        }
+        let (out, count) = replace(&contents, &matcher, &options, replacement)?;
+        if count == 0 {
+            continue;
+        }
+        if out != contents {
+            std::fs::write(&path, out).map_err(failed)?;
+        }
+        summary.files += 1;
+        summary.matches += count;
+    }
+    Ok(summary)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fs::tests::{folder, repo};
+    use std::time::SystemTime;
 
     /// Each matching line as (file relative to the folder, line number, text, ranges), and the summary.
     type Found = (Vec<(String, u64, String, Vec<(usize, usize)>)>, SearchSummary);
@@ -275,5 +373,49 @@ mod tests {
 
         assert_eq!(texts(dir.path(), "", SearchOptions::default()), Vec::<String>::new());
         assert!(find(dir.path(), "(", &regex, &AtomicBool::new(false), |_| {}).is_err());
+    }
+
+    fn replaced(text: &str, query: &str, options: SearchOptions, replacement: &str) -> (String, usize) {
+        let replaced = replace_in_text(text, query, options, replacement).unwrap();
+        (replaced.text, replaced.count)
+    }
+
+    #[test]
+    fn replaces_a_literal_in_any_case_and_keeps_line_breaks() {
+        let result = replaced("A.b a.b\r\naxb\na.b", "a.b", SearchOptions::default(), "$0");
+
+        assert_eq!(result, ("$0 $0\r\naxb\n$0".to_string(), 3));
+    }
+
+    #[test]
+    fn replaces_only_what_the_toggles_match() {
+        let options = SearchOptions { case: true, word: true, ..Default::default() };
+
+        assert_eq!(replaced("word Word sword", "word", options, "x"), ("x Word sword".to_string(), 1));
+    }
+
+    #[test]
+    fn expands_groups_in_a_regex_replacement_line_by_line() {
+        let options = SearchOptions { regex: true, ..Default::default() };
+
+        let result = replaced("fn one\r\nfn two\n", r"^fn (\w+)$", options, "$1()");
+
+        assert_eq!(result, ("one()\r\ntwo()\n".to_string(), 2));
+    }
+
+    #[test]
+    fn replaces_in_files_without_touching_files_that_have_no_match_or_are_binary() {
+        let dir = folder(&[("hit", "\u{feff}old\nold\n"), ("miss", "new\n"), ("binary", "old\0")]);
+        let paths = ["hit", "miss", "binary"].map(|name| dir.path().join(name));
+        let past = SystemTime::UNIX_EPOCH;
+        std::fs::File::options().write(true).open(&paths[1]).unwrap().set_modified(past).unwrap();
+        let options = SearchOptions { regex: true, ..Default::default() };
+
+        let summary = replace_in_files(paths.to_vec(), "^old", options, "new").unwrap();
+
+        assert_eq!(summary, ReplaceSummary { files: 1, matches: 2 });
+        assert_eq!(std::fs::read_to_string(&paths[0]).unwrap(), "\u{feff}new\nnew\n");
+        assert_eq!(std::fs::metadata(&paths[1]).unwrap().modified().unwrap(), past);
+        assert_eq!(std::fs::read(&paths[2]).unwrap(), b"old\0");
     }
 }

@@ -6,6 +6,7 @@ const DISCARD: &str = "Discard";
 const CANCEL: &str = "Cancel";
 const RELOAD: &str = "Reload";
 const KEEP: &str = "Keep mine";
+const REPLACE: &str = "Replace";
 
 /// Asks whether to save the unsaved files `names` before closing them: "save", "discard" or "cancel".
 /// Async because the blocking dialog must stay off the main thread.
@@ -31,12 +32,25 @@ pub async fn ask_reload(app: AppHandle, name: String) -> bool {
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(RELOAD.into(), KEEP.into()))
         .blocking_show_with_result();
-    reloads(&result)
+    picked(&result, RELOAD)
 }
 
-/// Closing the dialog without a button keeps the edits.
-fn reloads(result: &MessageDialogResult) -> bool {
-    matches!(result, MessageDialogResult::Custom(label) if label == RELOAD)
+/// Asks before replacing `matches` matches in `files` files; false changes nothing.
+#[tauri::command]
+pub async fn ask_replace(app: AppHandle, matches: usize, files: usize) -> bool {
+    let result = app
+        .dialog()
+        .message(format!("Replace {matches} matches in {files} files?"))
+        .title("Replace in files")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(REPLACE.into(), CANCEL.into()))
+        .blocking_show_with_result();
+    picked(&result, REPLACE)
+}
+
+/// Closing the dialog without a button picks nothing.
+fn picked(result: &MessageDialogResult, button: &str) -> bool {
+    matches!(result, MessageDialogResult::Custom(label) if label == button)
 }
 
 /// Closing the dialog without a button counts as cancel.
@@ -61,9 +75,9 @@ mod tests {
     }
 
     #[test]
-    fn reloads_only_on_the_reload_button() {
-        assert!(reloads(&MessageDialogResult::Custom(RELOAD.into())));
-        assert!(!reloads(&MessageDialogResult::Custom(KEEP.into())));
-        assert!(!reloads(&MessageDialogResult::Cancel));
+    fn picks_only_the_asked_button() {
+        assert!(picked(&MessageDialogResult::Custom(RELOAD.into()), RELOAD));
+        assert!(!picked(&MessageDialogResult::Custom(KEEP.into()), RELOAD));
+        assert!(!picked(&MessageDialogResult::Cancel, RELOAD));
     }
 }
