@@ -52,12 +52,9 @@ fn parse_worktrees(porcelain: &str) -> Vec<Worktree> {
 pub struct BranchInfo {
     branch: Option<String>,
     head: String,
-    parent: Option<String>,
-    guessed: bool,
 }
 
-/// The checked-out branch of the work tree at `path` (none when detached), its short commit hash and its parent
-/// branch: the one stored in `branch.<branch>.mite-parent`, else a guess (see `guess_parent`).
+/// The checked-out branch of the work tree at `path` (none when detached) and its short commit hash.
 /// Outside a git work tree, or before the first commit, there is none.
 #[tauri::command]
 pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, String> {
@@ -66,38 +63,13 @@ pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, String> {
     }
     let Some(head) = output(path, &["rev-parse", "--short", "HEAD"])? else { return Ok(None) };
     let branch = output(path, &["symbolic-ref", "--short", "-q", "HEAD"])?;
-    let stored = match &branch {
-        Some(b) => output(path, &["config", "--get", &format!("branch.{b}.mite-parent")])?,
-        None => None,
-    };
-    let guessed = stored.is_none();
-    let parent = match stored {
-        Some(parent) => Some(parent),
-        None => guess_parent(path)?,
-    };
-    Ok(Some(BranchInfo { branch, head, parent, guessed }))
-}
-
-/// The local branch HEAD left most recently: among branches that don't contain HEAD (so not its own branch
-/// or ones cut from it), the one with the fewest HEAD commits past their merge base; ties go to the first by name.
-fn guess_parent(dir: &Path) -> Result<Option<String>, String> {
-    let refs = output(dir, &["for-each-ref", "--no-contains", "HEAD", "--format=%(refname:short)", "refs/heads"])?;
-    let mut best: Option<(u64, String)> = None;
-    for branch in refs.iter().flat_map(|r| r.lines()) {
-        let Some(count) = output(dir, &["rev-list", "--count", &format!("{branch}..HEAD")])? else { continue };
-        let count: u64 = count.parse().map_err(|e| format!("git rev-list: {e}"))?;
-        if best.as_ref().is_none_or(|(fewest, _)| count < *fewest) {
-            best = Some((count, branch.to_owned()));
-        }
-    }
-    Ok(best.map(|(_, branch)| branch))
+    Ok(Some(BranchInfo { branch, head }))
 }
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum BaseKind {
     Head,
-    Fork,
     Commit,
 }
 
@@ -109,27 +81,14 @@ pub struct BaseCommit {
     kind: BaseKind,
 }
 
-/// The commits the folder at `path` can compare against: HEAD, then the fork point from `parent` and the commits
-/// between the two, newest first; only HEAD when it is the fork point. Without a fork point, the last 50 commits.
+/// The commits the folder at `path` can compare against: the last 50, newest first, so HEAD leads.
 /// Outside a git work tree, or before the first commit, the list is empty.
 #[tauri::command]
-pub fn base_commits(path: &Path, parent: Option<String>) -> Result<Vec<BaseCommit>, String> {
-    if !inside_work_tree(path)? {
+pub fn base_commits(path: &Path) -> Result<Vec<BaseCommit>, String> {
+    if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", "HEAD"])?.is_none() {
         return Ok(Vec::new());
     }
-    let Some(head) = output(path, &["rev-parse", "--verify", "-q", "HEAD"])? else { return Ok(Vec::new()) };
-    let fork = match parent {
-        Some(parent) => output(path, &["merge-base", "HEAD", &parent])?,
-        None => None,
-    };
-    let Some(fork) = fork else { return log(path, &["-n", "50"]) };
-    let mut commits = log(path, &["-n", "1", &head])?;
-    if fork != head {
-        commits.extend(log(path, &["-n", "1", &fork])?.into_iter().map(|c| BaseCommit { kind: BaseKind::Fork, ..c }));
-        // The first of the range is HEAD, already listed.
-        commits.extend(log(path, &["-n", "100", &format!("{fork}..HEAD")])?.into_iter().skip(1));
-    }
-    Ok(commits)
+    log(path, &["-n", "50"])
 }
 
 /// The commits `git log` selects with `range`, newest first, HEAD marked as such.
@@ -269,44 +228,16 @@ pub(crate) mod tests {
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message]);
     }
 
-    /// A repository with `main` two commits deep, `old` cut at its first commit, and `feature` cut from `main`
-    /// with one commit of its own and a child branch `sub` ahead of it; `feature` is checked out.
+    /// A repository with `main` two commits deep and `feature`, checked out, one commit past it.
     fn branches() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path();
         run(repo, &["init", "-q", "-b", "main"]);
         commit(repo, "one");
-        run(repo, &["branch", "old"]);
         commit(repo, "two");
         run(repo, &["switch", "-q", "-c", "feature"]);
         commit(repo, "three");
-        run(repo, &["branch", "sub"]);
-        run(repo, &["switch", "-q", "sub"]);
-        commit(repo, "four");
-        run(repo, &["switch", "-q", "feature"]);
         dir
-    }
-
-    #[test]
-    fn guesses_the_nearest_branch_behind_head_as_parent() {
-        let dir = branches();
-
-        let info = branch_info(dir.path()).unwrap().unwrap();
-
-        assert_eq!(info.branch.as_deref(), Some("feature"));
-        assert_eq!(info.parent.as_deref(), Some("main"));
-        assert!(info.guessed);
-    }
-
-    #[test]
-    fn a_stored_parent_wins_over_the_guess() {
-        let dir = branches();
-        run(dir.path(), &["config", "branch.feature.mite-parent", "old"]);
-
-        let info = branch_info(dir.path()).unwrap().unwrap();
-
-        assert_eq!(info.parent.as_deref(), Some("old"));
-        assert!(!info.guessed);
     }
 
     #[test]
@@ -438,47 +369,28 @@ pub(crate) mod tests {
         );
     }
 
-    fn picks(dir: &Path, parent: Option<&str>) -> Vec<(BaseKind, String)> {
-        let commits = base_commits(dir, parent.map(String::from)).unwrap();
+    fn picks(dir: &Path) -> Vec<(BaseKind, String)> {
+        let commits = base_commits(dir).unwrap();
         commits.into_iter().map(|c| (c.kind, c.subject)).collect()
     }
 
     #[test]
-    fn offers_head_the_fork_point_and_the_commits_between_as_bases() {
-        let dir = branches();
-        let repo = dir.path();
-        let pick = |kind, subject: &str| (kind, subject.to_owned());
-
-        assert_eq!(picks(repo, Some("main")), [pick(BaseKind::Head, "three"), pick(BaseKind::Fork, "two")]);
-        // `sub` contains HEAD, so HEAD is the fork point.
-        assert_eq!(picks(repo, Some("sub")), [pick(BaseKind::Head, "three")]);
-
-        commit(repo, "five");
-        assert_eq!(
-            picks(repo, Some("main")),
-            [pick(BaseKind::Head, "five"), pick(BaseKind::Fork, "two"), pick(BaseKind::Commit, "three")]
-        );
-
-        let head = &base_commits(repo, None).unwrap()[0];
-        assert!(head.hash.starts_with(&head.short) && head.hash.len() > head.short.len());
-    }
-
-    #[test]
-    fn offers_the_last_commits_as_bases_without_a_fork_point() {
+    fn offers_the_last_commits_as_bases() {
         let dir = branches();
         let history = [(BaseKind::Head, "three"), (BaseKind::Commit, "two"), (BaseKind::Commit, "one")]
             .map(|(kind, subject)| (kind, subject.to_owned()));
 
-        assert_eq!(picks(dir.path(), None), history);
-        assert_eq!(picks(dir.path(), Some("no-such-branch")), history);
+        assert_eq!(picks(dir.path()), history);
+        let head = &base_commits(dir.path()).unwrap()[0];
+        assert!(head.hash.starts_with(&head.short) && head.hash.len() > head.short.len());
     }
 
     #[test]
     fn offers_no_bases_without_a_commit() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(picks(dir.path(), None), []);
+        assert_eq!(picks(dir.path()), []);
 
         run(dir.path(), &["init", "-q"]);
-        assert_eq!(picks(dir.path(), None), []);
+        assert_eq!(picks(dir.path()), []);
     }
 }

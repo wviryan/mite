@@ -24,12 +24,8 @@ pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, String> {
     if target.symlink_metadata().is_ok() {
         return Err(format!("{} already exists", target.display()));
     }
-    let parent = output(path, &["symbolic-ref", "--short", "-q", "HEAD"])?;
     let target_arg = target.to_str().ok_or("the worktree path is not UTF-8")?;
     run(path, &["worktree", "add", "-q", "-b", &branch, target_arg, "HEAD"])?;
-    if let Some(parent) = parent {
-        run(path, &["config", &format!("branch.{branch}.mite-parent"), &parent])?;
-    }
     copy_included(main, &target)?;
     target.canonicalize().map_err(|e| format!("{}: {e}", target.display()))
 }
@@ -86,35 +82,23 @@ mod tests {
         (dir, repo)
     }
 
-    fn parent_of(worktree: &Path) -> (Option<String>, Option<String>, bool) {
+    fn branch_of(worktree: &Path) -> Option<String> {
         let info = serde_json::to_value(branch_info(worktree).unwrap().unwrap()).unwrap();
-        let text = |key: &str| info[key].as_str().map(String::from);
-        (text("branch"), text("parent"), info["guessed"].as_bool().unwrap())
+        info["branch"].as_str().map(String::from)
     }
 
     #[test]
-    fn creates_a_worktree_beside_the_main_checkout_and_records_its_parent() {
+    fn creates_a_worktree_beside_the_main_checkout() {
         let (_dir, repo) = repo();
 
         let target = create_worktree(&repo, "feat/x".into()).unwrap();
 
         assert_eq!(target, repo.with_file_name("repo-feat-x"));
-        assert_eq!(parent_of(&target), (Some("feat/x".into()), Some("trunk".into()), false));
-        // From a linked worktree: still beside the main checkout, parented on that worktree's branch.
+        assert_eq!(branch_of(&target), Some("feat/x".into()));
+        // From a linked worktree: still beside the main checkout, not the linked one.
         let second = create_worktree(&target, "y".into()).unwrap();
         assert_eq!(second, repo.with_file_name("repo-y"));
-        assert_eq!(parent_of(&second), (Some("y".into()), Some("feat/x".into()), false));
-    }
-
-    #[test]
-    fn a_detached_head_records_no_parent() {
-        let (_dir, repo) = repo();
-        run(&repo, &["switch", "-q", "--detach"]);
-
-        let target = create_worktree(&repo, "x".into()).unwrap();
-
-        let stored = crate::git::output(&target, &["config", "--get", "branch.x.mite-parent"]).unwrap();
-        assert_eq!(stored, None);
+        assert_eq!(branch_of(&second), Some("y".into()));
     }
 
     fn write(root: &Path, file: &str, text: &str) {
