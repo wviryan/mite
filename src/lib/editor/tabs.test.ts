@@ -139,3 +139,14 @@ test("an edit leaves the tab unsaved, and one undo brings the old text back", ()
   undo({ state: tab.state, dispatch: (transaction) => tabs.update("/a", transaction.state) });
   expect(tab.state.doc.toString()).toBe("old, old");
 });
+
+test("a deleted file's tab is never dirty and never changes", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", state("committed"), true);
+
+  tabs.markGone("/a");
+  tabs.edit("/a", "replaced");
+
+  expect(isDirty(tabs.active!)).toBe(false);
+  expect(tabs.active?.state.doc.toString()).toBe("committed");
+});

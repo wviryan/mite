@@ -32,28 +32,40 @@ const darkTheme = EditorView.theme(
   { dark: true },
 );
 const highlighting = syntaxHighlighting(oneDarkHighlightStyle);
+const readOnly = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
 
 /** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there; with a
  *  1-based `line`, the cursor goes there. */
 export async function openFile(workspace: Workspace, path: string, line?: number) {
   const { tabs } = workspace;
-  if (!tabs.focus(path)) await load(workspace, path);
+  // The file is back since its committed text was opened: the tab gives way to the file itself.
+  const deleted = workspace.changes.get(path) === "deleted";
+  if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
+  if (!tabs.focus(path)) await load(workspace, path, deleted);
   if (line) tabs.reveal(path, line);
 }
 
-async function load(workspace: Workspace, path: string) {
+async function load(workspace: Workspace, path: string, deleted: boolean) {
   await report(async () => {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
-    const [doc, language] = await Promise.all([invoke<string>("read_file", { path }), languageFor(path)?.load()]);
-    const extensions = [editorSetup, diffGutter, darkTheme, highlighting, language ?? []];
-    workspace.tabs.open(path, EditorState.create({ doc, extensions }));
-    void loadBase(workspace, path);
+    const text = deleted ? committedText(workspace, path) : invoke<string>("read_file", { path });
+    const [doc, language] = await Promise.all([text, languageFor(path)?.load()]);
+    const extensions = [editorSetup, deleted ? readOnly : diffGutter, darkTheme, highlighting, language ?? []];
+    workspace.tabs.open(path, EditorState.create({ doc, extensions }), deleted);
+    if (!deleted) void loadBase(workspace, path);
   });
+}
+
+async function committedText(workspace: Workspace, path: string): Promise<string> {
+  const text = await invoke<string | null>("base_text", { path: workspace.root, file: path });
+  if (text === null) throw `No committed version of ${path.slice(workspace.root.length + 1)}`;
+  return text;
 }
 
 /** Rereads the committed text behind the gutter marks of every tab of `workspace`. */
 export async function refreshBases(workspace: Workspace) {
-  await Promise.all(workspace.tabs.list.map((tab) => loadBase(workspace, tab.path)));
+  const tabs = workspace.tabs.list.filter((tab) => !tab.deleted);
+  await Promise.all(tabs.map((tab) => loadBase(workspace, tab.path)));
 }
 
 async function loadBase(workspace: Workspace, path: string) {
@@ -74,7 +86,8 @@ export function reloadChanged(workspace: Workspace, paths: string[]) {
 
 async function reloadTabs(workspace: Workspace, paths: string[]) {
   const { tabs } = workspace;
-  const changed = tabs.list.filter((tab) => paths.some((path) => tab.path === path || tab.path.startsWith(`${path}/`)));
+  const under = (tab: Tab) => paths.some((path) => tab.path === path || tab.path.startsWith(`${path}/`));
+  const changed = tabs.list.filter((tab) => !tab.deleted && under(tab));
   for (const tab of changed) {
     const { path } = tab;
     let text: string;
@@ -95,7 +108,7 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
 async function saveActive() {
   const tabs = workspaces.active?.tabs;
   const tab = tabs?.active;
-  if (tabs && tab) await report(() => save(tabs, tab));
+  if (tabs && tab && !tab.deleted) await report(() => save(tabs, tab));
 }
 
 /** Closes the tab for `path` in `workspace`; unsaved edits ask save, discard or cancel first. */

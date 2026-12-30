@@ -1,7 +1,8 @@
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { Workspace } from "../workspace/workspaces.svelte";
+import { runCommand } from "../keys/commands";
+import { Workspace, workspaces } from "../workspace/workspaces.svelte";
 import { closeFocused, openFile, refreshBases } from "./files.svelte";
 import { markedLines } from "./gutter";
 
@@ -35,4 +36,29 @@ test("marks an opened file against its committed text, and again after that text
   committed = "one\ntwo\n";
   await refreshBases(workspace);
   expect(marks()).toEqual([]);
+});
+
+test("opens a deleted file at its committed text, read-only and never written, until the file is back", async () => {
+  workspaces.open("/d");
+  const workspace = workspaces.active!;
+  workspace.changes = new Map([["/d/x", "deleted"]]);
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    return command === "base_text" ? "committed\n" : "restored\n";
+  });
+
+  await openFile(workspace, "/d/x");
+  const tab = workspace.tabs.active!;
+  expect(tab.deleted).toBe(true);
+  expect(tab.state.doc.toString()).toBe("committed\n");
+  expect(tab.state.readOnly).toBe(true);
+  runCommand("file.save");
+  await refreshBases(workspace);
+  expect(commands).toEqual(["base_text"]);
+
+  workspace.changes = new Map();
+  await openFile(workspace, "/d/x");
+  expect(workspace.tabs.active?.deleted).toBe(false);
+  expect(workspace.tabs.active?.state.doc.toString()).toBe("restored\n");
 });

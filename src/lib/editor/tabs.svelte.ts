@@ -2,8 +2,9 @@ import type { EditorState, Text } from "@codemirror/state";
 import { setBase } from "./gutter";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
- *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. */
-export type Tab = { path: string; state: EditorState; saved: Text | null; reveal?: boolean };
+ *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
+ *  holds the committed text of a deleted file: it never changes and is never unsaved. */
+export type Tab = { path: string; state: EditorState; saved: Text | null; reveal?: boolean; deleted?: boolean };
 
 /** Open editor tabs; each keeps its own EditorState so undo history and cursor survive tab switches. */
 export class Tabs {
@@ -22,8 +23,8 @@ export class Tabs {
   }
 
   /** Focuses the tab for `path`, adding it with `state` when it isn't open yet. */
-  open(path: string, state: EditorState) {
-    if (!this.find(path)) this.list.push({ path, state, saved: state.doc });
+  open(path: string, state: EditorState, deleted = false) {
+    if (!this.find(path)) this.list.push({ path, state, saved: state.doc, deleted });
     this.activePath = path;
   }
 
@@ -69,7 +70,7 @@ export class Tabs {
   /** Turns the tab's text into `text` as one undoable change, so the cursor moves with the text. */
   edit(path: string, text: string) {
     const tab = this.find(path);
-    if (!tab) return;
+    if (!tab || tab.deleted) return;
     const next = tab.state.toText(text).toString(); // line breaks as the editor spells them
     tab.state = tab.state.update({ changes: changeTo(tab.state.doc.toString(), next) }).state;
   }
@@ -99,7 +100,7 @@ export class Tabs {
 }
 
 export function isDirty(tab: Tab): boolean {
-  return !tab.saved || !tab.state.doc.eq(tab.saved);
+  return !tab.deleted && (!tab.saved || !tab.state.doc.eq(tab.saved));
 }
 
 /** The single change turning `from` into `to`: only the span between their common start and end. */

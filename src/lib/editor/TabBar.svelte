@@ -9,7 +9,9 @@
 <div class="bar">
   {#each workspace.tabs.list as tab (tab.path)}
     <div class={["tab", { active: tab.path === workspace.tabs.activePath }]} title={tab.path}>
-      <button class="name" onclick={() => workspace.tabs.focus(tab.path)}>{tab.path.split("/").pop()}</button>
+      <button class={["name", { deleted: tab.deleted }]} onclick={() => workspace.tabs.focus(tab.path)}>
+        {tab.path.split("/").pop()}{tab.deleted ? " (deleted)" : ""}
+      </button>
       <button class="close" aria-label="Close" onclick={() => closeTab(workspace, tab.path)}>
         {isDirty(tab) ? "●" : "×"}
       </button>
@@ -49,6 +51,10 @@
 
   .name {
     padding: 6px 4px 6px 12px;
+  }
+
+  .deleted {
+    font-style: italic;
   }
 
   .close {
