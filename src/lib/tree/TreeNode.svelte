@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
+  import { iconFor } from "../icons/icons";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
   import type { Workspace } from "../workspace/workspaces.svelte";
@@ -52,8 +53,17 @@
 </script>
 
 <li>
-  <button class={[change, { ignored: entry.ignored }]} style:padding-left="{8 + depth * 12}px" onclick={click}>
-    <span>{entry.is_dir ? (open ? "▾" : "▸") : ""}</span>{entry.name}
+  <button
+    class={[change, { ignored: entry.ignored, active: entry.path === workspace.tabs.activePath }]}
+    style:--depth={depth}
+    onclick={click}
+  >
+    <span class="chevron">
+      {#if entry.is_dir}
+        <svg class={{ open }} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+      {/if}
+    </span>
+    <img src={iconFor(entry.name, entry.is_dir, open)} alt="" />{entry.name}
   </button>
   {#if open}
     <ul>
@@ -79,9 +89,12 @@
   }
 
   button {
+    position: relative;
     display: flex;
+    align-items: center;
     min-width: 100%;
-    padding: 2px 8px;
+    height: 22px;
+    padding: 0 8px 0 calc(8px + var(--depth) * 16px);
     border: 0;
     color: inherit;
     font: inherit;
@@ -110,8 +123,43 @@
     background: #2a2d2e;
   }
 
-  span {
+  button.active {
+    background: #37373d;
+  }
+
+  /* One indent guide per level, under the chevron of each folder above. */
+  button::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 15px;
+    width: calc(var(--depth) * 16px);
+    background: repeating-linear-gradient(to right, #ffffff14 0 1px, transparent 1px 16px);
+  }
+
+  .chevron {
+    display: flex;
     flex: none;
-    width: 14px;
+    width: 16px;
+  }
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+  }
+
+  svg.open {
+    transform: rotate(90deg);
+  }
+
+  img {
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+  }
+
+  .ignored img {
+    opacity: 0.5;
   }
 </style>
