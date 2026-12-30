@@ -10,18 +10,21 @@
 
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
-  import { openFile } from "../editor/files.svelte";
+  import { openFile, reloadChanged } from "../editor/files.svelte";
   import { folderStatus } from "../workspace/FolderPicker.svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
 
   let { workspace }: { workspace: Workspace } = $props();
 
-  // Watches the folder while its tree is mounted, i.e. while the folder is open.
+  // Watches the folder while its tree is mounted, i.e. while the folder is open; changes refresh the tree and open tabs.
   $effect(() => {
     const watched = workspace;
     const onChange = new Channel<string[]>();
-    onChange.onmessage = (paths) => watched.changed(paths);
+    onChange.onmessage = (paths) => {
+      watched.changed(paths);
+      reloadChanged(watched, paths);
+    };
     let id: number | undefined;
     let closed = false;
     invoke<number>("watch", { path: watched.root, onChange })

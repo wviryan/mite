@@ -2,6 +2,7 @@
   import { redo, undo } from "@codemirror/commands";
   import { EditorView } from "@codemirror/view";
   import { register } from "../keys/commands";
+  import type { Tab } from "./tabs.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -33,10 +34,18 @@
   });
 
   // Switching tabs swaps in that tab's whole state, so its undo history and cursor come back with it.
+  // A new state for the shown tab (reloaded from disk) keeps the scroll position and leaves focus where it is.
+  let shown: Tab | undefined;
   $effect(() => {
-    const state = workspace.tabs.active?.state;
-    if (view && state && view.state !== state) {
-      view.setState(state);
+    const tab = workspace.tabs.active;
+    if (!view || !tab || view.state === tab.state) return;
+    if (tab === shown) {
+      const scroll = view.scrollSnapshot();
+      view.setState(tab.state);
+      view.dispatch({ effects: scroll });
+    } else {
+      shown = tab;
+      view.setState(tab.state);
       view.focus();
     }
   });

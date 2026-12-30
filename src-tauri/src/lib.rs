@@ -30,6 +30,7 @@ pub fn run() {
             root::initial_root,
             root::pick_folder,
             dialog::ask_unsaved,
+            dialog::ask_reload,
             config::load_keymap,
             fs::list_dir,
             fs::read_file,

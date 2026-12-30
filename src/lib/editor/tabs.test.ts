@@ -1,3 +1,4 @@
+import { history, undoDepth } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
 import { dirtyTabs, isDirty, Tabs } from "./tabs.svelte";
@@ -64,4 +65,52 @@ test("dirtyTabs lists only the tabs with unsaved edits, in tab order", () => {
   for (const path of ["/c", "/a"]) tabs.update(path, state("edited"));
 
   expect(dirtyTabs(tabs.list).map((t) => t.path)).toEqual(["/a", "/c"]);
+});
+
+test("a disk change equal to the last saved text, like mite's own save, changes nothing", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", state("one"));
+  const before = tabs.active!.state;
+
+  expect(tabs.reload("/a", "one")).toBeUndefined();
+
+  expect(tabs.active!.state).toBe(before);
+});
+
+test("a clean tab takes the disk text, keeping the cursor and undo history", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", EditorState.create({ doc: "one two", extensions: history() }));
+  const typed = tabs.active!.state.update({ changes: { from: 7, insert: "!" }, selection: { anchor: 4 } }).state;
+  tabs.update("/a", typed);
+  tabs.markSaved("/a", typed.doc);
+
+  expect(tabs.reload("/a", "zero one two!")).toBeUndefined();
+
+  const tab = tabs.active!;
+  expect(tab.state.doc.toString()).toBe("zero one two!");
+  expect(tab.state.selection.main.head).toBe(9);
+  expect(isDirty(tab)).toBe(false);
+  expect(undoDepth(tab.state)).toBe(2);
+});
+
+test("a dirty tab reports a conflict and keeps its edits until replaced", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", state("one"));
+  tabs.update("/a", state("mine"));
+
+  expect(tabs.reload("/a", "theirs")).toBe("conflict");
+  expect(tabs.active!.state.doc.toString()).toBe("mine");
+
+  tabs.replace("/a", "theirs");
+  expect(tabs.active!.state.doc.toString()).toBe("theirs");
+  expect(isDirty(tabs.active!)).toBe(false);
+});
+
+test("a tab whose file is gone from disk is dirty", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", state(""));
+
+  tabs.markGone("/a");
+
+  expect(isDirty(tabs.active!)).toBe(true);
 });

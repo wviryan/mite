@@ -1,7 +1,8 @@
 import type { EditorState, Text } from "@codemirror/state";
 
-/** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk. */
-export type Tab = { path: string; state: EditorState; saved: Text };
+/** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
+ *  null once the file is gone from disk. */
+export type Tab = { path: string; state: EditorState; saved: Text | null };
 
 /** Open editor tabs; each keeps its own EditorState so undo history and cursor survive tab switches. */
 export class Tabs {
@@ -43,13 +44,49 @@ export class Tabs {
     if (tab) tab.saved = doc;
   }
 
+  /** Takes `text`, read from disk after an outside change: unchanged or equal to the tab's text, it is only noted;
+   *  a clean tab takes it; a tab with other unsaved edits keeps them and reports "conflict". */
+  reload(path: string, text: string): "conflict" | undefined {
+    const tab = this.find(path);
+    if (!tab) return;
+    const disk = tab.state.toText(text);
+    if (tab.saved?.eq(disk)) return;
+    if (tab.state.doc.eq(disk)) tab.saved = tab.state.doc;
+    else if (isDirty(tab)) return "conflict";
+    else this.replace(path, text);
+  }
+
+  /** Replaces the tab's text with `text` from disk as one undoable change, so the cursor moves with the text. */
+  replace(path: string, text: string) {
+    const tab = this.find(path);
+    if (!tab) return;
+    const disk = tab.state.toText(text).toString(); // line breaks as the editor spells them
+    tab.state = tab.state.update({ changes: changeTo(tab.state.doc.toString(), disk) }).state;
+    tab.saved = tab.state.doc;
+  }
+
+  /** Notes that the tab's file is gone from disk, so the tab counts as unsaved. */
+  markGone(path: string) {
+    const tab = this.find(path);
+    if (tab) tab.saved = null;
+  }
+
   private find(path: string | null): Tab | undefined {
     return this.list.find((tab) => tab.path === path);
   }
 }
 
 export function isDirty(tab: Tab): boolean {
-  return !tab.state.doc.eq(tab.saved);
+  return !tab.saved || !tab.state.doc.eq(tab.saved);
+}
+
+/** The single change turning `from` into `to`: only the span between their common start and end. */
+function changeTo(from: string, to: string) {
+  let start = 0;
+  while (start < from.length && start < to.length && from[start] === to[start]) start++;
+  let end = 0;
+  while (end < from.length - start && end < to.length - start && from.at(-1 - end) === to.at(-1 - end)) end++;
+  return { from: start, to: from.length - end, insert: to.slice(start, to.length - end) };
 }
 
 export function dirtyTabs(tabs: Tab[]): Tab[] {

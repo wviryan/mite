@@ -43,6 +43,34 @@ export async function openFile(workspace: Workspace, path: string) {
   });
 }
 
+let reloads = Promise.resolve();
+
+/** Brings `workspace`'s tabs under the changed `paths` (a folder covers its files) up to date with the disk.
+ *  Batches run one after another, so conflict dialogs never stack. */
+export function reloadChanged(workspace: Workspace, paths: string[]) {
+  reloads = reloads.then(() => void report(() => reloadTabs(workspace, paths)));
+}
+
+async function reloadTabs(workspace: Workspace, paths: string[]) {
+  const { tabs } = workspace;
+  const changed = tabs.list.filter((tab) => paths.some((path) => tab.path === path || tab.path.startsWith(`${path}/`)));
+  for (const tab of changed) {
+    const { path } = tab;
+    let text: string;
+    try {
+      text = await invoke<string>("read_file", { path });
+    } catch {
+      tabs.markGone(path); // deleted or unreadable: the tab keeps its text and counts as unsaved
+      continue;
+    }
+    if (tabs.reload(path, text) !== "conflict") continue;
+    const name = path.slice(workspace.root.length + 1);
+    if (await invoke<boolean>("ask_reload", { name })) tabs.replace(path, text);
+    // Keeping the edits notes the disk text, so only the next change on disk asks again.
+    else tabs.markSaved(path, tab.state.toText(text));
+  }
+}
+
 async function saveActive() {
   const tabs = workspaces.active?.tabs;
   const tab = tabs?.active;
