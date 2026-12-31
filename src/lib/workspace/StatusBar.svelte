@@ -44,7 +44,7 @@
     min-width: 0;
     height: 24px;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--dim);
     background: var(--panel);
     border-top: 1px solid var(--border);

@@ -126,7 +126,7 @@
     border-radius: 4px;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
     background: var(--bg);
     outline: none;
   }
@@ -143,7 +143,7 @@
     gap: 8px;
     padding: 4px 10px;
     border-radius: 4px;
-    font-size: 13px;
+    font-size: 14px;
     white-space: nowrap;
     list-style: none;
     cursor: default;

@@ -155,7 +155,7 @@
     border-radius: 4px;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
     text-align: left;
     background: none;
     cursor: default;
@@ -175,7 +175,7 @@
     border-radius: 4px;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px;
     background: var(--bg);
     outline: none;
   }

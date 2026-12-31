@@ -167,7 +167,7 @@
   section {
     overflow: auto;
     padding: 0 16px 16px;
-    font-size: 13px;
+    font-size: 14px;
     text-align: left;
     outline: none;
   }

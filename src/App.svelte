@@ -162,8 +162,6 @@
   :global(body) {
     margin: 0;
     font-family: var(--ui);
-    /* Grayscale smoothing, as Zed draws it; WebKit's default makes light text on dark look heavy. */
-    -webkit-font-smoothing: antialiased;
     /* Off so the editor shows the same characters as the terminal, which draws no ligatures. */
     font-variant-ligatures: none;
     color: var(--text);

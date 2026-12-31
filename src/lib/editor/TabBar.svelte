@@ -25,7 +25,7 @@
   .bar {
     display: flex;
     overflow-x: auto;
-    font-size: 13px;
+    font-size: 14px;
     background: var(--panel);
     user-select: none;
   }
