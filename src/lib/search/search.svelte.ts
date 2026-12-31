@@ -89,8 +89,9 @@ export class Search {
   }
 }
 
-// How much of a long line is shown: a little before its first match, then this much in all.
-const LEAD = 30;
+// How much of a long line is shown: a few characters before its first match, so the match stays visible at
+// sidebar width, then this much in all.
+const LEAD = 8;
 const SHOWN = 200;
 
 /** `text` cut into plain and matching parts, from shortly before the first match of `ranges` (byte offsets). */
@@ -106,8 +107,9 @@ export function segments(text: string, ranges: [number, number][]): { text: stri
   }
   parts.push({ text: slice(end), match: false });
 
-  const lead = parts[0].text.trimStart();
-  parts[0].text = lead.length > LEAD ? `…${lead.slice(-LEAD)}` : lead;
+  // Code points, so a cut never splits one; a run of spaces or tabs takes one column, so it can't push the match away.
+  const lead = Array.from(parts[0].text.trimStart().replace(/\s+/g, " "));
+  parts[0].text = (lead.length > LEAD ? "…" : "") + lead.slice(-LEAD).join("");
   let room = SHOWN;
   return parts.flatMap(({ text, match }) => {
     const shown = text.slice(0, room);

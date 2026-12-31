@@ -126,7 +126,13 @@ test("a line splits at its matches' byte offsets, clipped to start near the firs
   ]);
   const long = `${"-".repeat(100)}hit${"-".repeat(1000)}`;
   const [before, hit, after] = segments(long, [[100, 103]]);
-  expect(before.text).toBe(`…${"-".repeat(30)}`);
+  expect(before.text).toBe(`…${"-".repeat(8)}`);
   expect(hit).toEqual({ text: "hit", match: true });
   expect(after.text.length).toBeLessThan(300);
+});
+
+test("the text before the first match keeps no wide tab runs and no split characters", () => {
+  expect(segments("id\t\t\t\thit", [[6, 9]])[0].text).toBe("id ");
+  expect(segments("😀abcdefghit", [[11, 14]])[0].text).toBe("😀abcdefg");
+  expect(segments("a😀bcdefghhit", [[12, 15]])[0].text).toBe("…😀bcdefgh");
 });
