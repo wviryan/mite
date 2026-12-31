@@ -35,6 +35,12 @@ In a git repository the folder tab and the left end of the bottom bar show the b
 HEAD is detached). The base commit for change marks sits in the middle (see Git changes), and the gear at the
 bar's right end opens the settings.
 
+Click the branch in the bottom bar to switch. The list shows local and remote branches, newest commit first, with a ✓
+on the current one: type to filter, arrow keys move, Enter picks and Esc closes. It opens at once, then fetches all
+remotes and drops branches deleted there. Picking a remote branch creates a local one that tracks it. mite never asks
+for a password; a fetch that needs one, and a switch git refuses (such as to a branch marked **worktree**, checked
+out elsewhere), show as errors.
+
 Errors, such as a failed save or a broken settings file, show as a message at the bottom right. It stays until you
 close it with × or the same action succeeds.
 
