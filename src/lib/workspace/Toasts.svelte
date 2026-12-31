@@ -44,8 +44,8 @@
     gap: 8px;
     max-width: 420px;
     padding: 8px 10px;
-    border: 1px solid var(--error);
-    border-left-width: 4px;
+    border: 1px solid var(--control-border);
+    border-left: 4px solid #e06c75;
     border-radius: 4px;
     font-size: 12px;
     background: var(--panel);
@@ -53,7 +53,7 @@
 
   svg {
     flex: none;
-    color: var(--error);
+    color: #e06c75;
   }
 
   span {
