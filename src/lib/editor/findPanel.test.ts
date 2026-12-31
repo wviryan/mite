@@ -1,10 +1,13 @@
 import { SearchQuery } from "@codemirror/search";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
-import { matchCount } from "./findPanel";
+import { findMatches, matchAt } from "./findPanel";
 
-const count = (doc: string, search: string, selection?: EditorSelection, regexp = false) =>
-  matchCount(EditorState.create({ doc, selection }), new SearchQuery({ search, regexp }));
+function count(doc: string, search: string, selection?: EditorSelection, regexp = false) {
+  const state = EditorState.create({ doc, selection });
+  const { ranges, capped } = findMatches(state, new SearchQuery({ search, regexp }));
+  return { index: matchAt(ranges, state.selection.main), total: ranges.length, capped };
+}
 
 test("counts the matches and finds the one holding the selection", () => {
   const doc = "ab ab ab";

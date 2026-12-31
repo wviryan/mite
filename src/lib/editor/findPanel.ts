@@ -11,21 +11,26 @@ import {
 import type { EditorState } from "@codemirror/state";
 import { type EditorView, type Panel, runScopeHandlers, type ViewUpdate } from "@codemirror/view";
 
-/** The number of matches of `query`, counted up to `cap`, and the 1-based number of the one holding the main
- *  selection. */
-export function matchCount(state: EditorState, query: SearchQuery, cap = 1000) {
-  let index: number | null = null;
-  let total = 0;
-  if (!query.valid) return { index, total, capped: false };
-  const { from, to } = state.selection.main;
+/** The matches of `query`, up to `cap` of them; `capped` when there are more. */
+export function findMatches(state: EditorState, query: SearchQuery, cap = 1000) {
+  const ranges: { from: number; to: number }[] = [];
+  if (!query.valid) return { ranges, capped: false };
   const cursor = query.getCursor(state);
   for (let next = cursor.next(); !next.done; next = cursor.next()) {
-    if (total === cap) return { index, total, capped: true };
-    total++;
-    if (index === null && next.value.from <= from && to <= next.value.to) index = total;
+    if (ranges.length === cap) return { ranges, capped: true };
+    ranges.push(next.value);
   }
-  return { index, total, capped: false };
+  return { ranges, capped: false };
 }
+
+/** The 1-based number of the match holding `selection`, or null. */
+export function matchAt(ranges: { from: number; to: number }[], selection: { from: number; to: number }) {
+  const at = ranges.findIndex(({ from, to }) => from <= selection.from && selection.to <= to);
+  return at < 0 ? null : at + 1;
+}
+
+/** How long typing pauses before the matches are counted again: a count can read the whole file. */
+const COUNT_DELAY = 100;
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -105,14 +110,28 @@ export function findPanel(view: EditorView): Panel {
     }
   }
 
+  // Kept between recounts, so moving the cursor doesn't read the file again.
+  let matches = findMatches(view.state, query);
+  let pending: ReturnType<typeof setTimeout> | undefined;
+
   function showCount(state: EditorState) {
-    const { index, total, capped } = matchCount(state, query);
-    const all = `${total}${capped ? "+" : ""}`;
+    const total = matches.ranges.length;
+    const index = matchAt(matches.ranges, state.selection.main);
+    const all = `${total}${matches.capped ? "+" : ""}`;
     if (!query.search) count.textContent = "";
     else if (!total) count.textContent = "No results";
     else count.textContent = index ? `${index} of ${all}` : `${all} ${total === 1 ? "match" : "matches"}`;
   }
   showCount(view.state);
+
+  function recount() {
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      pending = undefined;
+      matches = findMatches(view.state, query);
+      showCount(view.state);
+    }, COUNT_DELAY);
+  }
 
   const dom = element(
     "div",
@@ -144,7 +163,10 @@ export function findPanel(view: EditorView): Panel {
     update({ state, docChanged, selectionSet, transactions }: ViewUpdate) {
       const queried = transactions.some((tr) => tr.effects.some((effect) => effect.is(setSearchQuery)));
       if (queried) show(getSearchQuery(state));
-      if (queried || docChanged || selectionSet) showCount(state);
+      if (queried || docChanged) recount();
+      // While a recount is due, the kept matches are outdated.
+      else if (selectionSet && pending === undefined) showCount(state);
     },
+    destroy: () => clearTimeout(pending),
   };
 }
