@@ -127,7 +127,8 @@ Shortcuts are grouped by area. Click one and press the new keys to change it (Es
 already has asks before it replaces it.
 **Reset** brings back a default. Changes apply at once.
 
-They are saved in `~/Library/Application Support/dev.mite.app/settings.json`, which you can also edit by hand:
+They are saved in `~/Library/Application Support/dev.mite.app/settings.json`, which you can also edit by hand (also
+through a symlink, at its target):
 
 ```json
 { "editor.fontSize": 17, "editor.tabWidth": 4, "terminal.fontSize": 14 }

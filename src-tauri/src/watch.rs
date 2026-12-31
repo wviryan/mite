@@ -17,9 +17,9 @@ pub struct Watchers {
 }
 
 impl Watchers {
-    /// Watches `root` recursively; `on_change` gets the changed paths, spelled under `root` as given
+    /// Watches `root`, recursively unless `shallow`; `on_change` gets the changed paths, spelled under `root` as given
     /// (FSEvents reports resolved paths, e.g. /private/var for /var). `root` itself means rescan it all.
-    fn start(&self, root: &Path, mut on_change: impl FnMut(Vec<String>) + Send + 'static) -> Result<u32, String> {
+    fn start(&self, root: &Path, shallow: bool, mut on_change: impl FnMut(Vec<String>) + Send + 'static) -> Result<u32, String> {
         let resolved = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
         let given = root.to_path_buf();
         let spell = move |path: &Path| match path.strip_prefix(&resolved) {
@@ -37,7 +37,8 @@ impl Watchers {
             Err(e) => eprintln!("watching {root_spelled}: {e}"),
         };
         let mut debouncer = new_debouncer(Duration::from_millis(200), handler).map_err(|e| e.to_string())?;
-        debouncer.watcher().watch(root, RecursiveMode::Recursive).map_err(|e| e.to_string())?;
+        let mode = if shallow { RecursiveMode::NonRecursive } else { RecursiveMode::Recursive };
+        debouncer.watcher().watch(root, mode).map_err(|e| e.to_string())?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.watchers.lock().unwrap().insert(id, debouncer);
         Ok(id)
@@ -50,10 +51,16 @@ impl Watchers {
     }
 }
 
-/// Watches the folder `path`; `on_change` gets the paths changed in each 200 ms burst.
+/// Watches the folder `path`, without its subfolders when `shallow`; `on_change` gets the paths changed in each
+/// 200 ms burst.
 #[tauri::command]
-pub fn watch(watchers: State<Watchers>, path: &Path, on_change: Channel<Vec<String>>) -> Result<u32, String> {
-    watchers.start(path, move |paths| {
+pub fn watch(
+    watchers: State<Watchers>,
+    path: &Path,
+    shallow: Option<bool>,
+    on_change: Channel<Vec<String>>,
+) -> Result<u32, String> {
+    watchers.start(path, shallow.unwrap_or(false), move |paths| {
         let _ = on_change.send(paths);
     })
 }
@@ -72,7 +79,7 @@ mod tests {
 
     fn start(watchers: &Watchers, root: &Path) -> (u32, Receiver<Vec<String>>) {
         let (tx, rx) = mpsc::channel();
-        let id = watchers.start(root, move |paths| tx.send(paths).unwrap_or(())).unwrap();
+        let id = watchers.start(root, false, move |paths| tx.send(paths).unwrap_or(())).unwrap();
         (id, rx)
     }
 
@@ -101,6 +108,23 @@ mod tests {
     }
 
     #[test]
+    fn a_shallow_watch_skips_subfolders() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        let watchers = Watchers::default();
+        let (tx, rx) = mpsc::channel();
+        watchers.start(dir.path(), true, move |paths| tx.send(paths).unwrap_or(())).unwrap();
+        let nested = dir.path().join("sub").join("a.txt");
+
+        std::fs::write(&nested, "x").unwrap();
+        assert!(!reported(&rx, &nested, Duration::from_secs(1)));
+
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert!(reported(&rx, &file, Duration::from_secs(2)));
+    }
+
+    #[test]
     fn reports_nothing_after_unwatch() {
         let dir = tempfile::tempdir().unwrap();
         let watchers = Watchers::default();
@@ -117,6 +141,6 @@ mod tests {
     fn missing_folder_is_an_error() {
         let watchers = Watchers::default();
 
-        assert!(watchers.start(Path::new("/no/such/folder"), |_| {}).is_err());
+        assert!(watchers.start(Path::new("/no/such/folder"), false, |_| {}).is_err());
     }
 }

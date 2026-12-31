@@ -43,6 +43,7 @@ pub fn run() {
             config::set_override,
             config::reset_override,
             config::config_dir,
+            config::config_targets,
             session::load_session,
             session::save_session,
             files::list_files,

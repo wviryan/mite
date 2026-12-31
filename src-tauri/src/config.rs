@@ -30,12 +30,28 @@ pub fn reset_override(app: AppHandle, file: &str, key: &str) -> Result<(), Strin
     change_override(&app_dir(&app)?, file, key, None)
 }
 
+/// Where the symlinked ones of `settings.json` and `keybindings.json` point, so edits there can be watched too.
+#[tauri::command]
+pub fn config_targets(app: AppHandle) -> Result<Vec<String>, String> {
+    Ok(link_targets(&app_dir(&app)?))
+}
+
 /// The app config dir, created when missing so it can be watched.
 #[tauri::command]
 pub fn config_dir(app: AppHandle) -> Result<String, String> {
     let dir = app_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(dir.to_string_lossy().into_owned())
+}
+
+fn link_targets(dir: &Path) -> Vec<String> {
+    ["settings.json", "keybindings.json"]
+        .into_iter()
+        .map(|name| dir.join(name))
+        .filter(|path| path.is_symlink())
+        .filter_map(|path| path.canonicalize().ok())
+        .map(|target| target.to_string_lossy().into_owned())
+        .collect()
 }
 
 fn app_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -188,6 +204,19 @@ mod tests {
 
         assert!(result.unwrap_err().contains("settings.json"));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+    }
+
+    #[test]
+    fn only_symlinked_config_files_have_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let target = elsewhere.path().join("mine.json");
+        std::fs::write(&target, "{}").unwrap();
+        std::fs::write(dir.path().join("keybindings.json"), "{}").unwrap();
+        std::os::unix::fs::symlink(&target, dir.path().join("settings.json")).unwrap();
+
+        let expected = target.canonicalize().unwrap().to_string_lossy().into_owned();
+        assert_eq!(link_targets(dir.path()), vec![expected]);
     }
 
     #[test]
