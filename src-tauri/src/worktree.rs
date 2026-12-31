@@ -50,10 +50,20 @@ fn copy_included(main: &Path, target: &Path) -> Result<(), String> {
         }
         let parent = to.parent().ok_or("a copied file has no folder")?;
         std::fs::create_dir_all(parent)
-            .and_then(|()| std::fs::copy(main.join(file), &to))
+            .and_then(|()| copy_or_link(&main.join(file), &to))
             .map_err(|e| format!("copying {file}: {e}"))?;
     }
     Ok(())
+}
+
+/// Copies the file `from` to `to`. A symlink to a folder is recreated with the same target text, so a relative one stays
+/// relative; a symlink to a file is copied as that file's content.
+fn copy_or_link(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_symlink() && from.is_dir() {
+        std::os::unix::fs::symlink(std::fs::read_link(from)?, to)
+    } else {
+        std::fs::copy(from, to).map(drop)
+    }
 }
 
 /// Runs a git command in `dir` and returns its stdout, failing with what it wrote to stderr.
@@ -128,6 +138,33 @@ mod tests {
         assert_eq!(read("local/other"), None);
         assert_eq!(read("secret"), None);
         assert_eq!(read("tracked").as_deref(), Some("committed"));
+    }
+
+    #[test]
+    fn recreates_an_included_symlink_to_a_folder_as_the_same_link() {
+        let (_dir, repo) = repo();
+        write(&repo, ".gitignore", "shared/\nlink\n");
+        write(&repo, ".worktreeinclude", "link\n");
+        write(&repo, "shared/notes", "notes");
+        std::os::unix::fs::symlink("shared", repo.join("link")).unwrap();
+
+        let target = create_worktree(&repo, "x".into()).unwrap();
+
+        assert_eq!(std::fs::read_link(target.join("link")).unwrap(), Path::new("shared"));
+    }
+
+    #[test]
+    fn copies_an_included_symlink_to_a_file_as_the_content_of_its_target() {
+        let (_dir, repo) = repo();
+        write(&repo, ".gitignore", ".env\n.env.local\n");
+        write(&repo, ".worktreeinclude", ".env\n");
+        write(&repo, ".env.local", "local");
+        std::os::unix::fs::symlink(".env.local", repo.join(".env")).unwrap();
+
+        let target = create_worktree(&repo, "x".into()).unwrap();
+
+        assert!(target.join(".env").symlink_metadata().unwrap().is_file());
+        assert_eq!(std::fs::read_to_string(target.join(".env")).unwrap(), "local");
     }
 
     #[test]
