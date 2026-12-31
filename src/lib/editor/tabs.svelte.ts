@@ -19,6 +19,8 @@ export type Tab = {
 export class Tabs {
   list = $state<Tab[]>([]);
   activePath = $state<string | null>(null);
+  /** Files picked so far; a load overtaken by a later pick doesn't take the focus. */
+  picks = 0;
 
   get active(): Tab | undefined {
     return this.find(this.activePath);
@@ -27,6 +29,7 @@ export class Tabs {
   /** Focuses the tab for `path`; false when it isn't open. */
   focus(path: string): boolean {
     if (!this.find(path)) return false;
+    this.picks++;
     this.activePath = path;
     return true;
   }

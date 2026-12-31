@@ -70,23 +70,25 @@ export async function openFile(workspace: Workspace, path: string, line?: number
   // The file is back since its committed text was opened: the tab gives way to the file itself.
   const deleted = workspace.changes.get(path) === "deleted";
   if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
-  const call = ++workspace.opens;
-  if (!tabs.focus(path)) await load(workspace, path, deleted, preview, call);
+  if (!tabs.focus(path)) await load(workspace, path, deleted, preview, ++tabs.picks);
   else if (!preview) tabs.keep(path);
   if (line) tabs.reveal(path, line);
 }
 
-async function load(workspace: Workspace, path: string, deleted: boolean, preview: boolean, call: number) {
+async function load(workspace: Workspace, path: string, deleted: boolean, preview: boolean, pick: number) {
   await report(async () => {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const text = deleted ? committedText(workspace, path) : invoke<string>("read_file", { path });
     const [doc, language] = await Promise.all([text, languageFor(path)?.load()]);
-    // A preview overtaken by a later open would replace what was clicked after it.
-    if (preview && call !== workspace.opens) return;
+    // Overtaken by a later pick: a preview is dropped, a kept tab is added without taking the focus.
+    const overtaken = pick !== workspace.tabs.picks;
+    if (preview && overtaken) return;
+    const shown = workspace.tabs.activePath;
     const marks = deleted ? readOnly : diffGutter;
     const configured = fromSettings.of(settingsExtensions());
     const extensions = [editorSetup, marks, darkTheme, highlighting, language ?? [], configured];
     workspace.tabs.open(path, EditorState.create({ doc, extensions }), deleted, preview);
+    if (overtaken && shown) workspace.tabs.activePath = shown;
     if (!deleted) void loadBase(workspace, path);
   });
 }
@@ -150,13 +152,18 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
 /** The text of `path`, reread when a save ran meanwhile: a file being written reads as empty or cut off. */
 async function readBetweenSaves(path: string): Promise<string> {
   let before: Promise<unknown>;
-  let text: string;
+  let text: string | undefined;
   do {
     before = writes;
     await before;
-    text = await invoke<string>("read_file", { path });
+    try {
+      text = await invoke<string>("read_file", { path });
+    } catch (error) {
+      // Cut off inside a character, the file can't be read at all.
+      if (before === writes) throw error;
+    }
   } while (before !== writes);
-  return text;
+  return text!;
 }
 
 async function saveActive() {
@@ -201,6 +208,8 @@ async function quit() {
   try {
     if (!(await confirmClose(workspaces.unsaved()))) return;
     await saveNow();
+    // Quitting during a write would leave the file empty or cut off.
+    await writes;
     await invoke("quit");
   } finally {
     quitting = false;
