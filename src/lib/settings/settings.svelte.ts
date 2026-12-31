@@ -4,17 +4,17 @@ import { register } from "../keys/commands";
 import { defaultKeymap } from "../keys/keymap";
 
 export type Setting = keyof typeof defaults;
-export type NumberSetting = Exclude<Setting, "app.font">;
+export type NumberSetting = Exclude<Setting, "code.font">;
 
-const defaults = { "app.font": "JetBrains Mono", "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
+const defaults = { "code.font": "JetBrains Mono", "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
 /** What the settings screen calls each setting. */
 export const settingNames: Record<Setting, string> = {
-  "app.font": "Font",
+  "code.font": "Code font",
   "editor.fontSize": "Editor font size",
   "editor.tabWidth": "Tab width",
   "terminal.fontSize": "Terminal font size",
 };
-/** The fonts "app.font" accepts: the bundled ones (Lilex is Zed's), then monospace fonts macOS ships. */
+/** The fonts "code.font", the editor and terminal font, accepts: the bundled ones (Lilex is Zed's), then monospace fonts macOS ships. */
 export const fonts = ["JetBrains Mono", "Lilex", "SF Mono", "Menlo", "Monaco", "Courier New"];
 /** The CSS font list for a font; the system monospace, which is SF Mono, covers a name CSS can't find. */
 export const fontStack = (font: string) => `"${font}", ui-monospace, Menlo, monospace`;
@@ -36,13 +36,13 @@ export const screen = $state({ shown: false, overridden: [] as string[], error: 
 register("settings.toggle", () => (screen.shown = !screen.shown));
 
 function accepts(key: Setting, value: unknown) {
-  if (key === "app.font") return fonts.includes(value as string);
+  if (key === "code.font") return fonts.includes(value as string);
   const [min, max] = ranges[key];
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
 const expected = (key: Setting) =>
-  key === "app.font" ? `one of ${fonts.join(", ")}` : `a whole number from ${ranges[key].join(" to ")}`;
+  key === "code.font" ? `one of ${fonts.join(", ")}` : `a whole number from ${ranges[key].join(" to ")}`;
 
 export async function loadSettings() {
   try {

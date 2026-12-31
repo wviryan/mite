@@ -180,6 +180,7 @@
 
   .line {
     display: block;
+    font-family: var(--mono);
     width: 100%;
     padding: 1px 8px 1px 20px;
     overflow: hidden;

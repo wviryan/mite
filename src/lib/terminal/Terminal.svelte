@@ -26,7 +26,7 @@
   $effect(() => {
     const terminal = new Terminal({
       // xterm measures on a canvas, which can't resolve a CSS variable.
-      fontFamily: untrack(() => fontStack(settings["app.font"])),
+      fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
       theme: { background: "#1e1e1e" },
@@ -66,7 +66,7 @@
 
   $effect(() => {
     const size = settings["terminal.fontSize"];
-    const family = fontStack(settings["app.font"]);
+    const family = fontStack(settings["code.font"]);
     if (!term) return;
     term.options.fontSize = size;
     term.options.fontFamily = family;

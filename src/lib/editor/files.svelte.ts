@@ -25,7 +25,7 @@ void listen("quit-requested", () => void quit());
 const darkTheme = EditorView.theme(
   {
     "&": { height: "100%" },
-    ".cm-scroller": { fontFamily: "var(--mono)" },
+    ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.618" },
     ".cm-content": { caretColor: "#e6e6e6" },
     ".cm-cursor": { borderLeftColor: "#e6e6e6" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "#264f78" },
@@ -45,7 +45,7 @@ function settingsExtensions() {
   return [
     // The font repeats here so CodeMirror sees a change and measures its characters again.
     EditorView.editorAttributes.of({
-      style: `font-size: ${settings["editor.fontSize"]}px; --mono: ${fontStack(settings["app.font"])}`,
+      style: `font-size: ${settings["editor.fontSize"]}px; --mono: ${fontStack(settings["code.font"])}`,
     }),
     EditorState.tabSize.of(width),
     indentUnit.of(" ".repeat(width)),

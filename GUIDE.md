@@ -97,7 +97,7 @@ The next start reopens your folders, editor tabs, cursors and terminals (as fres
 
 ## Settings
 
-**Cmd+,** shows the settings in place of the editor; Cmd+, again or Esc goes back. Pick the font and set the editor font size,
+**Cmd+,** shows the settings in place of the editor; Cmd+, again or Esc goes back. Pick the code font and set the editor font size,
 tab width and terminal font size there, and tick **Pass to terminal** to leave a shortcut to the shell while a terminal has focus.
 **Reset** brings back a default. Changes apply at once.
 

@@ -83,7 +83,7 @@
         <tr>
           <td title={key}>{settingNames[key]}</td>
           <td>
-            {#if key === "app.font"}
+            {#if key === "code.font"}
               <select
                 aria-label={settingNames[key]}
                 value={settings[key]}
