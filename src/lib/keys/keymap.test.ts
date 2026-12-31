@@ -102,3 +102,7 @@ test("an empty override unbinds its command", () => {
 test("every command has a name for the settings screen", () => {
   expect(Object.keys(commandNames)).toEqual(Object.keys(defaultKeymap));
 });
+
+test("Cmd+K clears the terminal by default", () => {
+  expect(commandFor(defaultKeymap, "Cmd+K")).toBe("terminal.clear");
+});

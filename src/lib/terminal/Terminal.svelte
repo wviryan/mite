@@ -4,6 +4,7 @@
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { untrack } from "svelte";
+  import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
   let { cwd, active }: { cwd: string; active: boolean } = $props();
 
@@ -73,8 +74,14 @@
     fit.fit();
   });
 
+  // Only the shown terminal takes the keyboard and Cmd+K; with none shown, Cmd+K is left to the editor.
   $effect(() => {
-    if (active) term?.focus();
+    if (!active) return;
+    term?.focus();
+    return register("terminal.clear", () => {
+      // A full-screen program (vim, less) isn't told to redraw, so clearing would leave its screen broken.
+      if (term?.buffer.active.type === "normal") term.clear();
+    });
   });
 </script>
 
