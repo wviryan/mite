@@ -1,4 +1,4 @@
-/* JetBrains Mono 2.304 (OFL.txt), the app's one font. */
+/* The bundled fonts: JetBrains Mono 2.304 (OFL.txt), the default, and Zed's Lilex 2.601 (lilex/OFL.txt). */
 @font-face {
   font-family: "JetBrains Mono";
   src: url("./JetBrainsMono-Regular.woff2") format("woff2");
@@ -21,4 +21,28 @@
   font-weight: bold;
   font-style: italic;
   src: url("./JetBrainsMono-BoldItalic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lilex";
+  src: url("./lilex/Lilex-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Lilex";
+  font-weight: bold;
+  src: url("./lilex/Lilex-Bold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Lilex";
+  font-style: italic;
+  src: url("./lilex/Lilex-Italic.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Lilex";
+  font-weight: bold;
+  font-style: italic;
+  src: url("./lilex/Lilex-BoldItalic.ttf") format("truetype");
 }

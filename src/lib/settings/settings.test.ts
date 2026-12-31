@@ -58,9 +58,9 @@ test("a bad value falls back to the default and is reported", async () => {
 });
 
 test("the font is one of the listed ones, else the default with a report", async () => {
-  overrides = { "app.font": "Menlo" };
+  overrides = { "app.font": "Lilex" };
   await loadSettings();
-  expect(settings["app.font"]).toBe("Menlo");
+  expect(settings["app.font"]).toBe("Lilex");
 
   overrides = { "app.font": "Wingdings" };
   await loadSettings();

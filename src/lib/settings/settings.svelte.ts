@@ -14,8 +14,8 @@ export const settingNames: Record<Setting, string> = {
   "editor.tabWidth": "Tab width",
   "terminal.fontSize": "Terminal font size",
 };
-/** The fonts "app.font" accepts: the bundled one, then monospace fonts macOS ships. */
-export const fonts = ["JetBrains Mono", "SF Mono", "Menlo", "Monaco", "Courier New"];
+/** The fonts "app.font" accepts: the bundled ones (Lilex is Zed's), then monospace fonts macOS ships. */
+export const fonts = ["JetBrains Mono", "Lilex", "SF Mono", "Menlo", "Monaco", "Courier New"];
 /** The CSS font list for a font; the system monospace, which is SF Mono, covers a name CSS can't find. */
 export const fontStack = (font: string) => `"${font}", ui-monospace, Menlo, monospace`;
 /** The whole numbers each numeric setting accepts, both ends included. */
