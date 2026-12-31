@@ -95,6 +95,15 @@ test("replace all asks once while its dialog is open", async () => {
   expect(calls.map((call) => call.command)).toEqual(["search", "ask_replace"]);
 });
 
+test("replace all is refused when the search stopped at the match limit", async () => {
+  const search = await searched();
+  search.summary = { matches: 2, truncated: true };
+
+  void search.replaceAll(new Tabs());
+
+  expect(calls.map((call) => call.command)).toEqual(["search"]);
+});
+
 test("a failed replace stays shown after the search reruns", async () => {
   const search = await searched();
 
