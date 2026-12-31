@@ -136,3 +136,17 @@ test("the text before the first match keeps no wide tab runs and no split charac
   expect(segments("😀abcdefghit", [[11, 14]])[0].text).toBe("😀abcdefg");
   expect(segments("a😀bcdefghhit", [[12, 15]])[0].text).toBe("…😀bcdefgh");
 });
+
+test("a folded file stays folded until the next search", () => {
+  const search = new Search("/a");
+  search.query = "one";
+  void search.run();
+
+  search.fold("/a/x");
+  search.fold("/a/y");
+  search.fold("/a/y");
+  expect([...search.folded]).toEqual(["/a/x"]);
+
+  void search.run();
+  expect([...search.folded]).toEqual([]);
+});

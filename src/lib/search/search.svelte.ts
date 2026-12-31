@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { SvelteSet } from "svelte/reactivity";
 import type { Tabs } from "../editor/tabs.svelte";
 
 /** A file's matching lines; `ranges` are the matches' byte offsets in `text`. */
@@ -16,6 +17,8 @@ export class Search {
   options = $state({ case: false, regex: false, word: false });
   replacement = $state("");
   results = $state<FileMatches[]>([]);
+  /** Paths of the files whose lines are hidden. */
+  readonly folded = new SvelteSet<string>();
   /** Null while no search has finished. */
   summary = $state<Summary | null>(null);
   /** From Replace all until the search after it; the dialog doesn't block the window. */
@@ -28,11 +31,16 @@ export class Search {
 
   constructor(readonly root: string) {}
 
+  fold(path: string) {
+    if (!this.folded.delete(path)) this.folded.add(path);
+  }
+
   /** Cancels the previous search and starts one for the current query, filling `results` as files match. */
   async run() {
     if (this.id) void invoke("cancel_search", { id: this.id });
     const id = (this.id = ++lastId);
     this.results = [];
+    this.folded.clear();
     this.summary = null;
     this.error = "";
     if (!this.query) return;
