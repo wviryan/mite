@@ -72,6 +72,13 @@ pub fn write_file(path: &Path, contents: &str) -> Result<(), String> {
     std::fs::write(path, contents).map_err(|e| e.to_string())
 }
 
+/// The `paths` that are folders, for picking what a drop can open.
+#[tauri::command]
+pub fn folders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths.retain(|path| path.is_dir());
+    paths
+}
+
 /// Creates an empty file, refusing to replace an existing one.
 #[tauri::command]
 pub fn create_file(path: &Path) -> Result<(), String> {
@@ -188,6 +195,15 @@ pub(crate) mod tests {
         let dir = folder(&[(".gitignore", "*.log\n"), ("app.log", "")]);
 
         assert_eq!(listed(dir.path()), [(".gitignore".to_string(), false), ("app.log".to_string(), false)]);
+    }
+
+    #[test]
+    fn folders_keeps_only_the_directories() {
+        let dir = folder(&[("a.txt", ""), ("sub/x", "")]);
+
+        let kept = folders(vec![dir.path().join("a.txt"), dir.path().join("sub"), dir.path().join("gone")]);
+
+        assert_eq!(kept, [dir.path().join("sub")]);
     }
 
     #[test]

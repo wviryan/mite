@@ -1,4 +1,7 @@
 <script module lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import { closeWorkspace } from "../editor/files.svelte";
   import { register } from "../keys/commands";
   import { drag } from "../tree/drag.svelte";
@@ -7,6 +10,22 @@
 
   // Closing unmounts the folder's terminals, which kills their shells; unsaved edits ask first.
   register("workspace.close", () => void (workspaces.active && closeWorkspace(workspaces.active)));
+</script>
+
+<script lang="ts">
+  // Folders dropped from Finder onto the bar open as folder tabs.
+  $effect(() => {
+    const unlisten = getCurrentWebview().onDragDropEvent(async ({ payload }) => {
+      if (payload.type !== "drop") return;
+      // Typed as physical, but macOS reports CSS px, measured from the window's top, title bar included.
+      const { height } = await getCurrentWindow().innerSize();
+      const titleBar = height / devicePixelRatio - innerHeight;
+      const { x, y } = payload.position;
+      if (!document.elementFromPoint(x, y - titleBar)?.closest("[data-drop='bar']")) return;
+      for (const path of await invoke<string[]>("folders", { paths: payload.paths })) workspaces.open(path);
+    });
+    return () => void unlisten.then((stop) => stop());
+  });
 </script>
 
 <div class={["bar", { drop: drag.current?.target === "bar" }]} data-drop="bar">

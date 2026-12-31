@@ -46,6 +46,7 @@ pub fn run() {
             session::save_session,
             files::list_files,
             fs::list_dir,
+            fs::folders,
             fs::read_file,
             fs::write_file,
             fs::create_file,
