@@ -97,12 +97,19 @@
       .map((row) => row.entry.path),
   );
 
-  /** A rough width of each line, to find the widest: it alone sizes the list, rendered or not. */
+  const canvas = document.createElement("canvas").getContext("2d")!;
+  let font = $state("");
+  $effect(() => {
+    font = getComputedStyle(nav).font;
+  });
+
+  /** The widest line, measured by its text: it alone sizes the list, rendered or not. */
   const widest = $derived.by(() => {
+    canvas.font = font;
     let best = { width: 0, depth: 0, text: "" };
     for (const { entry, depth, kind } of rows) {
       const text = kind === "error" ? (workspace.tree.errors.get(entry.path) ?? "") : kind ? "" : entry.name;
-      const width = depth * 20 + text.length * 7;
+      const width = depth * 20 + canvas.measureText(text).width;
       if (width > best.width) best = { width, depth, text };
     }
     return best;
