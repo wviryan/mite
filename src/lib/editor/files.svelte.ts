@@ -11,7 +11,7 @@ import { fontStack, screen, settings } from "../settings/settings.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
-import { type Tab, type Tabs } from "./tabs.svelte";
+import { isDirty, type Tab, type Tabs } from "./tabs.svelte";
 import { type Unsaved, unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
 /** The last failed open or save, shown under the editor until the next one succeeds. */
@@ -127,7 +127,10 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
     try {
       text = await invoke<string>("read_file", { path });
     } catch {
-      tabs.markGone(path); // deleted or unreadable: the tab keeps its text and counts as unsaved
+      // A clean tab of a deleted file closes; an edited or unreadable one keeps its text and counts as unsaved.
+      const exists = await invoke<boolean>("path_exists", { path });
+      if (exists || isDirty(tab)) tabs.markGone(path);
+      else tabs.close(path);
       continue;
     }
     if (tabs.reload(path, text) !== "conflict") continue;

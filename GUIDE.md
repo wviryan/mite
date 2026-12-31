@@ -91,7 +91,7 @@ When a file changes outside mite (a `git switch`, a formatter, an agent):
 
 - A tab without unsaved edits reloads. Cmd+Z brings the old text back.
 - A tab with unsaved edits asks: **Reload** or **Keep mine**.
-- If the file was deleted, the tab stays open as unsaved.
+- If the file was deleted, the tab closes; with unsaved edits it stays open as unsaved.
 
 ## Terminals
 

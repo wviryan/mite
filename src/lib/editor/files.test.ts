@@ -6,7 +6,7 @@ import { expect, test, vi } from "vitest";
 import { runCommand } from "../keys/commands";
 import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
-import { closeFocused, openFile, refreshBases } from "./files.svelte";
+import { closeFocused, openFile, refreshBases, reloadChanged } from "./files.svelte";
 import { markedLines } from "./gutter";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -109,4 +109,22 @@ test("previewed files share one tab, and opening a previewed file without previe
   await openFile(workspace, "/a/y");
   await openFile(workspace, "/a/x", undefined, true);
   expect(paths()).toEqual(["/a/y", "/a/x"]);
+});
+
+test("a file gone from disk closes its clean tab; an edited or merely unreadable one stays as unsaved", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "read_file") throw "cannot read";
+    return (args as { path: string }).path === "/a/locked";
+  });
+  for (const path of ["/a/clean", "/a/edited", "/a/locked"]) workspace.tabs.open(path, EditorState.create());
+  workspace.tabs.edit("/a/edited", "typed");
+
+  reloadChanged(workspace, ["/a"]);
+
+  await vi.waitFor(() => expect(workspace.tabs.list.at(-1)?.saved).toBeNull());
+  expect(workspace.tabs.list.map((tab) => [tab.path, tab.saved])).toEqual([
+    ["/a/edited", null],
+    ["/a/locked", null],
+  ]);
 });

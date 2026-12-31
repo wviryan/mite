@@ -49,6 +49,7 @@ pub fn run() {
             fs::folders,
             fs::copy_into,
             fs::read_file,
+            fs::path_exists,
             fs::write_file,
             fs::create_file,
             fs::create_dir,

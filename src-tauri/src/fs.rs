@@ -67,6 +67,12 @@ pub fn read_file(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
+/// Whether something is at `path`; a path that can't be checked counts as there.
+#[tauri::command]
+pub fn path_exists(path: &Path) -> bool {
+    path.try_exists().unwrap_or(true)
+}
+
 #[tauri::command]
 pub fn write_file(path: &Path, contents: &str) -> Result<(), String> {
     std::fs::write(path, contents).map_err(|e| e.to_string())
@@ -163,6 +169,7 @@ pub fn copy_text(text: &str) -> Result<(), String> {
 pub(crate) mod tests {
     use super::*;
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
 
     pub(crate) fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -217,6 +224,20 @@ pub(crate) mod tests {
         let dir = folder(&[(".gitignore", "*.log\n"), ("app.log", "")]);
 
         assert_eq!(listed(dir.path()), [(".gitignore".to_string(), false), ("app.log".to_string(), false)]);
+    }
+
+    #[test]
+    fn path_exists_says_no_only_for_a_path_known_to_be_missing() {
+        let dir = folder(&[("locked/x", "")]);
+        let locked = dir.path().join("locked");
+        let mode = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+
+        assert!(!path_exists(&dir.path().join("gone")));
+        assert!(path_exists(&locked.join("x")));
+        mode(0o000);
+        let hidden = path_exists(&locked.join("x"));
+        mode(0o755);
+        assert!(hidden);
     }
 
     #[test]
