@@ -131,6 +131,7 @@
 <nav
   tabindex="0"
   bind:this={nav}
+  data-tree={workspace.root}
   onclickcapture={(event) => {
     if (!(event.target instanceof HTMLInputElement)) nav.focus({ preventScroll: true });
   }}

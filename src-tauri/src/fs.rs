@@ -79,6 +79,28 @@ pub fn folders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths
 }
 
+/// Copies the files and folders `paths` into the folder `dir`, refusing to replace anything already there.
+/// The first failure stops the rest. Async, so a large copy doesn't freeze the window.
+#[tauri::command(async)]
+pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), String> {
+    for path in paths {
+        let to = dir.join(path.file_name().ok_or_else(|| format!("{} has no name", path.display()))?);
+        if to.symlink_metadata().is_ok() {
+            return Err(format!("{} already exists", to.display()));
+        }
+        let real = |path: &Path| path.canonicalize().map_err(|e| e.to_string());
+        if path.is_dir() && real(dir)?.starts_with(real(&path)?) {
+            return Err("cannot copy a folder into itself".into());
+        }
+        // `cp` copies folders whole and links as links.
+        let out = Command::new("cp").arg("-R").arg(&path).arg(&to).output().map_err(|e| format!("cp: {e}"))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+        }
+    }
+    Ok(())
+}
+
 /// Creates an empty file, refusing to replace an existing one.
 #[tauri::command]
 pub fn create_file(path: &Path) -> Result<(), String> {
@@ -204,6 +226,39 @@ pub(crate) mod tests {
         let kept = folders(vec![dir.path().join("a.txt"), dir.path().join("sub"), dir.path().join("gone")]);
 
         assert_eq!(kept, [dir.path().join("sub")]);
+    }
+
+    #[test]
+    fn copy_into_copies_files_and_folders_keeping_the_originals() {
+        let dir = folder(&[("from/a.txt", "a"), ("from/sub/deep/b.txt", "b"), ("to/x", "")]);
+        let (from, to) = (dir.path().join("from"), dir.path().join("to"));
+
+        copy_into(vec![from.join("a.txt"), from.join("sub")], &to).unwrap();
+
+        for root in [from, to] {
+            assert_eq!(fs::read_to_string(root.join("a.txt")).unwrap(), "a");
+            assert_eq!(fs::read_to_string(root.join("sub/deep/b.txt")).unwrap(), "b");
+        }
+    }
+
+    #[test]
+    fn copy_into_refuses_an_existing_name_and_leaves_it_untouched() {
+        let dir = folder(&[("from/sub/new", "new"), ("to/sub/old", "old")]);
+
+        let refused = copy_into(vec![dir.path().join("from/sub")], &dir.path().join("to"));
+
+        assert!(refused.unwrap_err().ends_with("already exists"));
+        assert_eq!(names(&dir.path().join("to/sub")), ["old"]);
+    }
+
+    #[test]
+    fn copy_into_refuses_to_copy_a_folder_into_itself() {
+        let dir = folder(&[("a/b/x", "")]);
+
+        let refused = copy_into(vec![dir.path().join("a")], &dir.path().join("a/b"));
+
+        assert_eq!(refused.unwrap_err(), "cannot copy a folder into itself");
+        assert_eq!(names(&dir.path().join("a/b")), ["x"]);
     }
 
     #[test]

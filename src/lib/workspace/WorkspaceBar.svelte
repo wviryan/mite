@@ -5,6 +5,7 @@
   import { closeWorkspace } from "../editor/files.svelte";
   import { register } from "../keys/commands";
   import { drag } from "../tree/drag.svelte";
+  import { folderStatus } from "./FolderPicker.svelte";
   import { workspaces } from "./workspaces.svelte";
   import BranchLabel from "./BranchLabel.svelte";
 
@@ -13,7 +14,8 @@
 </script>
 
 <script lang="ts">
-  // Folders dropped from Finder onto the bar open as folder tabs.
+  // Folders dropped from Finder onto the bar open as folder tabs; files and folders dropped onto a tree are
+  // copied into the folder under them, the root on its empty area. The one listener for Finder drops.
   $effect(() => {
     const unlisten = getCurrentWebview().onDragDropEvent(async ({ payload }) => {
       if (payload.type !== "drop") return;
@@ -21,8 +23,16 @@
       const { height } = await getCurrentWindow().innerSize();
       const titleBar = height / devicePixelRatio - innerHeight;
       const { x, y } = payload.position;
-      if (!document.elementFromPoint(x, y - titleBar)?.closest("[data-drop='bar']")) return;
-      for (const path of await invoke<string[]>("folders", { paths: payload.paths })) workspaces.open(path);
+      const under = document.elementFromPoint(x, y - titleBar);
+      if (under?.closest("[data-drop='bar']")) {
+        for (const path of await invoke<string[]>("folders", { paths: payload.paths })) workspaces.open(path);
+        return;
+      }
+      const tree = under?.closest<HTMLElement>("[data-tree]");
+      if (!tree) return;
+      const dir = under!.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? tree.dataset.tree;
+      folderStatus.error = "";
+      await invoke("copy_into", { paths: payload.paths, dir }).catch((error) => (folderStatus.error = String(error)));
     });
     return () => void unlisten.then((stop) => stop());
   });
