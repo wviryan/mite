@@ -62,6 +62,7 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
+  import { drag, dragLabel } from "./drag.svelte";
   import { openMenu } from "./menu";
   import TreeNode from "./TreeNode.svelte";
 
@@ -140,6 +141,11 @@
   <ul>
     <TreeNode entry={workspace.tree.root} {workspace} onopen={(path) => openFile(workspace, path)} />
   </ul>
+  {#if drag.current?.workspace === workspace}
+    <div class="drag-label" style:left="{drag.current.x + 12}px" style:top="{drag.current.y + 8}px">
+      {dragLabel(drag.current)}
+    </div>
+  {/if}
 </nav>
 
 <style>
@@ -153,6 +159,19 @@
   /* The selected rows show where the keys go; a ring around the whole sidebar adds nothing. */
   nav:focus {
     outline: none;
+  }
+
+  /* Follows the pointer; it lets hit-testing see the row under it. */
+  .drag-label {
+    position: fixed;
+    z-index: 10;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    background: var(--panel);
+    white-space: nowrap;
+    pointer-events: none;
   }
 
   /* As wide as the longest row, so deeply nested names can be scrolled to. */

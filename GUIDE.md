@@ -46,7 +46,9 @@ Esc closes.
   keeps the new name, Esc cancels. Open tabs follow, and an existing name is never overwritten.
 - **Cmd+Backspace** moves the selected files and folders to the Trash, without asking. It works while the tree has
   the keyboard; clicking a file hands it to the editor, so select with Cmd+click or the arrow keys.
-- The tree can't create files; use a terminal. It updates by itself.
+- Drag the selected files and folders onto a folder to move them there; dropped on a file, they go into its
+  folder. Open tabs follow, Esc cancels, and a name already there stops the move.
+- **Cmd+N** and **Cmd+Shift+N** name a new file or folder in the tree. It updates by itself.
 
 ### Git changes
 

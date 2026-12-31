@@ -2,9 +2,11 @@
   import { invoke } from "@tauri-apps/api/core";
   import { iconFor } from "../icons/icons";
   import { folderStatus } from "../workspace/FolderPicker.svelte";
+  import { drag, press } from "./drag.svelte";
   import { openMenu } from "./menu";
   import NameInput from "./NameInput.svelte";
   import TreeNode from "./TreeNode.svelte";
+  import { dropDir } from "./tree.svelte";
   import type { Entry } from "./entry";
   import type { Workspace } from "../workspace/workspaces.svelte";
 
@@ -22,6 +24,9 @@
   const renaming = $derived(workspace.tree.renaming === entry.path);
   /** The kind of entry being named inside this folder, if any. */
   const creating = $derived(workspace.tree.creating?.dir === entry.path ? workspace.tree.creating.kind : null);
+
+  /** A drag over this folder's row, or over a file directly in it. */
+  const dropping = $derived(entry.is_dir && drag.current?.workspace === workspace && drag.current.target === entry.path);
 
   const isCursor = $derived(workspace.tree.cursor === entry.path);
   $effect(() => {
@@ -91,9 +96,12 @@
         ignored: entry.ignored,
         active: entry.path === workspace.tabs.activePath,
         selected: workspace.tree.selected.has(entry.path),
+        drop: dropping,
       },
     ]}
     style:--depth={depth}
+    data-drop={dropDir(entry)}
+    onpointerdown={renaming ? undefined : (event: PointerEvent) => press(event, workspace, entry)}
     onclick={renaming ? undefined : click}
     oncontextmenu={renaming ? undefined : contextMenu}
   >
@@ -102,7 +110,7 @@
         <svg class={{ open }} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       {/if}
     </span>
-    <img src={iconFor(entry.name, entry.is_dir, open)} alt="" />
+    <img src={iconFor(entry.name, entry.is_dir, open)} alt="" draggable="false" />
     {#if renaming}
       <NameInput name={entry.name} keepExtension={!entry.is_dir} ondone={rename} />
     {:else}
@@ -184,6 +192,11 @@
 
   .row.selected {
     background: var(--selection);
+  }
+
+  .row.drop {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
   }
 
   /* One indent guide per level, under the chevron of each folder above. */
