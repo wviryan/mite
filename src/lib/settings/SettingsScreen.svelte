@@ -1,7 +1,7 @@
 <script lang="ts">
   import { recording, shortcuts } from "../keys/bindings.svelte";
   import { chordOf, commandNames, defaultKeymap } from "../keys/keymap";
-  import { assign, holderOf, recordable } from "./record";
+  import { assign, groupCommands, holderOf, recordable } from "./record";
   import {
     type NumberSetting,
     fonts,
@@ -15,6 +15,8 @@
     setShortcut,
     settings,
   } from "./settings.svelte";
+
+  const commandGroups = groupCommands(Object.keys(defaultKeymap));
 
   let section: HTMLElement;
 
@@ -116,6 +118,8 @@
     </tbody>
   </table>
 
+  <hr />
+
   <h2>Shortcuts</h2>
   <table>
     <thead>
@@ -126,40 +130,45 @@
         <th></th>
       </tr>
     </thead>
-    <tbody>
-      {#each Object.keys(defaultKeymap) as command (command)}
+    {#each commandGroups as group (group.title)}
+      <tbody>
         <tr>
-          <td title={command}>{commandNames[command]}</td>
-          <td>
-            <button class="shortcut" title="Record a new shortcut" onclick={() => record(command)}>
-              {#if target === command}
-                Press keys, Esc cancels
-              {:else}
-                <kbd>{shortcuts.keymap[command] ?? "none"}</kbd>
-              {/if}
-            </button>
-            {#if taken.command === command}
-              <p>{taken.chord} is bound to {commandNames[holderOf(shortcuts.keymap, command, taken.chord)!]}: replace?</p>
-              <button onclick={() => save(command, taken.chord)}>Replace</button>
-              <button onclick={() => (taken = { command: "", chord: "" })}>Cancel</button>
-            {/if}
-          </td>
-          <td>
-            <input
-              type="checkbox"
-              aria-label="Pass {commandNames[command]} to terminal"
-              checked={shortcuts.passToTerminal.has(command)}
-              onchange={(event) => passThrough(command, event.currentTarget.checked)}
-            />
-          </td>
-          <td>
-            {#if shortcuts.overridden.includes(command)}
-              <button onclick={() => resetOverride("keybindings", command)}>Reset</button>
-            {/if}
-          </td>
+          <td colspan="4"><h3>{group.title}</h3></td>
         </tr>
-      {/each}
-    </tbody>
+        {#each group.ids as command (command)}
+          <tr>
+            <td title={command}>{commandNames[command]}</td>
+            <td>
+              <button class="shortcut" title="Record a new shortcut" onclick={() => record(command)}>
+                {#if target === command}
+                  Press keys, Esc cancels
+                {:else}
+                  <kbd>{shortcuts.keymap[command] ?? "none"}</kbd>
+                {/if}
+              </button>
+              {#if taken.command === command}
+                <p>{taken.chord} is bound to {commandNames[holderOf(shortcuts.keymap, command, taken.chord)!]}: replace?</p>
+                <button onclick={() => save(command, taken.chord)}>Replace</button>
+                <button onclick={() => (taken = { command: "", chord: "" })}>Cancel</button>
+              {/if}
+            </td>
+            <td>
+              <input
+                type="checkbox"
+                aria-label="Pass {commandNames[command]} to terminal"
+                checked={shortcuts.passToTerminal.has(command)}
+                onchange={(event) => passThrough(command, event.currentTarget.checked)}
+              />
+            </td>
+            <td>
+              {#if shortcuts.overridden.includes(command)}
+                <button onclick={() => resetOverride("keybindings", command)}>Reset</button>
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    {/each}
   </table>
 </section>
 
@@ -175,6 +184,18 @@
   h2 {
     margin: 16px 0 8px;
     font-size: 15px;
+  }
+
+  h3 {
+    color: var(--dim);
+    margin: 12px 0 4px;
+    font-size: 13px;
+  }
+
+  hr {
+    margin: 16px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
   }
 
   p {

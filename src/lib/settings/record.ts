@@ -16,3 +16,22 @@ export function holderOf(keymap: Keymap, command: string, chord: string): string
   const holder = commandFor(keymap, chord);
   return holder === command ? undefined : holder;
 }
+
+// The settings screen's shortcut groups, by command id prefix; the last one also takes unknown prefixes.
+const groups = [
+  { title: "Files and tabs", prefixes: ["file", "tab", "workspace"] },
+  { title: "Editing", prefixes: ["edit"] },
+  { title: "File tree", prefixes: ["tree"] },
+  { title: "Terminal", prefixes: ["terminal"] },
+  { title: "Search", prefixes: ["search", "quickOpen"] },
+  { title: "App", prefixes: ["settings"] },
+];
+
+/** The command ids by area, in their given order inside each group; empty groups are left out. */
+export function groupCommands(ids: string[]): { title: string; ids: string[] }[] {
+  const titleOf = (id: string) =>
+    (groups.find((group) => group.prefixes.includes(id.split(".")[0])) ?? groups[groups.length - 1]).title;
+  return groups
+    .map(({ title }) => ({ title, ids: ids.filter((id) => titleOf(id) === title) }))
+    .filter((group) => group.ids.length);
+}
