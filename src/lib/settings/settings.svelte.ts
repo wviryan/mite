@@ -122,20 +122,40 @@ export function endRecording() {
 /** Reloads settings and shortcuts when their files change, so hand edits apply without a restart. */
 export async function watchConfig() {
   const path = await invoke<string>("config_dir");
-  // A symlinked file is edited at its target, usually outside the config dir.
-  const targets = await invoke<string[]>("config_targets");
-  await reloadOnChange(path, [`${path}/settings.json`, `${path}/keybindings.json`]);
-  for (const target of targets) await reloadOnChange(target.slice(0, target.lastIndexOf("/")), [target]);
+  // Watcher ids by link target: a symlinked file is edited at its target, usually outside the config dir.
+  const targets = new Map<string, number>();
+  const watchTargets = async () => {
+    const found = await invoke<string[]>("config_targets");
+    for (const [target, id] of targets) {
+      if (found.includes(target)) continue;
+      targets.delete(target);
+      await invoke("unwatch", { id });
+    }
+    for (const target of found) {
+      if (targets.has(target)) continue;
+      // Only the target's own folder, which may be as large as the home folder.
+      targets.set(target, await reloadOnChange(target.slice(0, target.lastIndexOf("/")), [target], true));
+    }
+  };
+  // One run at a time, so a burst of changes never watches a target twice.
+  let syncing = Promise.resolve();
+  const sync = () => (syncing = syncing.then(watchTargets, watchTargets));
+  // A change in the config dir may be a link made or repointed.
+  const relink = () => void sync().catch((error) => (settingsStatus.error = String(error)));
+  await reloadOnChange(path, [`${path}/settings.json`, `${path}/keybindings.json`], false, relink);
+  await sync();
 }
 
-// The dir holds other files too, such as session.json; the dir itself means a rescan, so anything may have changed.
-async function reloadOnChange(path: string, files: string[]) {
+// The watched dir holds other files too, such as session.json; the dir itself means a rescan, so anything may have
+// changed.
+async function reloadOnChange(path: string, files: string[], shallow: boolean, also?: () => void) {
   const onChange = new Channel<string[]>();
   const reloadOn = [path, ...files];
   onChange.onmessage = (changed) => {
     if (!changed.some((file) => reloadOn.includes(file))) return;
+    also?.();
     if (recording.active) missedChange = true;
     else reload();
   };
-  await invoke("watch", { path, onChange });
+  return invoke<number>("watch", { path, shallow, onChange });
 }

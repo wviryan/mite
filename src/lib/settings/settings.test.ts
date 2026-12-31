@@ -116,6 +116,8 @@ test("an edit at a symlinked file's target, or a rescan of its folder, causes a 
   });
   await watchConfig();
   expect(Object.keys(watched)).toEqual(["/config", "/dotfiles"]);
+  // Only the target's own folder: it may be as large as the home folder.
+  expect(invoke).toHaveBeenCalledWith("watch", expect.objectContaining({ path: "/dotfiles", shallow: true }));
   vi.mocked(invoke).mockClear();
 
   watched["/dotfiles"](["/dotfiles/other.json"]);
@@ -127,6 +129,30 @@ test("an edit at a symlinked file's target, or a rescan of its folder, causes a 
     expect(invoke, path).toHaveBeenCalledWith("load_keymap");
     vi.mocked(invoke).mockClear();
   }
+});
+
+test("a link made or repointed while running moves the watch to its new target", async () => {
+  let targets: string[] = [];
+  let ids = 0;
+  const watched: Record<string, typeof onChange> = {};
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "config_dir") return "/config";
+    if (command === "config_targets") return targets;
+    if (command !== "watch") return {};
+    const { path, onChange } = args as { path: string; onChange: { onmessage: (paths: string[]) => void } };
+    watched[path] = onChange.onmessage;
+    return ++ids;
+  });
+  await watchConfig();
+
+  targets = ["/a/mite.json"];
+  watched["/config"](["/config/settings.json"]);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("watch", expect.objectContaining({ path: "/a" })));
+
+  targets = ["/b/mite.json"];
+  watched["/config"](["/config/settings.json"]);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("watch", expect.objectContaining({ path: "/b" })));
+  expect(invoke).toHaveBeenCalledWith("unwatch", { id: 2 });
 });
 
 test("a change made while a shortcut is recorded is loaded when recording ends, once", async () => {
