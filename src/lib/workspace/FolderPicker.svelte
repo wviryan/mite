@@ -161,8 +161,9 @@
     cursor: default;
   }
 
-  button:hover,
-  button:focus {
+  /* .picker outranks the app-wide hover color. */
+  .picker button:hover,
+  .picker button:focus {
     outline: none;
     background: var(--selection);
   }

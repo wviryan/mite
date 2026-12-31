@@ -89,6 +89,7 @@
     justify-self: end;
     padding: 2px 4px;
     border: 0;
+    border-radius: 4px;
     color: inherit;
     background: none;
     cursor: default;

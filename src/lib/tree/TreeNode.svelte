@@ -182,10 +182,6 @@
     color: var(--error);
   }
 
-  .row:hover {
-    background: var(--hover);
-  }
-
   .row.active {
     background: var(--hover);
   }

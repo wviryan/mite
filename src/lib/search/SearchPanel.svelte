@@ -191,10 +191,6 @@
     text-overflow: ellipsis;
   }
 
-  .line:hover {
-    background: var(--hover);
-  }
-
   mark {
     color: #fff;
     background: #623315;

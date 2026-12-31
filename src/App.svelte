@@ -123,6 +123,16 @@
     font: inherit;
   }
 
+  /* A tab lights up as a whole, not its two buttons; active tabs and pressed toggles keep their own color. */
+  :global(button:not(:disabled, [aria-pressed="true"], .tab *):hover),
+  :global(.tab:not(.active):hover) {
+    background: var(--hover);
+  }
+
+  :global(button, .tab) {
+    transition: background 80ms;
+  }
+
   :global(::-webkit-scrollbar) {
     width: 8px;
     height: 8px;
@@ -222,9 +232,5 @@
     color: inherit;
     font-size: 13px;
     background: var(--panel);
-  }
-
-  .start button:hover {
-    background: var(--hover);
   }
 </style>

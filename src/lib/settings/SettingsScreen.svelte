@@ -249,10 +249,6 @@
     cursor: default;
   }
 
-  button:hover {
-    background: var(--hover);
-  }
-
   kbd {
     font-family: inherit;
   }
