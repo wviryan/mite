@@ -68,7 +68,12 @@
       autocomplete="off"
       autocapitalize="off"
     />
-    <button class="all" disabled={search.replacing || !search.summary?.matches} onclick={() => void search.replaceAll(workspace.tabs)}>
+    <button
+      class="all"
+      disabled={search.replacing || !search.summary?.matches || search.summary.truncated}
+      title={search.summary?.truncated ? "Narrow the search to replace all: it stopped at the limit" : undefined}
+      onclick={() => void search.replaceAll(workspace.tabs)}
+    >
       Replace all
     </button>
   </div>

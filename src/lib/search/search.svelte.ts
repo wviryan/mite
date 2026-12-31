@@ -52,9 +52,9 @@ export class Search {
   }
 
   /** Once confirmed, replaces the found matches: files open in `tabs` change there, unsaved, and the others on
-   *  disk. Then searches again. */
+   *  disk. Then searches again. Does nothing when the search stopped at its limit, as not all files are listed. */
   async replaceAll(tabs: Tabs) {
-    if (this.replacing || !this.summary?.matches) return;
+    if (this.replacing || !this.summary?.matches || this.summary.truncated) return;
     this.replacing = true;
     try {
       await this.confirmAndReplace(tabs, this.summary.matches);
