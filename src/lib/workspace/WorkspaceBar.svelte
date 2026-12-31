@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { closeWorkspace } from "../editor/files.svelte";
   import { register } from "../keys/commands";
+  import { drag } from "../tree/drag.svelte";
   import { workspaces } from "./workspaces.svelte";
   import BranchLabel from "./BranchLabel.svelte";
 
@@ -8,7 +9,7 @@
   register("workspace.close", () => void (workspaces.active && closeWorkspace(workspaces.active)));
 </script>
 
-<div class="bar">
+<div class={["bar", { drop: drag.current?.target === "bar" }]} data-drop="bar">
   {#each workspaces.list as workspace (workspace.root)}
     <div class={["tab", { active: workspace.root === workspaces.activeRoot }]} title={workspace.root}>
       <button class="name" onclick={() => workspaces.open(workspace.root)}>
@@ -28,6 +29,10 @@
     background: var(--panel);
     border-bottom: 1px solid var(--border);
     user-select: none;
+  }
+
+  .bar.drop {
+    background: color-mix(in srgb, var(--accent) 25%, var(--panel));
   }
 
   .tab {

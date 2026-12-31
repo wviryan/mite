@@ -1,5 +1,5 @@
 import { folderStatus } from "../workspace/FolderPicker.svelte";
-import type { Workspace } from "../workspace/workspaces.svelte";
+import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 import type { Entry } from "./entry";
 import { edgeStep } from "./scroll";
 
@@ -16,7 +16,7 @@ type Drag = {
   /** The pointer, in window coordinates. */
   x: number;
   y: number;
-  /** The `data-drop` value under the pointer: the folder a drop moves into. */
+  /** The `data-drop` value under the pointer: the folder a drop moves into, or "bar" for the folder bar. */
   target: string | null;
 };
 
@@ -33,8 +33,22 @@ function targetAt(x: number, y: number, paths: string[]): string | null {
   return target && !paths.includes(target) ? target : null;
 }
 
+/** Opens the dragged folders as folder tabs if dropped on the folder bar, else moves the rows into the folder. */
+function drop({ workspace, paths, target }: Drag) {
+  if (!target) return;
+  folderStatus.error = "";
+  if (target === "bar") {
+    for (const row of workspace.tree.visible()) {
+      if (row.is_dir && !row.deleted && paths.includes(row.path)) workspaces.open(row.path);
+    }
+    return;
+  }
+  workspace.tree.moveInto(paths, target).catch((error) => (folderStatus.error = String(error)));
+}
+
 /** Arms a drag of the selection, or of `row` alone if it isn't selected, from a press on `row`. Past the threshold
- *  the drag starts; releasing over a folder moves the rows there, anywhere else or Esc cancels. Meanwhile a closed
+ *  the drag starts; releasing over a folder moves the rows there, over the folder
+ *  bar opens the dragged folders, anywhere else or Esc cancels. Meanwhile a closed
  *  folder held under the pointer opens, and the tree scrolls while the pointer is near its top or bottom. */
 export function press(event: PointerEvent, workspace: Workspace, row: Entry) {
   if (event.button !== 0 || workspace.tree.renaming) return;
@@ -49,7 +63,7 @@ export function press(event: PointerEvent, workspace: Workspace, row: Entry) {
     if (target === current.target) return;
     current.target = target;
     clearTimeout(hover);
-    if (target && !workspace.tree.open.has(target)) {
+    if (target && target !== "bar" && !workspace.tree.open.has(target)) {
       hover = setTimeout(() => workspace.tree.open.add(target), hoverDelay);
     }
   }
@@ -109,9 +123,7 @@ export function press(event: PointerEvent, workspace: Workspace, row: Entry) {
     setTimeout(() => window.removeEventListener("click", swallow, true));
     const done = drag.current;
     drag.current = null;
-    if (!done?.target) return;
-    folderStatus.error = "";
-    workspace.tree.moveInto(done.paths, done.target).catch((error) => (folderStatus.error = String(error)));
+    if (done) drop(done);
   }
 
   window.addEventListener("pointermove", move);
