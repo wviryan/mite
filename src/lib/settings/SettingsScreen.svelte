@@ -4,6 +4,7 @@
   import { assign, groupCommands, holderOf, recordable } from "./record";
   import {
     type NumberSetting,
+    endRecording,
     fonts,
     passThrough,
     ranges,
@@ -27,7 +28,7 @@
   // Takes the keyboard from the hidden editor or terminal.
   $effect(() => section.focus());
   // Closing the screen mid-recording gives the shortcuts back.
-  $effect(() => () => (recording.active = false));
+  $effect(() => () => endRecording());
 
   function record(command: string) {
     target = command;
@@ -37,7 +38,7 @@
 
   function stopRecording() {
     target = "";
-    recording.active = false;
+    endRecording();
   }
 
   function capture(event: KeyboardEvent) {

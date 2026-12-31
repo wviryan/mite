@@ -104,14 +104,31 @@ async function write(command: string, args: Record<string, unknown>) {
   }
 }
 
-/** Reloads settings and shortcuts after any change in the config dir, so hand edits apply without a restart. */
+// A file changed while a shortcut was recorded, when reloads pause.
+let missedChange = false;
+
+function reload() {
+  loadKeymap();
+  loadSettings();
+}
+
+/** Stops recording a shortcut and loads what changed meanwhile. */
+export function endRecording() {
+  recording.active = false;
+  if (missedChange) reload();
+  missedChange = false;
+}
+
+/** Reloads settings and shortcuts when their files change, so hand edits apply without a restart. */
 export async function watchConfig() {
   const path = await invoke<string>("config_dir");
   const onChange = new Channel<string[]>();
-  onChange.onmessage = () => {
-    if (recording.active) return;
-    loadKeymap();
-    loadSettings();
+  // The dir holds other files too, such as session.json; the dir itself means a rescan, so anything may have changed.
+  const reloadOn = [path, `${path}/settings.json`, `${path}/keybindings.json`];
+  onChange.onmessage = (changed) => {
+    if (!changed.some((file) => reloadOn.includes(file))) return;
+    if (recording.active) missedChange = true;
+    else reload();
   };
   await invoke("watch", { path, onChange });
 }
