@@ -35,7 +35,10 @@
           (entry.is_dir && workspace.changedUnder(entry.path) ? "modified" : undefined)),
   );
 
-  function click() {
+  function click(event: MouseEvent) {
+    if (event.shiftKey) return workspace.tree.extendTo(entry.path);
+    if (event.metaKey) return workspace.tree.toggle(entry.path);
+    workspace.tree.select(entry.path);
     if (entry.is_dir) workspace.tree.toggleOpen(entry.path);
     else onopen(entry.path);
   }
@@ -43,7 +46,14 @@
 
 <li>
   <button
-    class={[change, { ignored: entry.ignored, active: entry.path === workspace.tabs.activePath }]}
+    class={[
+      change,
+      {
+        ignored: entry.ignored,
+        active: entry.path === workspace.tabs.activePath,
+        selected: workspace.tree.selected.has(entry.path),
+      },
+    ]}
     style:--depth={depth}
     onclick={click}
   >
@@ -114,6 +124,10 @@
   }
 
   button.active {
+    background: var(--hover);
+  }
+
+  button.selected {
     background: var(--selection);
   }
 

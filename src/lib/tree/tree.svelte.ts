@@ -8,6 +8,9 @@ export class TreeState {
   readonly open: SvelteSet<string>;
   /** The last listing on disk of each folder that has been open. */
   readonly listings = new SvelteMap<string, Entry[]>();
+  readonly selected = new SvelteSet<string>();
+  /** The row a Shift-click selects from: the last one clicked without Shift. */
+  anchor: string | null = null;
 
   constructor(private readonly workspace: Workspace) {
     const path = workspace.root;
@@ -22,6 +25,29 @@ export class TreeState {
       return;
     }
     for (const open of this.open) if (open === path || open.startsWith(`${path}/`)) this.open.delete(open);
+  }
+
+  /** Selects only `path`. */
+  select(path: string) {
+    this.selected.clear();
+    this.selected.add(path);
+    this.anchor = path;
+  }
+
+  /** Adds `path` to the selection, or takes it out. */
+  toggle(path: string) {
+    if (!this.selected.delete(path)) this.selected.add(path);
+    this.anchor = path;
+  }
+
+  /** Selects the visible rows from the anchor to `path`; only `path` if the anchor isn't visible. */
+  extendTo(path: string) {
+    const rows = this.visible().map((row) => row.path);
+    const from = rows.indexOf(this.anchor ?? "");
+    if (from < 0) return this.select(path);
+    const to = rows.indexOf(path);
+    this.selected.clear();
+    for (const row of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) this.selected.add(row);
   }
 
   /** The rows shown directly under the folder `dir`, in display order. */

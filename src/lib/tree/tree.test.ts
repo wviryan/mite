@@ -44,3 +44,42 @@ test("closing a folder also closes the folders inside it", () => {
 
   expect(paths(w)).not.toContain("/a/src/lib/x.ts");
 });
+
+const selected = (workspace: Workspace) => [...workspace.tree.selected].sort();
+
+test("select replaces the selection, toggle adds and removes", () => {
+  const w = workspace();
+
+  w.tree.select("/a/src");
+  w.tree.toggle("/a/b.ts");
+  expect(selected(w)).toEqual(["/a/b.ts", "/a/src"]);
+
+  w.tree.toggle("/a/src");
+  expect(selected(w)).toEqual(["/a/b.ts"]);
+
+  w.tree.select("/a/out");
+  expect(selected(w)).toEqual(["/a/out"]);
+});
+
+test("extendTo selects the visible rows from the anchor, downwards and upwards", () => {
+  const w = workspace();
+  w.tree.toggleOpen("/a/src");
+  w.tree.select("/a/src");
+
+  w.tree.extendTo("/a/b.ts");
+  expect(selected(w)).toEqual(["/a/b.ts", "/a/src", "/a/src/lib", "/a/src/main.ts"]);
+
+  w.tree.extendTo("/a/out");
+  expect(selected(w)).toEqual(["/a/out", "/a/src"]);
+});
+
+test("extendTo selects only the target when the anchor row is hidden", () => {
+  const w = workspace();
+  w.tree.toggleOpen("/a/src");
+  w.tree.select("/a/src/main.ts");
+  w.tree.toggleOpen("/a/src");
+
+  w.tree.extendTo("/a/b.ts");
+
+  expect(selected(w)).toEqual(["/a/b.ts"]);
+});
