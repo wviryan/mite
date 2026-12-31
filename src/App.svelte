@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { dispatchKey, keymapStatus, loadKeymap } from "./lib/keys/bindings.svelte";
+  import { dispatchKey, loadKeymap } from "./lib/keys/bindings.svelte";
   import Editor from "./lib/editor/Editor.svelte";
-  import { editorStatus } from "./lib/editor/files.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
   import QuickOpen from "./lib/quickopen/QuickOpen.svelte";
   import { initialRoot } from "./lib/root";
@@ -12,7 +11,6 @@
     loadSettings,
     screen,
     settings,
-    settingsStatus,
     watchConfig,
   } from "./lib/settings/settings.svelte";
   import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
@@ -20,6 +18,7 @@
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
   import StatusBar from "./lib/workspace/StatusBar.svelte";
+  import Toasts from "./lib/workspace/Toasts.svelte";
   import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
   import { workspaces } from "./lib/workspace/workspaces.svelte";
 
@@ -76,7 +75,6 @@
         {#if screen.shown && workspace.root === workspaces.activeRoot}
           <SettingsScreen />
         {/if}
-        {@render messages()}
       </main>
     </div>
   {:else}
@@ -86,26 +84,11 @@
       {:else}
         <button onclick={openFolder}>Open folder</button>
       {/if}
-      {@render messages()}
     </main>
   {/each}
   <StatusBar />
+  <Toasts />
 </div>
-
-{#snippet messages()}
-  {#if folderStatus.error}
-    <p>{folderStatus.error}</p>
-  {/if}
-  {#if editorStatus.error}
-    <p>{editorStatus.error}</p>
-  {/if}
-  {#if keymapStatus.error}
-    <p>keybindings.json: {keymapStatus.error}</p>
-  {/if}
-  {#if settingsStatus.error}
-    <p>settings.json: {settingsStatus.error}</p>
-  {/if}
-{/snippet}
 
 <style>
   :global(:root) {
@@ -203,7 +186,7 @@
 
   main {
     display: grid;
-    grid-template-rows: 1fr auto auto;
+    grid-template-rows: 1fr;
     min-width: 0;
     min-height: 0;
   }
@@ -222,13 +205,6 @@
 
   .hidden {
     display: none;
-  }
-
-  p {
-    margin: 0;
-    padding: 4px 8px;
-    font-size: 12px;
-    color: var(--error);
   }
 
   .start {
