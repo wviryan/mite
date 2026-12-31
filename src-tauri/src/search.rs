@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 
 use grep_matcher::{Captures, LineTerminator, Matcher};
@@ -14,6 +15,12 @@ use crate::files::walker;
 
 /// A search stops after this many matches.
 const MAX_MATCHES: usize = 5000;
+
+/// Files are searched this many at a time; more threads only wait for each other in the kernel when opening.
+const SEARCH_THREADS: usize = 4;
+
+/// The walk may be this many files ahead of the results handed out.
+const FILES_AHEAD: usize = 64;
 
 /// The running searches by id, each with the flag that cancels it.
 #[derive(Default)]
@@ -99,9 +106,47 @@ impl Sink for FileSink<'_> {
     }
 }
 
-/// Searches every file under `root` in path order, handing each file with matches to `on_file`. Binary and
-/// unreadable files are left out, and so are symlinks: one can point outside the folder, where Replace all
-/// must not write.
+/// One file's matching lines, up to `room` matches; `None` for a binary or unreadable file.
+fn search_file<'a>(
+    searcher: &mut Searcher,
+    matcher: &'a RegexMatcher,
+    path: &Path,
+    room: usize,
+) -> Option<FileSink<'a>> {
+    let mut sink = FileSink { matcher, room, lines: Vec::new(), matches: 0, truncated: false, binary: false };
+    let read = searcher.search_path(matcher, path, &mut sink).is_ok();
+    (read && !sink.binary).then_some(sink)
+}
+
+fn searcher() -> Searcher {
+    SearcherBuilder::new()
+        .line_terminator(LineTerminator::crlf())
+        .binary_detection(BinaryDetection::quit(0))
+        .build()
+}
+
+/// A file to search, and where its result goes.
+type Job<'a> = (PathBuf, SyncSender<Option<FileSink<'a>>>);
+
+/// Searches the files that come in until the walk is over. Once the search is cancelled or `over`, the files
+/// still queued are dropped unread.
+fn work<'a>(matcher: &'a RegexMatcher, jobs: &Mutex<Receiver<Job<'a>>>, cancelled: &AtomicBool, over: &AtomicBool) {
+    let mut searcher = searcher();
+    loop {
+        // Its own statement, so the lock is not held during the search.
+        let job = jobs.lock().unwrap().recv();
+        let Ok((path, reply)) = job else { break };
+        if cancelled.load(Ordering::Relaxed) || over.load(Ordering::Relaxed) {
+            continue;
+        }
+        // Nobody listens anymore once the search has stopped.
+        let _ = reply.send(search_file(&mut searcher, matcher, &path, MAX_MATCHES));
+    }
+}
+
+/// Searches every file under `root`, several at once, handing each file with matches to `on_file` in path order.
+/// Binary and unreadable files are left out, and so are symlinks: one can point outside the folder, where
+/// Replace all must not write.
 fn find(
     root: &Path,
     query: &str,
@@ -114,29 +159,48 @@ fn find(
         return Ok(summary);
     }
     let matcher = matcher(query, options)?;
-    let mut searcher = SearcherBuilder::new()
-        .line_terminator(LineTerminator::crlf())
-        .binary_detection(BinaryDetection::quit(0))
-        .build();
-    for entry in walker(root).sort_by_file_name(Ord::cmp).build().flatten() {
-        if cancelled.load(Ordering::Relaxed) || summary.truncated {
-            break;
+    let (jobs, queued) = sync_channel::<Job>(FILES_AHEAD);
+    let queued = Mutex::new(queued);
+    let over = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..SEARCH_THREADS {
+            scope.spawn(|| work(&matcher, &queued, cancelled, &over));
         }
-        if entry.path_is_symlink() || !entry.path().is_file() {
-            continue;
+        // The results in walk order, however the threads finish.
+        let (order, results) = sync_channel(FILES_AHEAD);
+        scope.spawn(move || {
+            for entry in walker(root).sort_by_file_name(Ord::cmp).build().flatten() {
+                if entry.path_is_symlink() || !entry.path().is_file() {
+                    continue;
+                }
+                let (reply, result) = sync_channel(1);
+                // Fails once the search has stopped, which ends the walk.
+                if order.send((entry.path().to_path_buf(), result)).is_err()
+                    || jobs.send((entry.into_path(), reply)).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        for (path, result) in results {
+            if cancelled.load(Ordering::Relaxed) || summary.truncated {
+                break;
+            }
+            let Ok(Some(mut sink)) = result.recv() else { continue };
+            let room = MAX_MATCHES - summary.matches;
+            // The threads don't know how much room is left: the file that passes the cap is searched again.
+            if sink.matches > room {
+                let Some(cut) = search_file(&mut searcher(), &matcher, &path, room) else { continue };
+                sink = cut;
+            }
+            summary.matches += sink.matches;
+            summary.truncated = sink.truncated;
+            if !sink.lines.is_empty() {
+                on_file(FileMatches { path: path.to_string_lossy().into_owned(), lines: sink.lines });
+            }
         }
-        let room = MAX_MATCHES - summary.matches;
-        let mut sink =
-            FileSink { matcher: &matcher, room, lines: Vec::new(), matches: 0, truncated: false, binary: false };
-        if searcher.search_path(&matcher, entry.path(), &mut sink).is_err() || sink.binary {
-            continue;
-        }
-        summary.matches += sink.matches;
-        summary.truncated = sink.truncated;
-        if !sink.lines.is_empty() {
-            on_file(FileMatches { path: entry.path().to_string_lossy().into_owned(), lines: sink.lines });
-        }
-    }
+        over.store(true, Ordering::Relaxed);
+    });
     Ok(summary)
 }
 
@@ -366,6 +430,23 @@ mod tests {
     }
 
     #[test]
+    fn keeps_path_order_over_many_files_and_cuts_the_file_that_passes_the_cap() {
+        let names: Vec<String> = (0..300).map(|i| format!("a/{i:03}")).collect();
+        let mut files: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "x")).collect();
+        let rest = "x\n".repeat(MAX_MATCHES - names.len() - 1);
+        files.extend([("a-b", rest.as_str()), ("a.txt", "x x"), ("b", "x")]);
+        let dir = folder(&files);
+
+        let (lines, summary) = found(dir.path(), "x", SearchOptions::default());
+
+        let paths: Vec<&str> = lines.iter().map(|line| line.0.as_str()).collect();
+        assert_eq!(paths[..names.len()], names);
+        assert!(paths[names.len()..paths.len() - 1].iter().all(|path| *path == "a-b"));
+        assert_eq!(lines.last().unwrap(), &("a.txt".to_string(), 1, "x x".to_string(), vec![(0, 1)]));
+        assert_eq!(summary, SearchSummary { matches: MAX_MATCHES, truncated: true });
+    }
+
+    #[test]
     fn stops_when_cancelled() {
         let dir = folder(&[("a", "x"), ("b", "x")]);
         let cancelled = AtomicBool::new(false);
@@ -378,6 +459,23 @@ mod tests {
         .unwrap();
 
         assert_eq!(files, 1);
+    }
+
+    #[test]
+    fn leaves_queued_files_unread_once_the_search_stops() {
+        let dir = folder(&[("a", "x")]);
+        let matcher = matcher("x", &SearchOptions::default()).unwrap();
+
+        for (cancelled, over) in [(true, false), (false, true)] {
+            let (jobs, queued) = sync_channel(1);
+            let (reply, result) = sync_channel(1);
+            jobs.send((dir.path().join("a"), reply)).unwrap();
+            drop(jobs);
+
+            work(&matcher, &Mutex::new(queued), &AtomicBool::new(cancelled), &AtomicBool::new(over));
+
+            assert!(result.recv().is_err());
+        }
     }
 
     #[test]
