@@ -18,7 +18,8 @@ pub struct Watchers {
 
 impl Watchers {
     /// Watches `root`, recursively unless `shallow`; `on_change` gets the changed paths, spelled under `root` as given
-    /// (FSEvents reports resolved paths, e.g. /private/var for /var). `root` itself means rescan it all.
+    /// (FSEvents reports resolved paths, e.g. /private/var for /var). `root` itself means rescan it all. Paths that are
+    /// `ignored` are left out.
     fn start(&self, root: &Path, shallow: bool, mut on_change: impl FnMut(Vec<String>) + Send + 'static) -> Result<u32, String> {
         let resolved = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
         let given = root.to_path_buf();
@@ -28,9 +29,18 @@ impl Watchers {
             Err(_) => path.to_path_buf(),
         };
         let root_spelled = root.display().to_string();
+        let watched = root.to_path_buf();
         let handler = move |result: DebounceEventResult| match result {
             Ok(DebouncedEventBatch::Events(events)) => {
-                on_change(events.iter().map(|e| spell(&e.path).display().to_string()).collect())
+                let paths: Vec<String> = events
+                    .iter()
+                    .map(|e| spell(&e.path))
+                    .filter(|path| !path.strip_prefix(&watched).is_ok_and(ignored))
+                    .map(|path| path.display().to_string())
+                    .collect();
+                if !paths.is_empty() {
+                    on_change(paths)
+                }
             }
             // Rescan (and any later batch kind): events were dropped, so which paths changed is unknown.
             Ok(_) => on_change(vec![root_spelled.clone()]),
@@ -49,6 +59,25 @@ impl Watchers {
         let watcher = self.watchers.lock().unwrap().remove(&id);
         drop(watcher);
     }
+}
+
+/// Whether a change to `path`, relative to the watched folder, is churn: anything inside a `node_modules` or `target`
+/// folder (the folder itself is reported), or inside `.git` other than what the branch label and git colors follow.
+fn ignored(path: &Path) -> bool {
+    let mut parts = path.iter();
+    while let Some(part) = parts.next() {
+        let inside = parts.as_path();
+        if inside.as_os_str().is_empty() {
+            break;
+        }
+        if part == "node_modules" || part == "target" {
+            return true;
+        }
+        if part == ".git" {
+            return !(inside.starts_with("refs") || ["HEAD", "index", "packed-refs"].iter().any(|kept| inside == Path::new(kept)));
+        }
+    }
+    false
 }
 
 /// Watches the folder `path`, without its subfolders when `shallow`; `on_change` gets the paths changed in each
@@ -105,6 +134,50 @@ mod tests {
         std::fs::write(&file, "x").unwrap();
 
         assert!(reported(&rx, &file, Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn drops_build_output_and_git_internals() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for sub in ["node_modules/pkg", "target", ".git/objects", ".git/refs/heads"] {
+            std::fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        let watchers = Watchers::default();
+        let (_, rx) = start(&watchers, root);
+        let write = |names: &[&str]| names.iter().for_each(|name| std::fs::write(root.join(name), "x").unwrap());
+        let batches = || {
+            std::thread::sleep(Duration::from_secs(1));
+            rx.try_iter().collect::<Vec<_>>()
+        };
+        let ignored = ["node_modules/pkg/x", "target/x", ".git/objects/x", ".git/index.lock"];
+
+        write(&ignored);
+        for batch in batches() {
+            assert!(!batch.is_empty(), "sent an empty batch");
+            for name in ignored {
+                assert!(!batch.contains(&root.join(name).display().to_string()), "reported {name}");
+            }
+        }
+
+        let kept = [".git/HEAD", ".git/index", ".git/packed-refs", ".git/refs/heads/main", "a.txt"];
+        write(&kept);
+        let seen = batches().concat();
+        for name in kept {
+            assert!(seen.contains(&root.join(name).display().to_string()), "missed {name}");
+        }
+    }
+
+    #[test]
+    fn reports_an_ignored_folder_appearing() {
+        let dir = tempfile::tempdir().unwrap();
+        let watchers = Watchers::default();
+        let (_, rx) = start(&watchers, dir.path());
+        let target = dir.path().join("target");
+
+        std::fs::create_dir(&target).unwrap();
+
+        assert!(reported(&rx, &target, Duration::from_secs(2)));
     }
 
     #[test]
