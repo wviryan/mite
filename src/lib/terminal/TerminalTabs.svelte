@@ -27,7 +27,7 @@
 <!-- Hidden while the editor or the settings show; it stays mounted so the shells keep running. -->
 {#if terminals.list.length}
   <section class={{ hidden: !terminals.shown || screen.shown }}>
-    <div class="bar">
+    <div class="tabs">
       {#each terminals.list as tab (tab.key)}
         <div class={["tab", { active: tab.key === terminals.activeKey }]}>
           <button class="name" onclick={() => terminals.focus(tab.key)}>{tab.title}</button>
@@ -51,48 +51,5 @@
 
   .hidden {
     display: none;
-  }
-
-  .bar {
-    display: flex;
-    overflow-x: auto;
-    font-size: 14px;
-    background: var(--panel);
-    user-select: none;
-  }
-
-  .tab {
-    display: flex;
-    flex: none;
-    align-items: center;
-    border-right: 1px solid var(--bg);
-    color: var(--dim);
-  }
-
-  .tab.active {
-    color: var(--text);
-    background: var(--bg);
-    box-shadow: inset 0 2px 0 var(--accent);
-  }
-
-  button {
-    border: 0;
-    color: inherit;
-    font: inherit;
-    background: none;
-    cursor: default;
-  }
-
-  .name {
-    padding: 6px 4px 6px 12px;
-  }
-
-  .close {
-    width: 24px;
-    padding: 6px 0;
-  }
-
-  .close:hover {
-    color: var(--text);
   }
 </style>

@@ -38,7 +38,7 @@
   });
 </script>
 
-<div class={["bar", { drop: drag.current?.target === "bar" }]} data-drop="bar">
+<div class={["bar tabs", { drop: drag.current?.target === "bar" }]} data-drop="bar">
   {#each workspaces.list as workspace (workspace.root)}
     <div class={["tab", { active: workspace.root === workspaces.activeRoot }]} title={workspace.root}>
       <button class="name" onclick={() => workspaces.open(workspace.root)}>
@@ -51,57 +51,18 @@
 </div>
 
 <style>
-  .bar {
-    display: flex;
-    overflow-x: auto;
-    font-size: 14px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    user-select: none;
+  .tab {
+    margin-top: 4px;
+    border-radius: 6px 6px 0 0;
   }
 
   .bar.drop {
     background: color-mix(in srgb, var(--accent) 25%, var(--panel));
   }
 
-  .tab {
-    display: flex;
-    flex: none;
-    align-items: center;
-    border-right: 1px solid var(--bg);
-    color: var(--dim);
-  }
-
-  .tab.active {
-    color: var(--text);
-    background: var(--bg);
-    box-shadow: inset 0 -2px 0 var(--accent);
-  }
-
-  button {
-    border: 0;
-    color: inherit;
-    font: inherit;
-    background: none;
-    cursor: default;
-  }
-
-  .name {
-    padding: 6px 4px 6px 12px;
-  }
-
   .branch {
     margin-left: 6px;
     font-size: 11px;
     opacity: 0.6;
-  }
-
-  .close {
-    width: 24px;
-    padding: 6px 0;
-  }
-
-  .close:hover {
-    color: var(--text);
   }
 </style>

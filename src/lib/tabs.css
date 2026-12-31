@@ -1,0 +1,59 @@
+/* The one look of the folder, file and terminal tab bars. The line under a bar is drawn by the inactive tabs and
+   the space after them, so the active tab opens into what is below it; a negative margin would be clipped by the
+   bar's sideways scroll. */
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  font-size: 14px;
+  background: var(--panel);
+  user-select: none;
+}
+
+.tabs::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs .tab {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  color: var(--dim);
+}
+
+.tabs .tab.active {
+  border-bottom-color: var(--bg);
+  color: var(--text);
+  background: var(--bg);
+}
+
+.tabs button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  cursor: default;
+}
+
+.tabs .name {
+  padding: 6px 4px 6px 12px;
+}
+
+.tabs .close {
+  width: 24px;
+  padding: 6px 0;
+}
+
+.tabs .close:hover {
+  color: var(--text);
+}
+
+/* × shows on the hovered and the active tab; an unsaved file's ● always. */
+.tabs .tab:not(.active, :hover) .close:not(.dirty, :focus-visible) {
+  opacity: 0;
+}
