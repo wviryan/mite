@@ -188,14 +188,10 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", &commit])?.is_none() {
         return Ok(None);
     }
-    // Diff names files from the repository root, so `path`'s place in it is cut off again.
-    let prefix = output(path, &["rev-parse", "--show-prefix"])?.unwrap_or_default();
-    let diff = list(path, &["diff", "--name-status", "-z", "--no-renames", &base, "--", "."])?;
     let mut changes = HashMap::new();
-    let mut fields = diff.split_terminator('\0');
-    while let (Some(code), Some(file)) = (fields.next(), fields.next()) {
-        let file = path.join(file.strip_prefix(&prefix).unwrap_or(file));
-        let change = match code {
+    for (code, file) in diff(path, &base)? {
+        let file = path.join(file);
+        let change = match code.as_str() {
             "A" => Change::Added,
             // No longer tracked, yet a file is still there.
             "D" if file.symlink_metadata().is_ok_and(|m| !m.is_dir()) => Change::Modified,
@@ -204,13 +200,44 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
         };
         changes.insert(file, change);
     }
-    // Unlike diff, ls-files names files from `path`.
     let untracked = list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."])?;
     for file in untracked.split_terminator('\0') {
         // A nested repository is listed as a folder, with a trailing slash.
         changes.entry(path.join(file.trim_end_matches('/'))).or_insert(Change::Added);
     }
     Ok(Some(changes))
+}
+
+/// The files under `dir` that differ from `base`, each with its status letter and named from `dir`.
+/// Diff would refresh the index itself, even without optional locks, so that is off. It then also lists files whose
+/// stat data alone changed: `--numstat` leaves out the text ones, and binary ones are compared by hash.
+fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, String> {
+    let options = ["--raw", "--numstat", "--no-abbrev", "-z", "--no-renames", "--relative"];
+    let args = [&["-c", "diff.autoRefreshIndex=false", "diff"][..], &options, &[base, "--", "."]].concat();
+    let out = list(dir, &args)?;
+    let mut raw = Vec::new();
+    // Whether each file with a line count is binary.
+    let mut counted = HashMap::new();
+    let mut fields = out.split_terminator('\0');
+    while let Some(field) = fields.next() {
+        // `:mode mode hash hash status NUL file`, or `added TAB deleted TAB file`.
+        if let Some(entry) = field.strip_prefix(':') {
+            raw.extend(fields.next().map(|file| (entry, file)));
+        } else if let Some((count, rest)) = field.split_once('\t') {
+            counted.extend(rest.split_once('\t').map(|(_, file)| (file, count == "-")));
+        }
+    }
+    let mut files = Vec::new();
+    for (entry, file) in raw {
+        let [old_mode, new_mode, old_hash, _, code] = entry.split(' ').collect::<Vec<_>>()[..] else { continue };
+        let Some(&binary) = counted.get(file) else { continue };
+        let same_mode = code == "M" && old_mode == new_mode;
+        if binary && same_mode && output(dir, &["hash-object", "--", file])?.as_deref() == Some(old_hash) {
+            continue;
+        }
+        files.push((code.to_owned(), file.to_owned()));
+    }
+    Ok(files)
 }
 
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
@@ -535,6 +562,27 @@ pub(crate) mod tests {
                 (repo.join("sub/untracked"), Change::Added),
             ])
         );
+    }
+
+    #[test]
+    fn listing_changes_leaves_the_index_alone_and_skips_files_only_touched() {
+        let dir = committed();
+        let repo = dir.path();
+        std::fs::write(repo.join("image"), "a\0b").unwrap();
+        std::fs::write(repo.join("photo"), "a\0b").unwrap();
+        run(repo, &["add", "image", "photo"]);
+        commit(repo, "two");
+        std::fs::write(repo.join("photo"), "a\0c").unwrap();
+        for file in ["kept", "image"] {
+            let file = std::fs::File::options().write(true).open(repo.join(file)).unwrap();
+            file.set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+        }
+        let index = std::fs::read(repo.join(".git/index")).unwrap();
+
+        let found = changes(repo, "HEAD".into()).unwrap().unwrap();
+
+        assert_eq!(found, HashMap::from([(repo.join("photo"), Change::Modified)]));
+        assert!(std::fs::read(repo.join(".git/index")).unwrap() == index, "the index was rewritten");
     }
 
     #[test]
