@@ -251,10 +251,12 @@ pub(crate) fn inside_work_tree(dir: &Path) -> Result<bool, String> {
 }
 
 /// Runs git in `dir`, feeding it `stdin`. mite has no terminal to answer a password prompt, so git fails instead.
+/// Opening a folder runs git in it, so its config can't name an fsmonitor command or enable `ext::` remotes.
 pub(crate) fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, String> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
+        .args(["-c", "core.fsmonitor=false", "-c", "protocol.ext.allow=never"])
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::piped())
@@ -373,6 +375,31 @@ pub(crate) mod tests {
 
     fn current_branch(dir: &Path) -> Option<String> {
         branch_info(dir).unwrap().unwrap().branch
+    }
+
+    #[test]
+    fn listing_changes_does_not_run_the_fsmonitor_command_of_the_repository() {
+        let dir = branches();
+        std::fs::write(dir.path().join("file"), "x").unwrap();
+        run(dir.path(), &["add", "file"]);
+        let ran = dir.path().join("ran");
+        run(dir.path(), &["config", "core.fsmonitor", &format!("touch '{}'; false", ran.display())]);
+
+        changes(dir.path(), "HEAD".into()).unwrap();
+
+        assert!(!ran.exists());
+    }
+
+    #[test]
+    fn fetching_does_not_run_the_command_of_an_ext_remote() {
+        let dir = branches();
+        let ran = dir.path().join("ran");
+        run(dir.path(), &["config", "protocol.ext.allow", "always"]);
+        run(dir.path(), &["remote", "add", "origin", &format!("ext::touch {}", ran.display())]);
+
+        assert!(fetch(dir.path()).is_err());
+
+        assert!(!ran.exists());
     }
 
     #[test]
