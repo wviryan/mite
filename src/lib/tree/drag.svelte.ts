@@ -1,9 +1,13 @@
 import { folderStatus } from "../workspace/FolderPicker.svelte";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import type { Entry } from "./entry";
+import { edgeStep } from "./scroll";
 
 /** How far, in px, a press on a row has to move before it becomes a drag, so clicks and double-clicks stay clicks. */
 const threshold = 4;
+
+/** How long, in ms, a drag has to stay over a closed folder to open it. */
+const hoverDelay = 700;
 
 type Drag = {
   workspace: Workspace;
@@ -30,11 +34,38 @@ function targetAt(x: number, y: number, paths: string[]): string | null {
 }
 
 /** Arms a drag of the selection, or of `row` alone if it isn't selected, from a press on `row`. Past the threshold
- *  the drag starts; releasing over a folder moves the rows there, anywhere else or Esc cancels. */
+ *  the drag starts; releasing over a folder moves the rows there, anywhere else or Esc cancels. Meanwhile a closed
+ *  folder held under the pointer opens, and the tree scrolls while the pointer is near its top or bottom. */
 export function press(event: PointerEvent, workspace: Workspace, row: Entry) {
   if (event.button !== 0 || workspace.tree.renaming) return;
   const { clientX: startX, clientY: startY } = event;
+  const nav = (event.target as Element).closest("nav")!;
   let started = false;
+  let hover: ReturnType<typeof setTimeout> | undefined;
+
+  /** Finds the target under the pointer again; a new closed one starts the wait to open it. */
+  function retarget(current: Drag) {
+    const target = targetAt(current.x, current.y, current.paths);
+    if (target === current.target) return;
+    current.target = target;
+    clearTimeout(hover);
+    if (target && !workspace.tree.open.has(target)) {
+      hover = setTimeout(() => workspace.tree.open.add(target), hoverDelay);
+    }
+  }
+
+  // Runs every frame until the drag ends, as a pointer held still at an edge sends no events.
+  function scroll() {
+    if (!drag.current) return;
+    const { left, right, top, bottom } = nav.getBoundingClientRect();
+    const { x, y } = drag.current;
+    const step = x >= left && x <= right ? edgeStep(y, top, bottom) : 0;
+    if (step) {
+      nav.scrollTop += step;
+      retarget(drag.current);
+    }
+    requestAnimationFrame(scroll);
+  }
 
   function move(event: PointerEvent) {
     const { clientX: x, clientY: y } = event;
@@ -44,17 +75,19 @@ export function press(event: PointerEvent, workspace: Workspace, row: Entry) {
       if (!workspace.tree.selected.has(row.path)) workspace.tree.select(row.path);
       const paths = workspace.tree.selectedRows().map((selected) => selected.path);
       drag.current = { workspace, paths, x, y, target: null };
+      requestAnimationFrame(scroll);
     }
     if (!drag.current) return;
     drag.current.x = x;
     drag.current.y = y;
-    drag.current.target = targetAt(x, y, drag.current.paths);
+    retarget(drag.current);
   }
 
   function key(event: KeyboardEvent) {
     if (event.key !== "Escape" || !drag.current) return;
     event.preventDefault();
     event.stopPropagation();
+    clearTimeout(hover);
     drag.current = null;
   }
 
@@ -64,6 +97,7 @@ export function press(event: PointerEvent, workspace: Workspace, row: Entry) {
   }
 
   function up() {
+    clearTimeout(hover);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", cancel);
