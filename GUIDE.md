@@ -76,7 +76,7 @@ hash to filter, arrow keys move, Enter picks and Esc closes. The current base ha
 ## Search in files
 
 **Cmd+Shift+F** swaps the file tree for a search of the current folder, and back. Results are grouped by file; click
-one to open the file at that line.
+one to open the file at that line. Click a file's name to fold or unfold its lines.
 
 - **Aa** matches case, **.\*** takes the query as a regular expression, **ab** matches whole words only.
 - Files ignored by git, binary files and symlinks are skipped. The search reads the files on disk, so unsaved edits are not

@@ -9,8 +9,9 @@
 </script>
 
 <script lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
   import { openFile } from "../editor/files.svelte";
-  import { segments } from "./search.svelte";
+  import { type FileMatches, segments } from "./search.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
 
@@ -23,9 +24,17 @@
 
   let input: HTMLInputElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Paths of the files whose lines are hidden. */
+  const folded = new SvelteSet<string>();
 
   // Mounted each time the panel is shown; the previous query comes back selected, ready to be replaced.
   $effect(() => input.select());
+
+  // A new search starts unfolded.
+  $effect(() => {
+    void search.results;
+    folded.clear();
+  });
 
   function typed() {
     clearTimeout(timer);
@@ -36,6 +45,21 @@
     search.options[option] = !search.options[option];
     clearTimeout(timer);
     void search.run();
+  }
+
+  function fold(path: string) {
+    if (!folded.delete(path)) folded.add(path);
+  }
+
+  function header(file: FileMatches) {
+    const relative = file.path.slice(workspace.root.length + 1);
+    const slash = relative.lastIndexOf("/");
+    return {
+      relative,
+      name: relative.slice(slash + 1),
+      folder: relative.slice(0, Math.max(slash, 0)),
+      matches: file.lines.reduce((count, line) => count + line.ranges.length, 0),
+    };
   }
 
   function open(path: string, line: number) {
@@ -92,15 +116,23 @@
 
   <div class="results">
     {#each search.results as file (file.path)}
-      {@const relative = file.path.slice(workspace.root.length + 1)}
-      <h3 title={relative}>{relative}</h3>
-      {#each file.lines as { line, text, ranges } (line)}
-        <button class="line" onclick={() => open(file.path, line)}>
-          {#each segments(text, ranges) as part}
-            {#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
-          {/each}
-        </button>
-      {/each}
+      {const { relative, name, folder, matches } = $derived(header(file))}
+      {const shown = $derived(!folded.has(file.path))}
+      <button class="file" title={relative} aria-expanded={shown} onclick={() => fold(file.path)}>
+        <span class="chevron">{shown ? "▾" : "▸"}</span>
+        <span class="name">{name}</span>
+        <span class="folder">{folder}</span>
+        <span class="count">{matches}</span>
+      </button>
+      {#if shown}
+        {#each file.lines as { line, text, ranges } (line)}
+          <button class="line" onclick={() => open(file.path, line)}>
+            {#each segments(text, ranges) as part}
+              {#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
+            {/each}
+          </button>
+        {/each}
+      {/if}
     {/each}
   </div>
 </section>
@@ -174,13 +206,50 @@
     overflow: auto;
   }
 
-  h3 {
-    margin: 0;
+  .file {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
     padding: 4px 8px 2px;
-    overflow: hidden;
-    font-size: 14px;
+    border: 0;
+    text-align: left;
     white-space: nowrap;
+  }
+
+  .file:hover,
+  .line:hover {
+    background: var(--selection);
+  }
+
+  .chevron {
+    flex: none;
+    width: 10px;
+    color: var(--dim);
+  }
+
+  .name,
+  .folder {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  /* Takes only the room the name leaves, so it is cut off first. */
+  .folder {
+    flex: 1;
+    font-size: 12px;
+    color: var(--dim);
+  }
+
+  .count {
+    flex: none;
+    font-size: 12px;
+    color: var(--dim);
   }
 
   .line {
