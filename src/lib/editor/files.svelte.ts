@@ -70,21 +70,26 @@ export async function openFile(workspace: Workspace, path: string, line?: number
   // The file is back since its committed text was opened: the tab gives way to the file itself.
   const deleted = workspace.changes.get(path) === "deleted";
   if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
-  if (!tabs.focus(path)) await load(workspace, path, deleted, preview);
+  if (!tabs.focus(path)) await load(workspace, path, deleted, preview, ++tabs.picks);
   else if (!preview) tabs.keep(path);
   if (line) tabs.reveal(path, line);
 }
 
-async function load(workspace: Workspace, path: string, deleted: boolean, preview: boolean) {
+async function load(workspace: Workspace, path: string, deleted: boolean, preview: boolean, pick: number) {
   await report(async () => {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const text = deleted ? committedText(workspace, path) : invoke<string>("read_file", { path });
     const [doc, language] = await Promise.all([text, languageFor(path)?.load()]);
+    // Overtaken by a later pick: a preview is dropped, a kept tab is added without taking the focus.
+    const overtaken = pick !== workspace.tabs.picks;
+    if (preview && overtaken) return;
+    const shown = workspace.tabs.activePath;
     const marks = deleted ? readOnly : diffGutter;
     const configured = fromSettings.of(settingsExtensions());
     const extensions = [editorSetup, marks, darkTheme, highlighting, language ?? [], configured];
     const state = EditorState.create({ doc, extensions });
     workspace.tabs.open(path, state, deleted, preview, lineEnding(doc));
+    if (overtaken && shown) workspace.tabs.activePath = shown;
     if (!deleted) void loadBase(workspace, path);
   });
 }
@@ -102,9 +107,12 @@ export async function refreshBases(workspace: Workspace) {
 }
 
 async function loadBase(workspace: Workspace, path: string) {
+  const call = (workspace.baseCalls.get(path) ?? 0) + 1;
+  workspace.baseCalls.set(path, call);
   try {
     const args = { path: workspace.root, file: path, base: workspace.baseRev };
-    workspace.tabs.setBase(path, await invoke<string | null>("base_text", args));
+    const base = await invoke<string | null>("base_text", args);
+    if (call === workspace.baseCalls.get(path)) workspace.tabs.setBase(path, base);
   } catch (error) {
     editorStatus.error = String(error);
   }
@@ -130,7 +138,7 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
     const { path } = tab;
     let text: string;
     try {
-      text = await invoke<string>("read_file", { path });
+      text = await readBetweenSaves(path);
     } catch {
       // A clean tab of a deleted file closes; an edited or unreadable one keeps its text and counts as unsaved.
       const exists = await invoke<boolean>("path_exists", { path });
@@ -144,6 +152,23 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
     // Keeping the edits notes the disk text, so only the next change on disk asks again.
     else tabs.markSaved(path, tab.state.toText(text));
   }
+}
+
+/** The text of `path`, reread when a save ran meanwhile: a file being written reads as empty or cut off. */
+async function readBetweenSaves(path: string): Promise<string> {
+  let before: Promise<unknown>;
+  let text: string | undefined;
+  do {
+    before = writes;
+    await before;
+    try {
+      text = await invoke<string>("read_file", { path });
+    } catch (error) {
+      // Cut off inside a character, the file can't be read at all.
+      if (before === writes) throw error;
+    }
+  } while (before !== writes);
+  return text!;
 }
 
 async function saveActive() {
@@ -188,6 +213,8 @@ async function quit() {
   try {
     if (!(await confirmClose(workspaces.unsaved()))) return;
     await saveNow();
+    // Quitting during a write would leave the file empty or cut off.
+    await writes;
     await invoke("quit");
   } finally {
     quitting = false;
@@ -211,10 +238,17 @@ async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
   });
 }
 
+/** The last save's write. Writes run one at a time: two at once can leave the file mixed. */
+let writes: Promise<unknown> = Promise.resolve();
+
 async function save(tabs: Tabs, tab: Tab) {
   const { path } = tab;
   const doc = tab.state.doc;
-  await invoke("write_file", { path, contents: doc.sliceString(0, doc.length, tab.eol) });
+  const contents = doc.sliceString(0, doc.length, tab.eol);
+  const write = writes.then(() => invoke("write_file", { path, contents }));
+  // A failed write is its caller's to report; the next one still runs.
+  writes = write.catch(() => {});
+  await write;
   tabs.markSaved(path, doc);
 }
 

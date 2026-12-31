@@ -11,7 +11,7 @@ pub fn walker(root: &Path) -> WalkBuilder {
 }
 
 /// Every file under `path`, sorted; what can't be read is left out.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_files(path: &Path) -> Vec<String> {
     let mut files: Vec<String> = walker(path)
         .build()

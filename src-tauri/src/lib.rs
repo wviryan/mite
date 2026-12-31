@@ -81,3 +81,72 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+    use std::thread;
+
+    use tauri::test::{INVOKE_KEY, mock_builder, mock_context, noop_assets};
+    use tauri::webview::InvokeRequest;
+
+    use super::*;
+
+    /// A plain sync command answers on the thread that delivers it, which in the app is the window's main thread.
+    #[test]
+    fn git_and_file_commands_run_off_the_main_thread() {
+        macro_rules! commands {
+            ($($module:ident::$command:ident),* $(,)?) => {
+                (mock_builder().invoke_handler(tauri::generate_handler![$($module::$command),*]), [$(stringify!($command)),*])
+            };
+        }
+        let (builder, names) = commands![
+            files::list_files,
+            fs::list_dir,
+            fs::folders,
+            fs::copy_into,
+            fs::read_file,
+            fs::path_exists,
+            fs::write_file,
+            fs::create_file,
+            fs::create_dir,
+            fs::rename_path,
+            fs::trash_paths,
+            fs::reveal_path,
+            fs::copy_text,
+            git::list_worktrees,
+            git::branch_info,
+            git::changes,
+            git::base_text,
+            git::base_commits,
+            git::list_branches,
+            git::fetch_branches,
+            git::switch_branch,
+            worktree::create_worktree,
+        ];
+        let app = builder.build(mock_context(noop_assets())).unwrap();
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+
+        // Without arguments no command body runs; only the thread that answers matters.
+        let blocking: Vec<&str> = names
+            .into_iter()
+            .filter(|name| {
+                let (sender, receiver) = mpsc::channel();
+                let request = InvokeRequest {
+                    cmd: (*name).into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: "tauri://localhost".parse().unwrap(),
+                    body: Default::default(),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.into(),
+                };
+                let respond = move |_, _, _, _, _| sender.send(thread::current().id()).unwrap();
+                webview.as_ref().clone().on_message(request, Box::new(respond));
+                receiver.recv().unwrap() == thread::current().id()
+            })
+            .collect();
+
+        assert!(blocking.is_empty(), "run on the main thread: {blocking:?}");
+    }
+}

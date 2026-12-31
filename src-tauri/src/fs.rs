@@ -20,7 +20,7 @@ pub struct Entry {
 }
 
 /// One level of `path`, directories first, without `.git`; gitignored entries are flagged, not hidden.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_dir(path: &Path) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
     for found in std::fs::read_dir(path).map_err(|e| e.to_string())? {
@@ -62,24 +62,24 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
     Ok(String::from_utf8_lossy(&out.stdout).split_terminator('\0').map(String::from).collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_file(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
 /// Whether something is at `path`; a path that can't be checked counts as there.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn path_exists(path: &Path) -> bool {
     path.try_exists().unwrap_or(true)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_file(path: &Path, contents: &str) -> Result<(), String> {
     std::fs::write(path, contents).map_err(|e| e.to_string())
 }
 
 /// The `paths` that are folders, for picking what a drop can open.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn folders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.retain(|path| path.is_dir());
     paths
@@ -108,18 +108,18 @@ pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), String> {
 }
 
 /// Creates an empty file, refusing to replace an existing one.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_file(path: &Path) -> Result<(), String> {
     File::create_new(path).map(drop).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_dir(path: &Path) -> Result<(), String> {
     std::fs::create_dir(path).map_err(|e| e.to_string())
 }
 
 /// Renames or moves `from` to `to`, refusing to replace anything already there.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_path(from: &Path, to: &Path) -> Result<(), String> {
     if to != from && to.starts_with(from) {
         return Err("cannot move a folder into itself".into());
@@ -134,7 +134,7 @@ pub fn rename_path(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::rename(from, to).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), String> {
     let mut trash = TrashContext::new();
     // The default method drives Finder, which needs the user to grant mite automation access.
@@ -143,7 +143,7 @@ pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), String> {
 }
 
 /// Shows `path` selected in a Finder window.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reveal_path(path: &Path) -> Result<(), String> {
     let out = Command::new("open").arg("-R").arg(path).output().map_err(|e| format!("open: {e}"))?;
     if !out.status.success() {
@@ -152,7 +152,7 @@ pub fn reveal_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copy_text(text: &str) -> Result<(), String> {
     let mut child = Command::new("pbcopy").stdin(Stdio::piped()).spawn().map_err(|e| format!("pbcopy: {e}"))?;
     let mut pipe = child.stdin.take().expect("stdin is piped");

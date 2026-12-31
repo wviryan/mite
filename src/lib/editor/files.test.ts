@@ -10,7 +10,10 @@ import { closeFocused, editorStatus, openFile, refreshBases, reloadChanged } fro
 import { markedLines } from "./gutter";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+const listeners = vi.hoisted(() => new Map<string, () => void>());
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (event: string, handler: () => void) => void listeners.set(event, handler),
+}));
 
 test("closes the shown terminal, and the file only while the editor shows", async () => {
   const workspace = new Workspace("/a");
@@ -129,6 +132,201 @@ test("a file gone from disk closes its clean tab; an edited or merely unreadable
   ]);
 });
 
+// Rust commands run off the main thread, so their replies can overtake each other.
+
+test("a save waits for the one before it, so two writes never mix in the file", async () => {
+  workspaces.open("/w");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/w/x", EditorState.create({ doc: "one" }));
+  const written: string[] = [];
+  const finish: (() => void)[] = [];
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command !== "write_file") return Promise.resolve(null);
+    written.push((args as { contents: string }).contents);
+    return new Promise<void>((resolve) => finish.push(resolve));
+  });
+
+  runCommand("file.save");
+  workspace.tabs.edit("/w/x", "two");
+  runCommand("file.save");
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(written).toEqual(["one"]);
+
+  finish[0]();
+  await vi.waitFor(() => expect(written).toEqual(["one", "two"]));
+  finish[1]();
+  await vi.waitFor(() => expect(workspace.tabs.active!.saved?.toString()).toBe("two"));
+});
+
+test.each(["starts before", "starts during"])("a reload never takes text from a save that %s its read", async (order) => {
+  workspaces.open(`/r ${order}`);
+  const workspace = workspaces.active!;
+  const path = `${workspace.root}/x`;
+  workspace.tabs.open(path, EditorState.create({ doc: "old" }));
+  workspace.tabs.markSaved(path, workspace.tabs.active!.state.doc);
+  workspace.tabs.edit(path, "new");
+  let disk = "old";
+  let finishWrite = () => {};
+  const commands: string[] = [];
+  const save = () => runCommand("file.save");
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    if (command === "write_file") {
+      // A write truncates the file before it fills it again.
+      disk = "";
+      await new Promise<void>((resolve) => (finishWrite = resolve));
+      disk = "new";
+    }
+    if (command === "read_file") {
+      if (order === "starts during" && !commands.includes("write_file")) save();
+      await Promise.resolve();
+      return disk;
+    }
+  });
+
+  if (order === "starts before") save();
+  reloadChanged(workspace, [path]);
+  await new Promise((resolve) => setTimeout(resolve));
+  finishWrite();
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(commands).not.toContain("ask_reload");
+  expect(workspace.tabs.active!.saved?.toString()).toBe("new");
+});
+
+test("gutter marks ignore a committed text that arrives after a newer one", async () => {
+  const workspace = new Workspace("/g");
+  let late = (_: string) => {};
+  let calls = 0;
+  vi.mocked(invoke).mockImplementation((command) => {
+    if (command !== "base_text") return Promise.resolve("one\ntwo\n");
+    return ++calls === 1 ? new Promise<string>((resolve) => (late = resolve)) : Promise.resolve("one\ntwo\n");
+  });
+
+  await openFile(workspace, "/g/x");
+  await refreshBases(workspace);
+  late("one\n");
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(markedLines(workspace.tabs.active!.state)).toEqual([]);
+});
+
+test("a preview that loads after a later click was opened is dropped", async () => {
+  const workspace = new Workspace("/p");
+  let finishSlow = (_: string) => {};
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "base_text") return Promise.resolve(null);
+    if ((args as { path: string }).path !== "/p/slow") return Promise.resolve("text\n");
+    return new Promise<string>((resolve) => (finishSlow = resolve));
+  });
+
+  const slow = openFile(workspace, "/p/slow", undefined, true);
+  await openFile(workspace, "/p/fast", undefined, true);
+  finishSlow("text\n");
+  await slow;
+
+  expect(workspace.tabs.list.map((tab) => tab.path)).toEqual(["/p/fast"]);
+});
+
+test("quitting waits for a write that is still running", async () => {
+  workspaces.open("/q");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/q/x", EditorState.create({ doc: "one" }));
+  let finishWrite = () => {};
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    if (command === "write_file") await new Promise<void>((resolve) => (finishWrite = resolve));
+    return command === "ask_unsaved" ? "discard" : null;
+  });
+
+  runCommand("file.save");
+  listeners.get("quit-requested")!();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(commands).not.toContain("quit");
+
+  finishWrite();
+  await vi.waitFor(() => expect(commands).toContain("quit"));
+});
+
+test.each(["another open", "a tab pick"])("a file that loads after %s doesn't take the focus back", async (later) => {
+  const workspace = new Workspace("/k");
+  workspace.tabs.open("/k/first", EditorState.create());
+  workspace.tabs.open("/k/shown", EditorState.create());
+  let finishSlow = (_: string) => {};
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "base_text") return Promise.resolve(null);
+    if ((args as { path: string }).path !== "/k/slow") return Promise.resolve("text\n");
+    return new Promise<string>((resolve) => (finishSlow = resolve));
+  });
+
+  const slow = openFile(workspace, "/k/slow");
+  if (later === "a tab pick") workspace.tabs.focus("/k/first");
+  else await openFile(workspace, "/k/first");
+  finishSlow("text\n");
+  await slow;
+
+  expect(workspace.tabs.list.map((tab) => tab.path)).toContain("/k/slow");
+  expect(workspace.tabs.activePath).toBe("/k/first");
+});
+
+test("a reload rereads a file whose read failed while it was being saved", async () => {
+  workspaces.open("/u");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/u/x", EditorState.create({ doc: "new" }));
+  workspace.tabs.markSaved("/u/x", workspace.tabs.active!.state.doc);
+  let finishWrite = () => {};
+  let written = false;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "write_file") {
+      await new Promise<void>((resolve) => (finishWrite = resolve));
+      written = true;
+    }
+    if (command === "read_file") {
+      if (written) return "new";
+      // The save starts under this read, which then finds the file cut off inside a character.
+      runCommand("file.save");
+      await Promise.resolve();
+      throw "stream did not contain valid UTF-8";
+    }
+    return command === "path_exists" ? true : null;
+  });
+
+  reloadChanged(workspace, ["/u/x"]);
+  await new Promise((resolve) => setTimeout(resolve));
+  // Not marked as gone while the write is still running.
+  expect(workspace.tabs.active!.saved?.toString()).toBe("new");
+  finishWrite();
+});
+
+test("a successful background reload keeps the error of a failed save", async () => {
+  const workspace = new Workspace("/a");
+  workspace.tabs.open("/a/x", EditorState.create());
+  vi.mocked(invoke).mockImplementation(async () => "changed\n");
+  editorStatus.error = "cannot write";
+
+  reloadChanged(workspace, ["/a/x"]);
+
+  await vi.waitFor(() => expect(workspace.tabs.list[0].state.doc.toString()).toBe("changed\n"));
+  expect(editorStatus.error).toBe("cannot write");
+});
+
+test("a batch of changes waits for the one before it", async () => {
+  const workspace = new Workspace("/a");
+  workspace.tabs.open("/a/x", EditorState.create());
+  let finishFirst = (_text: string) => {};
+  const reads = [new Promise<string>((resolve) => (finishFirst = resolve)), Promise.resolve("second\n")];
+  vi.mocked(invoke).mockImplementation(() => reads.shift()!);
+
+  reloadChanged(workspace, ["/a/x"]);
+  reloadChanged(workspace, ["/a/x"]);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(reads).toHaveLength(1);
+
+  finishFirst("first\n");
+  await vi.waitFor(() => expect(workspace.tabs.list[0].state.doc.toString()).toBe("second\n"));
+});
+
 test("saving keeps the line ending most lines of the file have", async () => {
   workspaces.open("/e");
   const workspace = workspaces.active!;
@@ -164,32 +362,4 @@ test("saving follows a line ending changed on disk", async () => {
   runCommand("file.save");
 
   await vi.waitFor(() => expect(written).toBe("a\r\n"));
-});
-
-test("a successful background reload keeps the error of a failed save", async () => {
-  const workspace = new Workspace("/a");
-  workspace.tabs.open("/a/x", EditorState.create());
-  vi.mocked(invoke).mockImplementation(async () => "changed\n");
-  editorStatus.error = "cannot write";
-
-  reloadChanged(workspace, ["/a/x"]);
-
-  await vi.waitFor(() => expect(workspace.tabs.list[0].state.doc.toString()).toBe("changed\n"));
-  expect(editorStatus.error).toBe("cannot write");
-});
-
-test("a batch of changes waits for the one before it", async () => {
-  const workspace = new Workspace("/a");
-  workspace.tabs.open("/a/x", EditorState.create());
-  let finishFirst = (_text: string) => {};
-  const reads = [new Promise<string>((resolve) => (finishFirst = resolve)), Promise.resolve("second\n")];
-  vi.mocked(invoke).mockImplementation(() => reads.shift()!);
-
-  reloadChanged(workspace, ["/a/x"]);
-  reloadChanged(workspace, ["/a/x"]);
-  await new Promise((resolve) => setTimeout(resolve));
-  expect(reads).toHaveLength(1);
-
-  finishFirst("first\n");
-  await vi.waitFor(() => expect(workspace.tabs.list[0].state.doc.toString()).toBe("second\n"));
 });
