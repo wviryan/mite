@@ -39,6 +39,8 @@ HEAD is detached). The gear at the bar's right end opens the settings.
 Click a file in the tree to open it, or press **Cmd+P** and type part of its name. Arrow keys move, Enter opens,
 Esc closes.
 
+- After a click in the tree, the arrow keys move through it: Left and Right close and open folders (Left also goes
+  to the parent), Shift+Up and Shift+Down extend the selection, and Space or Cmd+Down opens the row.
 - Files ignored by git are dimmed in the tree; **Cmd+Shift+.** hides or shows them. Cmd+P never lists them.
 - The tree can't create, rename or delete files; use a terminal. It updates by itself.
 
@@ -132,6 +134,14 @@ focus. Mistakes and clashes are shown at the bottom of the window.
 | `edit.undo`            | Cmd+Z       |
 | `edit.redo`            | Cmd+Shift+Z |
 | `tree.toggleIgnored`   | Cmd+Shift+. |
+| `tree.up`              | ArrowUp     |
+| `tree.down`            | ArrowDown   |
+| `tree.collapse`        | ArrowLeft   |
+| `tree.expand`          | ArrowRight  |
+| `tree.extendUp`        | Shift+ArrowUp |
+| `tree.extendDown`      | Shift+ArrowDown |
+| `tree.open`            | Space       |
+| `tree.openFinder`      | Cmd+ArrowDown |
 | `terminal.toggle`      | Cmd+J       |
 | `terminal.newTab`      | Cmd+T       |
 | `settings.toggle`      | Cmd+,       |

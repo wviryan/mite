@@ -106,7 +106,7 @@ test("shortcuts don't run while one is recorded", () => {
 test("the settings command shows the screen and hides it again", () => {
   runCommand("settings.toggle");
   expect(screen.shown).toBe(true);
-  runCommand("settings.toggle");
+  expect(runCommand("settings.toggle")).toBe(true);
   expect(screen.shown).toBe(false);
 });
 

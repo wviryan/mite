@@ -5,7 +5,7 @@
   import BranchLabel from "./BranchLabel.svelte";
 
   // Closing unmounts the folder's terminals, which kills their shells; unsaved edits ask first.
-  register("workspace.close", () => workspaces.active && closeWorkspace(workspaces.active));
+  register("workspace.close", () => void (workspaces.active && closeWorkspace(workspaces.active)));
 </script>
 
 <div class="bar">

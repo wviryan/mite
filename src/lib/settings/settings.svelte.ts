@@ -33,7 +33,9 @@ export const settingsStatus = $state({ error: "" });
 /** The settings screen: whether it has the main area, the settings settings.json names, and its last failed write. */
 export const screen = $state({ shown: false, overridden: [] as string[], error: "" });
 
-register("settings.toggle", () => (screen.shown = !screen.shown));
+register("settings.toggle", () => {
+  screen.shown = !screen.shown;
+});
 
 function accepts(key: Setting, value: unknown) {
   if (key === "code.font") return fonts.includes(value as string);

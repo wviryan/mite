@@ -40,6 +40,12 @@ test("key events map to chords by physical key, keeping Cmd and Ctrl apart", () 
   expect(chordOf(key("Enter", "Enter", { shiftKey: true }))).toBe("Shift+Enter");
 });
 
+test("Space and arrow presses match the chords the tree binds", () => {
+  expect(chordOf(key("Space", " "))).toBe(parseChord("Space"));
+  expect(chordOf(key("ArrowUp", "ArrowUp", { shiftKey: true }))).toBe("Shift+ArrowUp");
+  expect(chordOf(key("ArrowDown", "ArrowDown", { metaKey: true }))).toBe("Cmd+ArrowDown");
+});
+
 test("a lone modifier press is no chord", () => {
   expect(chordOf(key("MetaLeft", "Meta", { metaKey: true }))).toBeNull();
 });

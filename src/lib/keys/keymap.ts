@@ -9,6 +9,14 @@ export const defaultKeymap: Keymap = {
   "edit.undo": "Cmd+Z",
   "edit.redo": "Cmd+Shift+Z",
   "tree.toggleIgnored": "Cmd+Shift+.",
+  "tree.up": "ArrowUp",
+  "tree.down": "ArrowDown",
+  "tree.collapse": "ArrowLeft",
+  "tree.expand": "ArrowRight",
+  "tree.extendUp": "Shift+ArrowUp",
+  "tree.extendDown": "Shift+ArrowDown",
+  "tree.open": "Space",
+  "tree.openFinder": "Cmd+ArrowDown",
   "terminal.newTab": "Cmd+T",
   "terminal.toggle": "Cmd+J",
   "quickOpen.show": "Cmd+P",
@@ -25,6 +33,14 @@ export const commandNames: Record<string, string> = {
   "edit.undo": "Undo",
   "edit.redo": "Redo",
   "tree.toggleIgnored": "Show or hide ignored files",
+  "tree.up": "Tree: previous row",
+  "tree.down": "Tree: next row",
+  "tree.collapse": "Tree: close folder or go to parent",
+  "tree.expand": "Tree: open folder",
+  "tree.extendUp": "Tree: extend selection up",
+  "tree.extendDown": "Tree: extend selection down",
+  "tree.open": "Tree: open selected row",
+  "tree.openFinder": "Tree: open selected row (Finder style)",
   "terminal.newTab": "New terminal",
   "terminal.toggle": "Show or hide terminal",
   "quickOpen.show": "Go to file",
@@ -86,6 +102,7 @@ type KeyPress = Pick<KeyboardEvent, "code" | "key" | "metaKey" | "ctrlKey" | "al
 export function chordOf(event: KeyPress): string | null {
   if (["Meta", "Control", "Alt", "Shift"].includes(event.key)) return null;
   const key =
+    (event.code === "Space" ? "Space" : undefined) ??
     /^Key([A-Z])$/.exec(event.code)?.[1] ??
     /^Digit(\d)$/.exec(event.code)?.[1] ??
     punctuation[event.code] ??

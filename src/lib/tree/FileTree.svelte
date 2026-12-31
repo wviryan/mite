@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { openFile, reloadChanged } from "../editor/files.svelte";
   import { register } from "../keys/commands";
   import { folderStatus } from "../workspace/FolderPicker.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
@@ -7,6 +8,31 @@
     const workspace = workspaces.active;
     if (workspace) workspace.showIgnored = !workspace.showIgnored;
   });
+
+  /** A shortcut that only applies while the focused folder's tree has keyboard focus. */
+  function registerInTree(id: string, run: (workspace: Workspace) => void) {
+    register(id, () => {
+      const workspace = workspaces.active;
+      if (!workspace?.tree.focused) return false;
+      run(workspace);
+    });
+  }
+
+  /** Opens a file in the editor; opens or closes a folder. */
+  function openRow(workspace: Workspace) {
+    const row = workspace.tree.cursorRow();
+    if (row?.is_dir) workspace.tree.toggleOpen(row.path);
+    else if (row) openFile(workspace, row.path);
+  }
+
+  registerInTree("tree.up", ({ tree }) => tree.move(-1));
+  registerInTree("tree.down", ({ tree }) => tree.move(1));
+  registerInTree("tree.collapse", ({ tree }) => tree.collapse());
+  registerInTree("tree.expand", ({ tree }) => tree.expand());
+  registerInTree("tree.extendUp", ({ tree }) => tree.move(-1, true));
+  registerInTree("tree.extendDown", ({ tree }) => tree.move(1, true));
+  registerInTree("tree.open", openRow);
+  registerInTree("tree.openFinder", openRow);
 
   /** Rereads the folder's branch label, showing a git failure in the status line. */
   export function refreshBranch(workspace: Workspace) {
@@ -17,10 +43,10 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
-  import { openFile, reloadChanged } from "../editor/files.svelte";
   import TreeNode from "./TreeNode.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
+  let nav: HTMLElement;
 
   // The offered bases follow HEAD; a base that moved makes the colors outdated.
   const head = $derived(workspace.branch?.head);
@@ -70,7 +96,15 @@
   });
 </script>
 
-<nav>
+<!-- WebKit doesn't focus a clicked button, so a click on a row focuses the tree itself. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<nav
+  tabindex="0"
+  bind:this={nav}
+  onclickcapture={() => nav.focus({ preventScroll: true })}
+  onfocusin={() => (workspace.tree.focused = true)}
+  onfocusout={() => (workspace.tree.focused = false)}
+>
   <ul>
     <TreeNode entry={workspace.tree.root} {workspace} onopen={(path) => openFile(workspace, path)} />
   </ul>
@@ -82,6 +116,11 @@
     color: var(--dim);
     font-size: 14px;
     user-select: none;
+  }
+
+  /* The selected rows show where the keys go; a ring around the whole sidebar adds nothing. */
+  nav:focus {
+    outline: none;
   }
 
   /* As wide as the longest row, so deeply nested names can be scrolled to. */

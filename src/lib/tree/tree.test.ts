@@ -83,3 +83,58 @@ test("extendTo selects only the target when the anchor row is hidden", () => {
 
   expect(selected(w)).toEqual(["/a/b.ts"]);
 });
+
+test("move steps the selection through the visible rows and stops at the ends", () => {
+  const w = workspace();
+
+  w.tree.move(1);
+  expect(selected(w)).toEqual(["/a"]);
+
+  w.tree.move(1);
+  expect(selected(w)).toEqual(["/a/out"]);
+
+  w.tree.move(-1);
+  w.tree.move(-1);
+  expect(selected(w)).toEqual(["/a"]);
+});
+
+test("extending moves grows and shrinks the selection around the anchor", () => {
+  const w = workspace();
+  w.tree.select("/a/out");
+
+  w.tree.move(1, true);
+  w.tree.move(1, true);
+  expect(selected(w)).toEqual(["/a/b.ts", "/a/out", "/a/src"]);
+
+  w.tree.move(-1, true);
+  expect(selected(w)).toEqual(["/a/out", "/a/src"]);
+});
+
+test("moving after a Shift-click starts from the clicked row", () => {
+  const w = workspace();
+  w.tree.select("/a/out");
+  w.tree.extendTo("/a/src");
+
+  w.tree.move(1);
+
+  expect(selected(w)).toEqual(["/a/b.ts"]);
+});
+
+test("expand opens a closed folder; collapse closes it, then goes to the parent", () => {
+  const w = workspace();
+  w.tree.select("/a/src");
+
+  w.tree.expand();
+  expect(paths(w)).toContain("/a/src/main.ts");
+
+  w.tree.move(1);
+  w.tree.collapse();
+  expect(selected(w)).toEqual(["/a/src"]);
+
+  w.tree.collapse();
+  expect(paths(w)).not.toContain("/a/src/main.ts");
+  expect(selected(w)).toEqual(["/a/src"]);
+
+  w.tree.collapse();
+  expect(selected(w)).toEqual(["/a"]);
+});

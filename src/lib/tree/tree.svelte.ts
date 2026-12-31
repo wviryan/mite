@@ -11,6 +11,10 @@ export class TreeState {
   readonly selected = new SvelteSet<string>();
   /** The row a Shift-click selects from: the last one clicked without Shift. */
   anchor: string | null = null;
+  /** The row the arrow keys move from: the last one clicked or moved to. */
+  cursor = $state<string | null>(null);
+  /** Whether the tree has keyboard focus, so its shortcuts apply. */
+  focused = false;
 
   constructor(private readonly workspace: Workspace) {
     const path = workspace.root;
@@ -31,13 +35,13 @@ export class TreeState {
   select(path: string) {
     this.selected.clear();
     this.selected.add(path);
-    this.anchor = path;
+    this.anchor = this.cursor = path;
   }
 
   /** Adds `path` to the selection, or takes it out. */
   toggle(path: string) {
     if (!this.selected.delete(path)) this.selected.add(path);
-    this.anchor = path;
+    this.anchor = this.cursor = path;
   }
 
   /** Selects the visible rows from the anchor to `path`; only `path` if the anchor isn't visible. */
@@ -48,6 +52,35 @@ export class TreeState {
     const to = rows.indexOf(path);
     this.selected.clear();
     for (const row of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) this.selected.add(row);
+    this.cursor = path;
+  }
+
+  /** The row under the cursor, unless it is no longer visible. */
+  cursorRow(): Entry | undefined {
+    return this.visible().find((row) => row.path === this.cursor);
+  }
+
+  /** Moves the cursor `step` rows down (up if negative), selecting that row or, with `extend`, up to it. */
+  move(step: number, extend = false) {
+    const rows = this.visible();
+    const from = rows.findIndex((row) => row.path === this.cursor);
+    const to = rows[from < 0 ? 0 : Math.max(0, Math.min(from + step, rows.length - 1))].path;
+    if (extend) this.extendTo(to);
+    else this.select(to);
+  }
+
+  /** Closes the folder under the cursor; on a file or a closed folder, selects the folder holding it. */
+  collapse() {
+    const row = this.cursorRow();
+    if (!row) return;
+    if (row.is_dir && this.open.has(row.path)) this.toggleOpen(row.path);
+    else if (row.path !== this.root.path) this.select(row.path.slice(0, row.path.lastIndexOf("/")));
+  }
+
+  /** Opens the folder under the cursor. */
+  expand() {
+    const row = this.cursorRow();
+    if (row?.is_dir && !this.open.has(row.path)) this.toggleOpen(row.path);
   }
 
   /** The rows shown directly under the folder `dir`, in display order. */

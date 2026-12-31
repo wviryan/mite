@@ -39,8 +39,8 @@
   $effect(() => {
     if (workspaces.activeRoot !== workspace.root) return;
     const unregister = [
-      register("edit.undo", () => view && !screen.shown && undo(view)),
-      register("edit.redo", () => view && !screen.shown && redo(view)),
+      register("edit.undo", () => void (view && !screen.shown && undo(view))),
+      register("edit.redo", () => void (view && !screen.shown && redo(view))),
     ];
     return () => unregister.forEach((off) => off());
   });

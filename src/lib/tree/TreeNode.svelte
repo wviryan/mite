@@ -15,6 +15,12 @@
 
   const open = $derived(workspace.tree.open.has(entry.path));
   let error = $state<string | null>(null);
+  let row: HTMLButtonElement;
+
+  const isCursor = $derived(workspace.tree.cursor === entry.path);
+  $effect(() => {
+    if (isCursor) row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
 
   // Lists the folder while open and again whenever it changes on disk.
   $effect(() => {
@@ -46,6 +52,7 @@
 
 <li>
   <button
+    bind:this={row}
     class={[
       change,
       {
