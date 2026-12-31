@@ -88,7 +88,7 @@
   nav {
     overflow: auto;
     color: var(--dim);
-    font-size: 14px;
+    font-size: var(--code-size);
     user-select: none;
   }
 

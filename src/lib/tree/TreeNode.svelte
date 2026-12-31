@@ -93,7 +93,7 @@
     display: flex;
     align-items: center;
     min-width: 100%;
-    height: 26px;
+    height: 1.75em;
     padding: 0 8px 0 calc(8px + var(--depth) * 20px);
     border: 0;
     border-radius: 4px;

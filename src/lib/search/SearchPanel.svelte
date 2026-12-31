@@ -105,7 +105,7 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    font-size: 14px;
+    font-size: var(--code-size);
   }
 
   .query {
@@ -173,14 +173,13 @@
     margin: 0;
     padding: 4px 8px 2px;
     overflow: hidden;
-    font-size: 14px;
+    font-size: var(--code-size);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
   .line {
     display: block;
-    font-family: var(--mono);
     width: 100%;
     padding: 1px 8px 1px 20px;
     overflow: hidden;
