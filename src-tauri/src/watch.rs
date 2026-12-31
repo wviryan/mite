@@ -100,10 +100,12 @@ fn ignored(path: &Path) -> bool {
 fn followed_by_git_views(path: &Path) -> bool {
     let is_state = |name: &Path| ["HEAD", "index", "packed-refs"].iter().any(|state| name == Path::new(state));
     let is_refs = |part: &OsStr| part == "refs" || part == "reftable";
-    if path.starts_with("modules") {
+    if path.ends_with("info/exclude") {
+        true
+    } else if path.starts_with("modules") {
         path.file_name().is_some_and(|name| is_state(Path::new(name))) || path.iter().any(is_refs)
     } else {
-        is_state(path) || path == Path::new("info/exclude") || path.iter().next().is_some_and(is_refs)
+        is_state(path) || path.iter().next().is_some_and(is_refs)
     }
 }
 
@@ -179,7 +181,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let dirs = ["node_modules/pkg", "target", ".git/objects", ".git/refs/heads", ".git/info", ".git/reftable"];
-        for sub in dirs.into_iter().chain([".git/modules/lib/objects", ".git/modules/lib/refs"]) {
+        for sub in dirs.into_iter().chain([".git/modules/lib/objects", ".git/modules/lib/refs", ".git/modules/lib/info"]) {
             std::fs::create_dir_all(root.join(sub)).unwrap();
         }
         let watchers = Watchers::default();
@@ -210,6 +212,7 @@ mod tests {
             ".git/modules/lib/HEAD",
             ".git/modules/lib/index",
             ".git/modules/lib/refs/main",
+            ".git/modules/lib/info/exclude",
             "a.txt",
         ];
         write(&kept);
