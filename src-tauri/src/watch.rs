@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::path::Path;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -10,17 +10,20 @@ use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, Debouncer,
 use tauri::State;
 use tauri::ipc::Channel;
 
+/// Paths a watcher reports even inside ignored folders.
+type Kept = Arc<Mutex<Vec<PathBuf>>>;
+
 /// Folder watchers by id; dropping one stops it.
 #[derive(Default)]
 pub struct Watchers {
     next_id: AtomicU32,
-    watchers: Mutex<HashMap<u32, Debouncer<RecommendedWatcher>>>,
+    watchers: Mutex<HashMap<u32, (Debouncer<RecommendedWatcher>, Kept)>>,
 }
 
 impl Watchers {
     /// Watches `root`, recursively unless `shallow`; `on_change` gets the changed paths, spelled under `root` as given
     /// (FSEvents reports resolved paths, e.g. /private/var for /var). `root` itself means rescan it all. Paths that are
-    /// `ignored` are left out.
+    /// `ignored` are left out, unless kept.
     fn start(&self, root: &Path, shallow: bool, mut on_change: impl FnMut(Vec<String>) + Send + 'static) -> Result<u32, String> {
         let resolved = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
         let given = root.to_path_buf();
@@ -31,12 +34,15 @@ impl Watchers {
         };
         let root_spelled = root.display().to_string();
         let watched = root.to_path_buf();
+        let kept = Kept::default();
+        let reported = kept.clone();
         let handler = move |result: DebounceEventResult| match result {
             Ok(DebouncedEventBatch::Events(events)) => {
+                let kept = reported.lock().unwrap();
                 let paths: Vec<String> = events
                     .iter()
                     .map(|e| spell(&e.path))
-                    .filter(|path| !path.strip_prefix(&watched).is_ok_and(ignored))
+                    .filter(|path| !path.strip_prefix(&watched).is_ok_and(ignored) || is_kept(path, &kept))
                     .map(|path| path.display().to_string())
                     .collect();
                 if !paths.is_empty() {
@@ -51,8 +57,16 @@ impl Watchers {
         let mode = if shallow { RecursiveMode::NonRecursive } else { RecursiveMode::Recursive };
         debouncer.watcher().watch(root, mode).map_err(|e| e.to_string())?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        self.watchers.lock().unwrap().insert(id, debouncer);
+        self.watchers.lock().unwrap().insert(id, (debouncer, kept));
         Ok(id)
+    }
+
+    /// Replaces the watcher's kept paths, spelled under its root: a folder keeps itself and what is directly in it, a
+    /// file keeps itself and the folders holding it. Unknown ids are already stopped.
+    fn keep(&self, id: u32, paths: Vec<PathBuf>) {
+        if let Some((_, kept)) = self.watchers.lock().unwrap().get(&id) {
+            *kept.lock().unwrap() = paths;
+        }
     }
 
     /// Stops the watcher; unknown ids are already stopped.
@@ -93,6 +107,11 @@ fn followed_by_git_views(path: &Path) -> bool {
     }
 }
 
+/// Whether `path` is one of `kept`, holds one, or is directly in one.
+fn is_kept(path: &Path, kept: &[PathBuf]) -> bool {
+    kept.iter().any(|keep| keep.starts_with(path) || path.parent() == Some(keep))
+}
+
 /// Watches the folder `path`, without its subfolders when `shallow`; `on_change` gets the paths changed in each
 /// 200 ms burst.
 #[tauri::command]
@@ -105,6 +124,12 @@ pub fn watch(
     watchers.start(path, shallow.unwrap_or(false), move |paths| {
         let _ = on_change.send(paths);
     })
+}
+
+/// Reports changes to `paths`, the open tabs and expanded folders, even where the watcher `id` ignores them.
+#[tauri::command]
+pub fn keep_watched(watchers: State<Watchers>, id: u32, paths: Vec<PathBuf>) {
+    watchers.keep(id, paths)
 }
 
 #[tauri::command]
@@ -192,6 +217,40 @@ mod tests {
         for name in kept {
             assert!(seen.contains(&root.join(name).display().to_string()), "missed {name}");
         }
+    }
+
+    #[test]
+    fn reports_kept_paths_inside_ignored_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for sub in ["node_modules/pkg", "node_modules/other", "target/debug"] {
+            std::fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        let watchers = Watchers::default();
+        let (id, rx) = start(&watchers, root);
+        // An open tab and an expanded folder.
+        watchers.keep(id, vec![root.join("node_modules/pkg/index.js"), root.join("target")]);
+        let seen = || {
+            std::thread::sleep(Duration::from_secs(1));
+            rx.try_iter().flatten().map(PathBuf::from).collect::<Vec<_>>()
+        };
+        let kept = ["node_modules/pkg/index.js", "target/x"];
+        let unopened = ["node_modules/pkg/other.js", "node_modules/other/x", "target/debug/x"];
+
+        for name in kept.iter().chain(&unopened) {
+            std::fs::write(root.join(name), "x").unwrap();
+        }
+        let written = seen();
+        for name in kept {
+            assert!(written.contains(&root.join(name)), "missed {name}");
+        }
+        for name in unopened {
+            assert!(!written.contains(&root.join(name)), "reported {name}");
+        }
+
+        // Moving a folder reports only the folder, yet takes the open file with it.
+        std::fs::rename(root.join("node_modules/pkg"), root.join("node_modules/old")).unwrap();
+        assert!(seen().contains(&root.join("node_modules/pkg")), "missed the moved folder");
     }
 
     #[test]

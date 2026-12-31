@@ -81,6 +81,11 @@ export class Workspace {
     this.tree = new TreeState(this);
   }
 
+  /** The expanded folders and open tabs' files: what on screen follows the disk. */
+  get shownPaths(): string[] {
+    return [...this.tree.open, ...this.tabs.list.map((tab) => tab.path)];
+  }
+
   /** Keeps tabs and tree state on the file or folder `from`, now renamed or moved to `to`. */
   renamed(from: string, to: string) {
     this.tabs.renamed(from, to);

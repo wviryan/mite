@@ -78,6 +78,7 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
             watch::watch,
+            watch::keep_watched,
             watch::unwatch,
             quit::quit
         ])
