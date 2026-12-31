@@ -2,7 +2,7 @@
   import { shortcuts } from "../keys/bindings.svelte";
   import { runCommand } from "../keys/commands";
   import BaseSelector from "./BaseSelector.svelte";
-  import BranchLabel from "./BranchLabel.svelte";
+  import BranchSelector from "./BranchSelector.svelte";
   import { workspaces } from "./workspaces.svelte";
 
   const workspace = $derived(workspaces.active);
@@ -12,13 +12,7 @@
 <footer>
   {#if workspace?.branch}
     <div class="branch">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="4.5" cy="3.5" r="1.5" />
-        <circle cx="4.5" cy="12.5" r="1.5" />
-        <circle cx="11.5" cy="5.5" r="1.5" />
-        <path d="M4.5 5v6M11.5 7c0 3-4 2.500-6.500 4" />
-      </svg>
-      <BranchLabel info={workspace.branch} />
+      <BranchSelector {workspace} info={workspace.branch} />
     </div>
     <div class="center">
       <BaseSelector {workspace} />
@@ -57,20 +51,11 @@
     min-width: 0;
   }
 
-  /* A long name is cut off rather than widening its column. */
   .branch {
     display: flex;
     grid-column: 1;
-    align-items: center;
-    gap: 4px;
     min-width: 0;
-    overflow: hidden;
     white-space: nowrap;
-  }
-
-  .branch :global(span) {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   svg {
