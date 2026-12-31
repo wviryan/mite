@@ -11,16 +11,16 @@
 
 <footer>
   {#if workspace?.branch}
+    <div class="branch">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="4.5" cy="3.5" r="1.5" />
+        <circle cx="4.5" cy="12.5" r="1.5" />
+        <circle cx="11.5" cy="5.5" r="1.5" />
+        <path d="M4.5 5v6M11.5 7c0 3-4 2.500-6.500 4" />
+      </svg>
+      <BranchLabel info={workspace.branch} />
+    </div>
     <div class="center">
-      <div class="branch">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="4.5" cy="3.5" r="1.5" />
-          <circle cx="4.5" cy="12.5" r="1.5" />
-          <circle cx="11.5" cy="5.5" r="1.5" />
-          <path d="M4.5 5v6M11.5 7c0 3-4 2.500-6.500 4" />
-        </svg>
-        <BranchLabel info={workspace.branch} />
-      </div>
       <BaseSelector {workspace} />
     </div>
   {/if}
@@ -35,14 +35,14 @@
 </footer>
 
 <style>
-  /* Equal side columns keep the branch in the middle of the bar. */
+  /* Equal side columns keep the diff base in the middle of the bar. */
   footer {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 12px;
     min-width: 0;
-    height: 24px;
+    height: 28px;
     padding: 0 8px;
     font-size: 13px;
     color: var(--dim);
@@ -54,19 +54,27 @@
   .center {
     display: flex;
     grid-column: 2;
-    align-items: center;
-    gap: 12px;
     min-width: 0;
   }
 
+  /* A long name is cut off rather than widening its column. */
   .branch {
     display: flex;
-    flex: none;
+    grid-column: 1;
     align-items: center;
     gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .branch :global(span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   svg {
+    flex: none;
     width: 14px;
     height: 14px;
     fill: none;
@@ -84,6 +92,11 @@
     color: inherit;
     background: none;
     cursor: default;
+  }
+
+  button svg {
+    width: 18px;
+    height: 18px;
   }
 
   button:hover {

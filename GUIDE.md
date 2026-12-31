@@ -31,7 +31,7 @@ keeps all of them, and the shells keep running.
 
 ### Status bar
 
-In a git repository the folder tab and the bar at the bottom of the window show the branch (a short commit hash when
+In a git repository the folder tab and the left end of the bottom bar show the branch (a short commit hash when
 HEAD is detached). The gear at the bar's right end opens the settings.
 
 ## Files
