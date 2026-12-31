@@ -144,7 +144,7 @@
   }
 
   .all:disabled {
-    color: #6e7681;
+    color: var(--muted);
   }
 
   button[aria-pressed="true"] {
@@ -185,7 +185,7 @@
     padding: 1px 8px 1px 20px;
     overflow: hidden;
     border: 0;
-    color: #bbb;
+    color: var(--dim);
     text-align: left;
     white-space: pre;
     text-overflow: ellipsis;

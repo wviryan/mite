@@ -29,7 +29,7 @@
       fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
-      theme: { background: "#1e1e1e" },
+      theme: { background: "#282c33", foreground: "#abb2bf", cursor: "#74ade8" },
     });
     terminal.loadAddon(fit);
     terminal.open(host);

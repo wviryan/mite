@@ -26,11 +26,12 @@ const darkTheme = EditorView.theme(
   {
     "&": { height: "100%" },
     ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.618" },
-    ".cm-content": { caretColor: "#e6e6e6" },
-    ".cm-cursor": { borderLeftColor: "#e6e6e6" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "#264f78" },
-    ".cm-gutters": { background: "#1e1e1e", color: "#6e7681", border: "none" },
-    ".cm-activeLine, .cm-activeLineGutter": { background: "#2a2d2e" },
+    // One Dark's editor text is softer than the app's; the syntax colours below come from the same theme.
+    ".cm-content": { color: "#acb2be", caretColor: "var(--accent)" },
+    ".cm-cursor": { borderLeftColor: "var(--accent)" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "#74ade83d" },
+    ".cm-gutters": { background: "var(--bg)", color: "#636b78", border: "none" },
+    ".cm-activeLine, .cm-activeLineGutter": { background: "#2f343ebf" },
   },
   { dark: true },
 );

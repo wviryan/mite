@@ -55,7 +55,7 @@ export function markedLines(state: EditorView["state"]): [number, Kind][] {
   return lines;
 }
 
-const triangle = { content: '""', position: "absolute", left: "0", border: "4px solid transparent", borderLeftColor: "#f48771" };
+const triangle = { content: '""', position: "absolute", left: "0", border: "4px solid transparent", borderLeftColor: "var(--error)" };
 
 /** A bar beside added and changed lines and a triangle where lines were deleted. */
 export const diffGutter = [
@@ -64,8 +64,8 @@ export const diffGutter = [
   EditorView.baseTheme({
     ".cm-diffGutter": { width: "3px" },
     ".cm-diffGutter .cm-gutterElement": { position: "relative" },
-    ".cm-diffGutter .cm-diff-added": { background: "#73c991" },
-    ".cm-diffGutter .cm-diff-changed": { background: "#e2c08d" },
+    ".cm-diffGutter .cm-diff-added": { background: "var(--added)" },
+    ".cm-diffGutter .cm-diff-changed": { background: "var(--modified)" },
     ".cm-diff-deleted::after": { ...triangle, top: "-4px" },
     ".cm-diff-deletedBelow::after": { ...triangle, bottom: "-4px" },
   }),

@@ -46,7 +46,7 @@
     padding: 0 8px;
     font-size: 13px;
     color: var(--dim);
-    background: var(--panel);
+    background: var(--status);
     border-top: 1px solid var(--border);
     user-select: none;
   }

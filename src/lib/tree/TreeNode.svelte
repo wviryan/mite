@@ -105,15 +105,15 @@
   }
 
   .ignored {
-    color: #7a7a7a;
+    color: var(--muted);
   }
 
   .added {
-    color: #73c991;
+    color: var(--added);
   }
 
   .modified {
-    color: #e2c08d;
+    color: var(--modified);
   }
 
   .deleted {
@@ -125,7 +125,7 @@
   }
 
   button.active {
-    background: #37373d;
+    background: var(--selection);
   }
 
   /* One indent guide per level, under the chevron of each folder above. */

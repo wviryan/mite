@@ -166,7 +166,7 @@
 
   .folder {
     overflow: hidden;
-    color: #7f7f7f;
+    color: var(--muted);
     text-overflow: ellipsis;
   }
 </style>

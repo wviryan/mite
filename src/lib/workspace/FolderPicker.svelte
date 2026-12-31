@@ -188,7 +188,7 @@
     grid-column: 1 / -1;
     overflow: hidden;
     font-size: 11px;
-    color: #7f7f7f;
+    color: var(--muted);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

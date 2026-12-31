@@ -109,19 +109,24 @@
 
 <style>
   :global(:root) {
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%239d9d9d'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a9afbc'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
     --ui: "IBM Plex Sans", system-ui, sans-serif;
     --mono: "Lilex", ui-monospace, Menlo, monospace;
-    --bg: #1e1e1e;
-    --panel: #252526;
-    --border: #303031;
-    --control-border: #3c3c3d;
-    --text: #e6e6e6;
-    --dim: #9d9d9d;
-    --hover: #2a2d2e;
-    --selection: #04395e;
-    --accent: #4c9aff;
-    --error: #f48771;
+    /* Zed's One Dark. */
+    --bg: #282c33;
+    --panel: #2f343e;
+    --status: #3b414d;
+    --border: #363c46;
+    --control-border: #464b57;
+    --text: #dce0e5;
+    --dim: #a9afbc;
+    --muted: #878a98;
+    --hover: #363c46;
+    --selection: #454a56;
+    --accent: #74ade8;
+    --added: #a1c181;
+    --modified: #dec184;
+    --error: #d07277;
     color-scheme: dark;
     accent-color: var(--accent);
   }
@@ -189,6 +194,7 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
     border-right: 1px solid var(--border);
+    background: var(--panel);
   }
 
   .tree {
