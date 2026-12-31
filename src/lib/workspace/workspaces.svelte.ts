@@ -29,8 +29,8 @@ export function filterCommits(commits: BaseCommit[], query: string): BaseCommit[
   );
 }
 
-/** A local branch, or with `remote` one only on that remote; `worktree` when another worktree has it checked out. */
-export type Branch = { name: string; remote: string | null; current: boolean; worktree: boolean };
+/** A local branch, or with `remote` one only on that remote; `worktree` is the folder of another worktree holding it. */
+export type Branch = { name: string; remote: string | null; current: boolean; worktree: string | null };
 
 /** A branch as git names it, a remote one prefixed by its remote. */
 export function branchLabel({ name, remote }: Branch): string {
@@ -227,6 +227,12 @@ export class Workspaces {
   open(root: string) {
     if (!this.list.some((workspace) => workspace.root === root)) this.list.push(new Workspace(root));
     this.activeRoot = root;
+  }
+
+  /** Checks out `branch` in `workspace`; one another worktree holds opens that worktree's folder instead. */
+  async switchBranch(workspace: Workspace, branch: Branch) {
+    if (branch.worktree) this.open(branch.worktree);
+    else await workspace.switchBranch(branch);
   }
 
   /** Tabs with unsaved edits across every open folder. */

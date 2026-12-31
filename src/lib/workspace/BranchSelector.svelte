@@ -2,7 +2,14 @@
   import BranchLabel from "./BranchLabel.svelte";
   import FilterPopup from "./FilterPopup.svelte";
   import { folderStatus } from "./FolderPicker.svelte";
-  import { branchLabel, filterBranches, type Branch, type BranchInfo, type Workspace } from "./workspaces.svelte";
+  import {
+    branchLabel,
+    filterBranches,
+    workspaces,
+    type Branch,
+    type BranchInfo,
+    type Workspace,
+  } from "./workspaces.svelte";
 
   // The checked-out branch, switched from a list of the folder's branches.
   let { workspace, info }: { workspace: Workspace; info: BranchInfo } = $props();
@@ -30,7 +37,7 @@
 
   async function switchTo(branch: Branch) {
     try {
-      await workspace.switchBranch(branch);
+      await workspaces.switchBranch(workspace, branch);
       folderStatus.error = "";
     } catch (error) {
       folderStatus.error = String(error);

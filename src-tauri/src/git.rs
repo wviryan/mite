@@ -71,7 +71,8 @@ pub struct Branch {
     name: String,
     remote: Option<String>,
     current: bool,
-    worktree: bool,
+    /// The folder of another worktree that has this branch checked out, canonical to match opened folders.
+    worktree: Option<PathBuf>,
 }
 
 /// The local and remote branches of the repository holding `path`, newest commit first; a remote one is left out
@@ -108,7 +109,8 @@ fn parse_branch(line: &str) -> Option<Branch> {
         return None;
     }
     let current = head == "*";
-    Some(Branch { name: name.to_owned(), remote, current, worktree: !current && !worktree.is_empty() })
+    let worktree = if current || worktree.is_empty() { None } else { Path::new(worktree).canonicalize().ok() };
+    Some(Branch { name: name.to_owned(), remote, current, worktree })
 }
 
 /// Fetches every remote of the repository holding `path`, dropping refs of branches deleted there.
@@ -319,7 +321,7 @@ pub(crate) mod tests {
     }
 
     fn branch(name: &str, remote: Option<&str>) -> Branch {
-        Branch { name: name.into(), remote: remote.map(String::from), current: false, worktree: false }
+        Branch { name: name.into(), remote: remote.map(String::from), current: false, worktree: None }
     }
 
     #[test]
@@ -356,7 +358,8 @@ pub(crate) mod tests {
 
         let branches = list_branches(dir.path()).unwrap();
 
-        assert!(branches.contains(&Branch { worktree: true, ..branch("main", None) }));
+        let held = Branch { worktree: Some(linked.path().canonicalize().unwrap()), ..branch("main", None) };
+        assert!(branches.contains(&held));
         assert!(branches.contains(&Branch { current: true, ..branch("feature", None) }));
     }
 
