@@ -71,7 +71,7 @@ test("the font is one of the listed ones, else the default with a report", async
   expect(invoke).toHaveBeenLastCalledWith("set_override", { file: "settings", key: "code.font", value: "Monaco" });
 });
 
-test("a change in the config dir reloads settings and shortcuts, but not while a shortcut is recorded", async () => {
+test("a change to the settings or shortcuts file reloads both, but not while a shortcut is recorded", async () => {
   await watchConfig();
   expect(invoke).toHaveBeenCalledWith("watch", expect.objectContaining({ path: "/config" }));
   vi.mocked(invoke).mockClear();
@@ -84,6 +84,21 @@ test("a change in the config dir reloads settings and shortcuts, but not while a
   onChange(["/config/settings.json"]);
   expect(invoke).toHaveBeenCalledWith("load_settings");
   expect(invoke).toHaveBeenCalledWith("load_keymap");
+});
+
+test("only the settings and shortcuts files, or a rescan of the config dir, cause a reload", async () => {
+  await watchConfig();
+  vi.mocked(invoke).mockClear();
+
+  onChange(["/config/session.json", "/config/session.json.tmp"]);
+  expect(invoke).not.toHaveBeenCalled();
+
+  for (const path of ["/config/settings.json", "/config/keybindings.json", "/config"]) {
+    onChange(["/config/session.json", path]);
+    expect(invoke, path).toHaveBeenCalledWith("load_settings");
+    expect(invoke, path).toHaveBeenCalledWith("load_keymap");
+    vi.mocked(invoke).mockClear();
+  }
 });
 
 test("shortcuts don't run while one is recorded", () => {
