@@ -99,6 +99,13 @@
     workspace.refreshChanges().catch((error) => (folderStatus.error = `Changes of ${workspace.root}: ${error}`));
   });
 
+  let watchId = $state<number>();
+
+  // The watcher skips build output, except what is on screen here.
+  $effect(() => {
+    if (watchId !== undefined) invoke("keep_watched", { id: watchId, paths: workspace.shownPaths });
+  });
+
   // Watches the folder while its tree is mounted, i.e. while the folder is open; changes refresh the tree,
   // open tabs, the branch label and the git colors.
   $effect(() => {
@@ -113,10 +120,12 @@
     };
     let id: number | undefined;
     let closed = false;
+    watchId = undefined;
     invoke<number>("watch", { path: watched.root, onChange })
       .then((started) => {
         id = started;
         if (closed) invoke("unwatch", { id });
+        else watchId = id;
       })
       .catch((error) => (folderStatus.error = `Watching ${watched.root}: ${error}`));
     return () => {

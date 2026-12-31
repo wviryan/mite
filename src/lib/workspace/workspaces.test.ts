@@ -294,3 +294,12 @@ test("only the workspace being fetched counts as fetching, until the fetch ends 
   await expect(fetch).rejects.toBe("no route");
   expect(workspace.fetching).toBe(false);
 });
+
+test("the watched paths are the expanded folders and the open tabs", () => {
+  const workspace = new Workspace("/a");
+  workspace.tree.toggleOpen("/a/target");
+
+  workspace.tabs.open("/a/node_modules/x.js", EditorState.create({ doc: "" }));
+
+  expect(workspace.shownPaths).toEqual(["/a", "/a/target", "/a/node_modules/x.js"]);
+});
