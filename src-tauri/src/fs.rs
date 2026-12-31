@@ -1,7 +1,11 @@
 use std::collections::HashSet;
-use std::path::Path;
+use std::fs::File;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use trash::TrashContext;
+use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
 use crate::git::{git, inside_work_tree};
 
@@ -66,6 +70,41 @@ pub fn write_file(path: &Path, contents: &str) -> Result<(), String> {
     std::fs::write(path, contents).map_err(|e| e.to_string())
 }
 
+/// Creates an empty file, refusing to replace an existing one.
+#[tauri::command]
+pub fn create_file(path: &Path) -> Result<(), String> {
+    File::create_new(path).map(drop).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_dir(path: &Path) -> Result<(), String> {
+    std::fs::create_dir(path).map_err(|e| e.to_string())
+}
+
+/// Renames or moves `from` to `to`, refusing to replace anything already there.
+#[tauri::command]
+pub fn rename_path(from: &Path, to: &Path) -> Result<(), String> {
+    if to != from && to.starts_with(from) {
+        return Err("cannot move a folder into itself".into());
+    }
+    if let Ok(target) = to.symlink_metadata() {
+        let source = from.symlink_metadata().map_err(|e| e.to_string())?;
+        // On a case-insensitive disk, a case-only rename finds `from` itself at `to`.
+        if (source.dev(), source.ino()) != (target.dev(), target.ino()) {
+            return Err(format!("{} already exists", to.display()));
+        }
+    }
+    std::fs::rename(from, to).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), String> {
+    let mut trash = TrashContext::new();
+    // The default method drives Finder, which needs the user to grant mite automation access.
+    trash.set_delete_method(DeleteMethod::NsFileManager);
+    trash.delete_all(paths).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -125,5 +164,51 @@ pub(crate) mod tests {
         let dir = folder(&[(".gitignore", "*.log\n"), ("app.log", "")]);
 
         assert_eq!(listed(dir.path()), [(".gitignore".to_string(), false), ("app.log".to_string(), false)]);
+    }
+
+    #[test]
+    fn create_refuses_an_existing_file() {
+        let dir = folder(&[("a.txt", "kept")]);
+
+        assert!(create_file(&dir.path().join("a.txt")).is_err());
+        assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "kept");
+    }
+
+    #[test]
+    fn rename_refuses_an_existing_target_and_leaves_both_untouched() {
+        let dir = folder(&[("a.txt", "a"), ("b.txt", "b")]);
+
+        assert!(rename_path(&dir.path().join("a.txt"), &dir.path().join("b.txt")).is_err());
+        assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "a");
+        assert_eq!(fs::read_to_string(dir.path().join("b.txt")).unwrap(), "b");
+    }
+
+    #[test]
+    fn rename_changes_only_the_case_of_a_name() {
+        let dir = folder(&[("a.txt", "")]);
+
+        rename_path(&dir.path().join("a.txt"), &dir.path().join("A.txt")).unwrap();
+
+        assert_eq!(names(dir.path()), ["A.txt"]);
+    }
+
+    #[test]
+    fn rename_refuses_to_move_a_folder_into_its_own_child() {
+        let dir = folder(&[("a/b/x", "")]);
+
+        let refused = rename_path(&dir.path().join("a"), &dir.path().join("a/b/a"));
+
+        assert_eq!(refused.unwrap_err(), "cannot move a folder into itself");
+        assert!(dir.path().join("a/b/x").exists());
+    }
+
+    #[test]
+    fn rename_moves_into_another_folder() {
+        let dir = folder(&[("a.txt", "a"), ("sub/x", "")]);
+
+        rename_path(&dir.path().join("a.txt"), &dir.path().join("sub/a.txt")).unwrap();
+
+        assert_eq!(fs::read_to_string(dir.path().join("sub/a.txt")).unwrap(), "a");
+        assert!(!dir.path().join("a.txt").exists());
     }
 }
