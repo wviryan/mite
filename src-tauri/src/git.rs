@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -271,8 +271,11 @@ pub(crate) fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, Stri
     let stdin = stdin.to_owned();
     let writer = std::thread::spawn(move || pipe.write_all(stdin.as_bytes()));
     let out = child.wait_with_output().map_err(|e| format!("git: {e}"))?;
-    writer.join().expect("stdin writer panicked").map_err(|e| format!("git: {e}"))?;
-    Ok(out)
+    match writer.join().expect("stdin writer panicked") {
+        // Git exited without reading all of it: its own status and output say why.
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => Err(format!("git: {e}")),
+        _ => Ok(out),
+    }
 }
 
 #[cfg(test)]
@@ -286,6 +289,17 @@ pub(crate) mod tests {
 
     fn worktree(path: &Path, branch: Option<&str>) -> Worktree {
         Worktree { path: path.canonicalize().unwrap(), branch: branch.map(String::from) }
+    }
+
+    #[test]
+    fn reports_gits_own_result_when_it_exits_without_reading_all_of_stdin() {
+        let dir = tempfile::tempdir().unwrap();
+        // Far more than a pipe holds, so the write is still going when git exits outside a repository.
+        let paths = "file\0".repeat(200_000);
+
+        let out = git(dir.path(), &["check-ignore", "--stdin", "-z"], &paths).unwrap();
+
+        assert!(!out.status.success());
     }
 
     #[test]
