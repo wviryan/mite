@@ -11,7 +11,7 @@ import { fontStack, screen, settings } from "../settings/settings.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
-import { isDirty, type Tab, type Tabs } from "./tabs.svelte";
+import { isDirty, lineEnding, type Tab, type Tabs } from "./tabs.svelte";
 import { type Unsaved, unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
 /** The last failed open or save, shown under the editor until the next one succeeds. */
@@ -83,7 +83,8 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
     const marks = deleted ? readOnly : diffGutter;
     const configured = fromSettings.of(settingsExtensions());
     const extensions = [editorSetup, marks, darkTheme, highlighting, language ?? [], configured];
-    workspace.tabs.open(path, EditorState.create({ doc, extensions }), deleted, preview);
+    const state = EditorState.create({ doc, extensions });
+    workspace.tabs.open(path, state, deleted, preview, lineEnding(doc));
     if (!deleted) void loadBase(workspace, path);
   });
 }
@@ -209,7 +210,7 @@ async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
 async function save(tabs: Tabs, tab: Tab) {
   const { path } = tab;
   const doc = tab.state.doc;
-  await invoke("write_file", { path, contents: doc.toString() });
+  await invoke("write_file", { path, contents: doc.sliceString(0, doc.length, tab.eol) });
   tabs.markSaved(path, doc);
 }
 
