@@ -1,6 +1,6 @@
 <script lang="ts">
-  import BasePicker from "./BasePicker.svelte";
-  import { baseLabel, type Workspace } from "./workspaces.svelte";
+  import FilterPopup from "./FilterPopup.svelte";
+  import { baseLabel, filterCommits, type Workspace } from "./workspaces.svelte";
 
   // The commit the folder's tree colors and gutter marks compare against.
   let { workspace }: { workspace: Workspace } = $props();
@@ -31,7 +31,16 @@
     onclick={() => (open = true)}>{shown}</button
   >
   {#if open}
-    <BasePicker {workspace} onclose={() => (open = false)} />
+    <FilterPopup
+      items={workspace.commits}
+      key={(commit) => commit.hash}
+      label={baseLabel}
+      chosen={(commit) => commit.hash === workspace.selectedBase?.hash}
+      filter={filterCommits}
+      placeholder="Filter commits"
+      onpick={(commit) => workspace.chooseBase(commit)}
+      onclose={() => (open = false)}
+    />
   {/if}
 </span>
 

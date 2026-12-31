@@ -1,19 +1,44 @@
-<script lang="ts">
-  import { type BaseCommit, baseLabel, filterCommits, type Workspace } from "./workspaces.svelte";
-
-  // The popup above the status bar that picks the folder's diff base.
-  let { workspace, onclose }: { workspace: Workspace; onclose: () => void } = $props();
+<script lang="ts" generics="T">
+  // A popup above the status bar: a list narrowed by a filter field, one item picked.
+  let {
+    items,
+    key,
+    label,
+    chosen,
+    filter,
+    note,
+    placeholder,
+    onpick,
+    onclose,
+  }: {
+    items: T[];
+    key: (item: T) => string;
+    label: (item: T) => string;
+    /** Whether the item is the current choice, shown checked. */
+    chosen: (item: T) => boolean;
+    filter: (items: T[], query: string) => T[];
+    /** Dim text after the label. */
+    note?: (item: T) => string;
+    placeholder: string;
+    onpick: (item: T) => void;
+    onclose: () => void;
+  } = $props();
 
   let input = $state<HTMLInputElement>();
   let list = $state<HTMLElement>();
   let panel = $state<HTMLElement>();
   let query = $state("");
-  /** The highlighted commit, by hash: the list shifts when HEAD moves. Starts on the base, so Enter keeps it. */
-  let selected = $state(workspace.selectedBase?.hash);
-  const matches = $derived(filterCommits(workspace.commits, query));
-  const index = $derived(matches.findIndex((commit) => commit.hash === selected));
+  /** The highlighted item, by key: the list can shift while open. Starts on the choice, so Enter keeps it. */
+  let selected = $state(initial());
+  const matches = $derived(filter(items, query));
+  const index = $derived(matches.findIndex((item) => key(item) === selected));
   /** What had focus before the popup, to give it back. */
   const returnTo = document.activeElement;
+
+  function initial() {
+    const item = items.find(chosen);
+    return item === undefined ? undefined : key(item);
+  }
 
   $effect(() => input?.focus());
 
@@ -26,8 +51,8 @@
     if (returnTo instanceof HTMLElement) returnTo.focus();
   }
 
-  function pick(commit: BaseCommit) {
-    workspace.chooseBase(commit);
+  function pick(item: T) {
+    onpick(item);
     close();
   }
 
@@ -38,9 +63,10 @@
     else if (step) {
       // With nothing highlighted, stepping up starts at the last one.
       const from = index < 0 && step < 0 ? 0 : index;
-      selected = matches[(from + step + matches.length) % matches.length]?.hash;
+      const next = matches[(from + step + matches.length) % matches.length];
+      selected = next === undefined ? undefined : key(next);
     } else if (event.key === "Enter") {
-      if (matches[index]) pick(matches[index]);
+      if (index >= 0) pick(matches[index]);
     } else return;
     event.preventDefault();
   }
@@ -57,19 +83,19 @@
   <input
     bind:this={input}
     bind:value={query}
-    oninput={() => (selected = matches[0]?.hash)}
-    placeholder="Filter commits"
+    oninput={() => (selected = matches.length ? key(matches[0]) : undefined)}
+    {placeholder}
     spellcheck="false"
     autocomplete="off"
     autocapitalize="off"
   />
   <ul role="listbox" bind:this={list}>
-    {#each matches as commit (commit.hash)}
-      {const chosen = $derived(commit.hash === workspace.selectedBase?.hash)}
+    {#each matches as item (key(item))}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <li role="option" aria-selected={commit.hash === selected} title={baseLabel(commit)} onclick={() => pick(commit)}>
-        <span class="check">{chosen ? "✓" : ""}</span>
-        <span class="label">{baseLabel(commit)}</span>
+      <li role="option" aria-selected={key(item) === selected} title={label(item)} onclick={() => pick(item)}>
+        <span class="check">{chosen(item) ? "✓" : ""}</span>
+        <span class="label">{label(item)}</span>
+        {#if note}<span class="note">{note(item)}</span>{/if}
       </li>
     {/each}
   </ul>
@@ -145,5 +171,10 @@
   .label {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .note {
+    flex: none;
+    opacity: 0.6;
   }
 </style>
