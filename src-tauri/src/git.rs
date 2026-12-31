@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -64,6 +64,51 @@ pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, String> {
     let Some(head) = output(path, &["rev-parse", "--short", "HEAD"])? else { return Ok(None) };
     let branch = output(path, &["symbolic-ref", "--short", "-q", "HEAD"])?;
     Ok(Some(BranchInfo { branch, head }))
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Branch {
+    name: String,
+    remote: Option<String>,
+    current: bool,
+    worktree: bool,
+}
+
+/// The local and remote branches of the repository holding `path`, newest commit first; a remote one is left out
+/// when a local one has its name. Outside a git work tree the list is empty.
+#[tauri::command]
+pub fn list_branches(path: &Path) -> Result<Vec<Branch>, String> {
+    if !inside_work_tree(path)? {
+        return Ok(Vec::new());
+    }
+    let format = "--format=%(refname)%00%(HEAD)%00%(worktreepath)";
+    let out = list(path, &["for-each-ref", "--sort=-committerdate", format, "refs/heads", "refs/remotes"])?;
+    Ok(parse_branches(&out))
+}
+
+fn parse_branches(refs: &str) -> Vec<Branch> {
+    let mut branches: Vec<Branch> = refs.lines().filter_map(parse_branch).collect();
+    let local: HashSet<String> = branches.iter().filter(|b| b.remote.is_none()).map(|b| b.name.clone()).collect();
+    branches.retain(|b| b.remote.is_none() || !local.contains(&b.name));
+    branches
+}
+
+/// Parses one `refname NUL HEAD-mark NUL worktree-path` line; a remote's `HEAD` pointer is no branch.
+fn parse_branch(line: &str) -> Option<Branch> {
+    let mut fields = line.splitn(3, '\0');
+    let (refname, head, worktree) = (fields.next()?, fields.next()?, fields.next()?);
+    let (remote, name) = match refname.strip_prefix("refs/heads/") {
+        Some(name) => (None, name),
+        None => {
+            let (remote, name) = refname.strip_prefix("refs/remotes/")?.split_once('/')?;
+            (Some(remote.to_owned()), name)
+        }
+    };
+    if remote.is_some() && name == "HEAD" {
+        return None;
+    }
+    let current = head == "*";
+    Some(Branch { name: name.to_owned(), remote, current, worktree: !current && !worktree.is_empty() })
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -238,6 +283,55 @@ pub(crate) mod tests {
         run(repo, &["switch", "-q", "-c", "feature"]);
         commit(repo, "three");
         dir
+    }
+
+    fn branch(name: &str, remote: Option<&str>) -> Branch {
+        Branch { name: name.into(), remote: remote.map(String::from), current: false, worktree: false }
+    }
+
+    #[test]
+    fn lists_branches_newest_first_with_a_local_one_hiding_its_remote_twin() {
+        let source = branches();
+        run(source.path(), &["switch", "-q", "-c", "aged"]);
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(source.path())
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "old"])
+            .env("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")
+            .status();
+        assert!(status.unwrap().success());
+        run(source.path(), &["switch", "-q", "feature"]);
+        let clone = tempfile::tempdir().unwrap();
+        run(source.path(), &["clone", "-q", ".", clone.path().to_str().unwrap()]);
+
+        // `origin/HEAD` and `origin/feature` are left out.
+        assert_eq!(
+            list_branches(clone.path()).unwrap(),
+            [
+                Branch { current: true, ..branch("feature", None) },
+                branch("main", Some("origin")),
+                branch("aged", Some("origin")),
+            ]
+        );
+    }
+
+    #[test]
+    fn marks_a_branch_another_worktree_holds() {
+        let dir = branches();
+        let linked = tempfile::tempdir().unwrap();
+        run(dir.path(), &["worktree", "add", "-q", linked.path().to_str().unwrap(), "main"]);
+
+        let branches = list_branches(dir.path()).unwrap();
+
+        assert!(branches.contains(&Branch { worktree: true, ..branch("main", None) }));
+        assert!(branches.contains(&Branch { current: true, ..branch("feature", None) }));
+    }
+
+    #[test]
+    fn lists_no_branches_outside_a_git_repository() {
+        let dir = tempfile::tempdir().unwrap();
+
+        assert_eq!(list_branches(dir.path()).unwrap(), []);
     }
 
     #[test]

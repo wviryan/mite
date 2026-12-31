@@ -65,6 +65,7 @@ pub fn run() {
             git::changes,
             git::base_text,
             git::base_commits,
+            git::list_branches,
             worktree::create_worktree,
             pty::pty_spawn,
             pty::pty_write,
