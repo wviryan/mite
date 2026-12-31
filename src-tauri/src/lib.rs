@@ -36,6 +36,7 @@ pub fn run() {
             root::pick_folder,
             dialog::ask_unsaved,
             dialog::ask_reload,
+            dialog::ask_overwrite,
             dialog::ask_replace,
             dialog::ask_large,
             config::load_keymap,

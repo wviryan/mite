@@ -8,6 +8,7 @@ const RELOAD: &str = "Reload";
 const KEEP: &str = "Keep mine";
 const REPLACE: &str = "Replace";
 const OPEN: &str = "Open";
+const OVERWRITE: &str = "Overwrite";
 
 /// Asks whether to save the unsaved files `names` before closing them: "save", "discard" or "cancel".
 /// Async because the blocking dialog must stay off the main thread.
@@ -34,6 +35,19 @@ pub async fn ask_reload(app: AppHandle, name: String) -> bool {
         .buttons(MessageDialogButtons::OkCancelCustom(RELOAD.into(), KEEP.into()))
         .blocking_show_with_result();
     picked(&result, RELOAD)
+}
+
+/// Asks before saving over `name`, which changed on disk and couldn't be reread; false writes nothing.
+#[tauri::command]
+pub async fn ask_overwrite(app: AppHandle, name: String) -> bool {
+    let result = app
+        .dialog()
+        .message(format!("{name} changed on disk and couldn't be reread. Overwrite it with your text?"))
+        .title("File changed on disk")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(OVERWRITE.into(), CANCEL.into()))
+        .blocking_show_with_result();
+    picked(&result, OVERWRITE)
 }
 
 /// Asks before opening `name`, large enough to slow the editor; false leaves it closed.
