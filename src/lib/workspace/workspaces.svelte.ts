@@ -63,6 +63,9 @@ export class Workspace {
   base = $state<BaseChoice>({ kind: "head" });
   commits = $state<BaseCommit[]>([]);
   private commitsCalls = 0;
+  /** Files opened so far, and committed-text reads per file: a reply overtaken by a later one is dropped. */
+  opens = 0;
+  readonly baseCalls = new Map<string, number>();
   /** The files under the root changed since the diff base; empty outside a git repository or before its first commit. */
   changes = $state<Map<string, Change>>(new Map());
   /** Set when `changes` may be outdated; the folder's tree rereads them once the folder is focused. */

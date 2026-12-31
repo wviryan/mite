@@ -128,3 +128,99 @@ test("a file gone from disk closes its clean tab; an edited or merely unreadable
     ["/a/locked", null],
   ]);
 });
+
+// Rust commands run off the main thread, so their replies can overtake each other.
+
+test("a save waits for the one before it, so two writes never mix in the file", async () => {
+  workspaces.open("/w");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/w/x", EditorState.create({ doc: "one" }));
+  const written: string[] = [];
+  const finish: (() => void)[] = [];
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command !== "write_file") return Promise.resolve(null);
+    written.push((args as { contents: string }).contents);
+    return new Promise<void>((resolve) => finish.push(resolve));
+  });
+
+  runCommand("file.save");
+  workspace.tabs.edit("/w/x", "two");
+  runCommand("file.save");
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(written).toEqual(["one"]);
+
+  finish[0]();
+  await vi.waitFor(() => expect(written).toEqual(["one", "two"]));
+  finish[1]();
+  await vi.waitFor(() => expect(workspace.tabs.active!.saved?.toString()).toBe("two"));
+});
+
+test.each(["starts before", "starts during"])("a reload never takes text from a save that %s its read", async (order) => {
+  workspaces.open(`/r ${order}`);
+  const workspace = workspaces.active!;
+  const path = `${workspace.root}/x`;
+  workspace.tabs.open(path, EditorState.create({ doc: "old" }));
+  workspace.tabs.markSaved(path, workspace.tabs.active!.state.doc);
+  workspace.tabs.edit(path, "new");
+  let disk = "old";
+  let finishWrite = () => {};
+  const commands: string[] = [];
+  const save = () => runCommand("file.save");
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    if (command === "write_file") {
+      // A write truncates the file before it fills it again.
+      disk = "";
+      await new Promise<void>((resolve) => (finishWrite = resolve));
+      disk = "new";
+    }
+    if (command === "read_file") {
+      if (order === "starts during" && !commands.includes("write_file")) save();
+      await Promise.resolve();
+      return disk;
+    }
+  });
+
+  if (order === "starts before") save();
+  reloadChanged(workspace, [path]);
+  await new Promise((resolve) => setTimeout(resolve));
+  finishWrite();
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(commands).not.toContain("ask_reload");
+  expect(workspace.tabs.active!.saved?.toString()).toBe("new");
+});
+
+test("gutter marks ignore a committed text that arrives after a newer one", async () => {
+  const workspace = new Workspace("/g");
+  let late = (_: string) => {};
+  let calls = 0;
+  vi.mocked(invoke).mockImplementation((command) => {
+    if (command !== "base_text") return Promise.resolve("one\ntwo\n");
+    return ++calls === 1 ? new Promise<string>((resolve) => (late = resolve)) : Promise.resolve("one\ntwo\n");
+  });
+
+  await openFile(workspace, "/g/x");
+  await refreshBases(workspace);
+  late("one\n");
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(markedLines(workspace.tabs.active!.state)).toEqual([]);
+});
+
+test("a preview that loads after a later click was opened is dropped", async () => {
+  const workspace = new Workspace("/p");
+  let finishSlow = (_: string) => {};
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command === "base_text") return Promise.resolve(null);
+    if ((args as { path: string }).path !== "/p/slow") return Promise.resolve("text\n");
+    return new Promise<string>((resolve) => (finishSlow = resolve));
+  });
+
+  const slow = openFile(workspace, "/p/slow", undefined, true);
+  await openFile(workspace, "/p/fast", undefined, true);
+  finishSlow("text\n");
+  await slow;
+
+  expect(workspace.tabs.list.map((tab) => tab.path)).toEqual(["/p/fast"]);
+});
