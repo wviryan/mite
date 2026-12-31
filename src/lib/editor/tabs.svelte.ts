@@ -5,7 +5,8 @@ import { setBase } from "./gutter";
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
  *  holds the committed text of a deleted file: it never changes and is never unsaved. The next preview tab replaces
- *  a `preview` one, so an edit or save, which gives it something to lose, ends the preview. */
+ *  a `preview` one, so an edit or save, which gives it something to lose, ends the preview. The editor text breaks
+ *  lines with "\n" alone; `eol` is the file's own line ending, written back on save. */
 export type Tab = {
   path: string;
   state: EditorState;
@@ -13,7 +14,17 @@ export type Tab = {
   reveal?: boolean;
   deleted?: boolean;
   preview?: boolean;
+  eol: LineEnding;
 };
+
+export type LineEnding = "\n" | "\r\n";
+
+/** The ending most lines of `text` have, so saving rewrites as few lines as possible. */
+export function lineEnding(text: string): LineEnding {
+  const breaks = text.split("\n").length - 1;
+  const crlf = text.split("\r\n").length - 1;
+  return crlf * 2 > breaks ? "\r\n" : "\n";
+}
 
 /** Open editor tabs; each keeps its own EditorState so undo history and cursor survive tab switches. */
 export class Tabs {
@@ -33,9 +44,9 @@ export class Tabs {
 
   /** Focuses the tab for `path`, adding it with `state` when it isn't open yet; a new preview tab takes the old
    *  one's place. Opening an open preview tab without `preview` keeps it. */
-  open(path: string, state: EditorState, deleted = false, preview = false) {
+  open(path: string, state: EditorState, deleted = false, preview = false, eol: LineEnding = "\n") {
     if (!this.find(path)) {
-      const tab = { path, state, saved: state.doc, deleted, preview };
+      const tab = { path, state, saved: state.doc, deleted, preview, eol };
       const old = preview ? this.list.findIndex((tab) => tab.preview) : -1;
       if (old < 0) this.list.push(tab);
       else this.list[old] = tab;
@@ -103,6 +114,7 @@ export class Tabs {
   reload(path: string, text: string): "conflict" | undefined {
     const tab = this.find(path);
     if (!tab) return;
+    tab.eol = lineEnding(text);
     const disk = tab.state.toText(text);
     if (tab.saved?.eq(disk)) return;
     if (tab.state.doc.eq(disk)) tab.saved = tab.state.doc;

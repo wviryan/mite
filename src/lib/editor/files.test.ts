@@ -128,3 +128,40 @@ test("a file gone from disk closes its clean tab; an edited or merely unreadable
     ["/a/locked", null],
   ]);
 });
+
+test("saving keeps the line ending most lines of the file have", async () => {
+  workspaces.open("/e");
+  const workspace = workspaces.active!;
+  const files: Record<string, string> = { "/e/crlf": "a\r\nb\r\n", "/e/stray": "a\nb\r\nc\n" };
+  const written: unknown[] = [];
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "write_file") written.push((args as { contents: string }).contents);
+    return command === "read_file" ? files[(args as { path: string }).path] : null;
+  });
+
+  for (const path of Object.keys(files)) {
+    await openFile(workspace, path);
+    runCommand("file.save");
+  }
+
+  await vi.waitFor(() => expect(written).toEqual(["a\r\nb\r\n", "a\nb\nc\n"]));
+});
+
+test("saving follows a line ending changed on disk", async () => {
+  workspaces.open("/f");
+  const workspace = workspaces.active!;
+  let disk = "a\n";
+  let written: unknown;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "write_file") written = (args as { contents: string }).contents;
+    return command === "read_file" ? disk : null;
+  });
+  await openFile(workspace, "/f/x");
+
+  disk = "a\r\n";
+  reloadChanged(workspace, ["/f/x"]);
+  await vi.waitFor(() => expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("read_file", { path: "/f/x" }));
+  runCommand("file.save");
+
+  await vi.waitFor(() => expect(written).toBe("a\r\n"));
+});
