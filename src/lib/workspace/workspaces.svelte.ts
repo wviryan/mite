@@ -60,6 +60,7 @@ export class Workspace {
   private branchCalls = 0;
   branches = $state<Branch[]>([]);
   private branchesCalls = 0;
+  fetching = $state(false);
   base = $state<BaseChoice>({ kind: "head" });
   commits = $state<BaseCommit[]>([]);
   private commitsCalls = 0;
@@ -117,8 +118,13 @@ export class Workspace {
 
   /** Fetches every remote, then rereads the branches. */
   async fetchBranches() {
-    await invoke("fetch_branches", { path: this.root });
-    await this.refreshBranches();
+    this.fetching = true;
+    try {
+      await invoke("fetch_branches", { path: this.root });
+      await this.refreshBranches();
+    } finally {
+      this.fetching = false;
+    }
   }
 
   /** Checks out `branch`, a remote one as a new local branch tracking it; git's refusal is thrown. */

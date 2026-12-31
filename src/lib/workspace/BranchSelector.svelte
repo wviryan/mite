@@ -21,28 +21,24 @@
     open = false;
   });
 
-  let fetching = $state(false);
-
   /** Lists the branches git already knows of; only the fetch button asks the remotes. */
   async function show() {
     open = true;
     try {
       await workspace.refreshBranches();
+      if (folderStatus.error.startsWith("Branches: ")) folderStatus.error = "";
     } catch (error) {
-      folderStatus.error = String(error);
+      folderStatus.error = `Branches: ${error}`;
     }
   }
 
   async function fetch() {
-    fetching = true;
     try {
       await workspace.fetchBranches();
       // Only an earlier fetch failure is this one's to clear.
       if (folderStatus.error.startsWith("Fetch: ")) folderStatus.error = "";
     } catch (error) {
       folderStatus.error = `Fetch: ${error}`;
-    } finally {
-      fetching = false;
     }
   }
 
@@ -77,7 +73,7 @@
     class="fetch"
     title="Fetch remotes"
     aria-label="Fetch remotes"
-    disabled={fetching}
+    disabled={workspace.fetching}
     onmousedown={(event) => event.preventDefault()}
     onclick={() => void fetch()}
   >

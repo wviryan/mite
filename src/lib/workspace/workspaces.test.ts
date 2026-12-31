@@ -252,3 +252,17 @@ test("stepping tabs walks the editor tabs, then the terminals, and wraps at both
   expect(visited(1)).toEqual(["/a/y", 1, 2, "/a/x"]);
   expect(visited(-1)).toEqual([2, 1, "/a/y", "/a/x"]);
 });
+
+test("only the workspace being fetched counts as fetching, until the fetch ends even in failure", async () => {
+  const workspace = new Workspace("/a");
+  const other = new Workspace("/b");
+  let failFetch!: (error: string) => void;
+  vi.mocked(invoke).mockImplementationOnce(() => new Promise((_, reject) => (failFetch = reject)));
+
+  const fetch = workspace.fetchBranches();
+  expect([workspace.fetching, other.fetching]).toEqual([true, false]);
+
+  failFetch("no route");
+  await expect(fetch).rejects.toBe("no route");
+  expect(workspace.fetching).toBe(false);
+});
