@@ -70,7 +70,7 @@ export class TreeState {
    *  the root. A row already being named stays. */
   startCreate(kind: "file" | "dir") {
     if (this.creating) return;
-    const picked = this.visible().filter((row) => this.selected.has(row.path));
+    const picked = this.selectedRows();
     const [row] = picked;
     let dir = this.root.path;
     if (picked.length === 1) dir = row.is_dir ? row.path : parentOf(row.path);
@@ -92,8 +92,8 @@ export class TreeState {
 
   /** Moves the selected files and folders on screen to the Trash and clears the selection; the root stays. */
   async trash() {
-    const picked = this.visible()
-      .filter((row) => this.selected.has(row.path) && row.path !== this.root.path && !row.deleted)
+    const picked = this.selectedRows()
+      .filter((row) => row.path !== this.root.path && !row.deleted)
       .map((row) => row.path);
     // A selected folder takes its contents along; trashing those again would fail.
     const paths = picked.filter((path) => !picked.some((dir) => path.startsWith(`${dir}/`)));
@@ -107,6 +107,27 @@ export class TreeState {
     this.selected.clear();
     this.selected.add(path);
     this.anchor = this.cursor = path;
+  }
+
+  /** Picks the right-clicked row: alone unless it is already selected; either way the cursor moves there. */
+  contextSelect(path: string) {
+    if (!this.selected.has(path)) return this.select(path);
+    this.cursor = path;
+  }
+
+  /** The selected rows on screen, in display order. */
+  selectedRows(): Entry[] {
+    return this.visible().filter((row) => this.selected.has(row.path));
+  }
+
+  /** The selected rows' paths, one per line; `relative` ones start at the root, which itself is ".". */
+  selectedPaths(relative: boolean): string {
+    const prefix = `${this.root.path}/`;
+    const shown = (path: string) =>
+      !relative ? path : path === this.root.path ? "." : path.slice(prefix.length);
+    return this.selectedRows()
+      .map((row) => shown(row.path))
+      .join("\n");
   }
 
   /** Adds `path` to the selection, or takes it out. */

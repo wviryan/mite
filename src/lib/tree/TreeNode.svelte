@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { iconFor } from "../icons/icons";
   import { folderStatus } from "../workspace/FolderPicker.svelte";
+  import { openMenu } from "./menu";
   import NameInput from "./NameInput.svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
@@ -56,6 +57,13 @@
     else onopen(entry.path);
   }
 
+  function contextMenu(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    workspace.tree.contextSelect(entry.path);
+    openMenu(workspace, entry).catch((e) => (folderStatus.error = String(e)));
+  }
+
   function rename(name: string | null) {
     folderStatus.error = "";
     workspace.tree.rename(name).catch((e) => (folderStatus.error = String(e)));
@@ -87,6 +95,7 @@
     ]}
     style:--depth={depth}
     onclick={renaming ? undefined : click}
+    oncontextmenu={renaming ? undefined : contextMenu}
   >
     <span class="chevron">
       {#if entry.is_dir}

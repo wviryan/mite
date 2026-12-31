@@ -62,10 +62,20 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
+  import { openMenu } from "./menu";
   import TreeNode from "./TreeNode.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
   let nav: HTMLElement;
+
+  /** The empty area's menu creates in the root, so nothing stays selected. Rows open their own menu; a name
+   *  being edited keeps the text menu. */
+  function contextMenu(event: MouseEvent) {
+    if (event.target instanceof HTMLInputElement) return;
+    event.preventDefault();
+    workspace.tree.selected.clear();
+    openMenu(workspace, null).catch((error) => (folderStatus.error = String(error)));
+  }
 
   // The offered bases follow HEAD; a base that moved makes the colors outdated.
   const head = $derived(workspace.branch?.head);
@@ -123,6 +133,7 @@
   onclickcapture={(event) => {
     if (!(event.target instanceof HTMLInputElement)) nav.focus({ preventScroll: true });
   }}
+  oncontextmenu={contextMenu}
   onfocusin={() => (workspace.tree.focused = true)}
   onfocusout={() => (workspace.tree.focused = false)}
 >

@@ -265,3 +265,25 @@ test("a cancelled, empty or slashed new name creates nothing", async () => {
   expect(invoke).not.toHaveBeenCalled();
   expect(w.tree.creating).toBeNull();
 });
+
+test("right-click outside the selection selects only that row, inside keeps the selection", () => {
+  const w = workspace();
+  w.tree.select("/a/src");
+  w.tree.toggle("/a/b.ts");
+
+  w.tree.contextSelect("/a/src");
+  expect(selected(w)).toEqual(["/a/b.ts", "/a/src"]);
+
+  w.tree.contextSelect("/a/out");
+  expect(selected(w)).toEqual(["/a/out"]);
+});
+
+test("selected paths are joined in display order, relative ones from the root", () => {
+  const w = workspace();
+  w.tree.select("/a/b.ts");
+  w.tree.toggle("/a");
+  w.tree.toggle("/a/src");
+
+  expect(w.tree.selectedPaths(false)).toBe("/a\n/a/src\n/a/b.ts");
+  expect(w.tree.selectedPaths(true)).toBe(".\nsrc\nb.ts");
+});
