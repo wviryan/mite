@@ -11,33 +11,53 @@
     workspace.selectedBase?.hash ?? (workspace.base.kind === "commit" ? workspace.base.hash : undefined),
   );
 
+  const shown = $derived(workspace.selectedBase ? label(workspace.selectedBase) : selected?.slice(0, 7));
+
   function choose(hash: string) {
     const commit = workspace.commits.find((commit) => commit.hash === hash);
     if (commit) workspace.chooseBase(commit);
   }
 </script>
 
-<select aria-label="Diff base" value={selected} onchange={(event) => choose(event.currentTarget.value)}>
-  {#each workspace.commits as commit (commit.hash)}
-    <option value={commit.hash}>{label(commit)}</option>
-  {/each}
-  {#if selected && !workspace.selectedBase}
-    <option value={selected}>{selected.slice(0, 7)}</option>
-  {/if}
-</select>
+<!-- A select is as wide as its longest entry, which would push the bar's middle off centre; so the chosen
+     entry's text is drawn here and the select lies invisibly on top. -->
+<span class="picker">
+  <span class="shown" aria-hidden="true">{shown}</span>
+  <select aria-label="Diff base" value={selected} onchange={(event) => choose(event.currentTarget.value)}>
+    {#each workspace.commits as commit (commit.hash)}
+      <option value={commit.hash}>{label(commit)}</option>
+    {/each}
+    {#if selected && !workspace.selectedBase}
+      <option value={selected}>{selected.slice(0, 7)}</option>
+    {/if}
+  </select>
+</span>
 
 <style>
-  select {
+  .picker {
+    position: relative;
     min-width: 0;
     max-width: 360px;
-    appearance: none;
-    padding: 0 14px 0 0;
-    border: 0;
-    border-radius: 0;
-    color: inherit;
-    font: inherit;
-    text-overflow: ellipsis;
-    /* The native arrows go with the native look; this chevron keeps it recognisable as a picker. */
+    padding-right: 14px;
+    /* The select draws nothing, so this chevron shows that the text is a picker. */
     background: var(--chevron) no-repeat right center;
+  }
+
+  .picker:focus-within {
+    outline: 1px solid var(--accent);
+  }
+
+  .shown {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
   }
 </style>
