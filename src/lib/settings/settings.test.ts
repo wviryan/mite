@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { dispatchKey, recording } from "../keys/bindings.svelte";
 import { register, runCommand } from "../keys/commands";
 import {
+  endRecording,
   loadSettings,
   passThrough,
   screen,
@@ -99,6 +100,23 @@ test("only the settings and shortcuts files, or a rescan of the config dir, caus
     expect(invoke, path).toHaveBeenCalledWith("load_keymap");
     vi.mocked(invoke).mockClear();
   }
+});
+
+test("a change made while a shortcut is recorded is loaded when recording ends, once", async () => {
+  await watchConfig();
+  recording.active = true;
+  onChange(["/config/settings.json"]);
+  vi.mocked(invoke).mockClear();
+
+  endRecording();
+  expect(recording.active).toBe(false);
+  expect(invoke).toHaveBeenCalledWith("load_settings");
+  expect(invoke).toHaveBeenCalledWith("load_keymap");
+
+  vi.mocked(invoke).mockClear();
+  recording.active = true;
+  endRecording();
+  expect(invoke).not.toHaveBeenCalled();
 });
 
 test("shortcuts don't run while one is recorded", () => {
