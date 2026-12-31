@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { Workspace } from "../workspace/workspaces.svelte";
 import type { Entry } from "./entry";
+import { dropDir } from "./tree.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -286,4 +287,46 @@ test("selected paths are joined in display order, relative ones from the root", 
 
   expect(w.tree.selectedPaths(false)).toBe("/a\n/a/src\n/a/b.ts");
   expect(w.tree.selectedPaths(true)).toBe(".\nsrc\nb.ts");
+});
+
+test("moving into a folder moves each file on disk, in order, and the selection follows", async () => {
+  const w = workspace();
+  w.tree.toggleOpen("/a/src");
+  w.tree.select("/a/src/main.ts");
+  w.tree.toggle("/a/b.ts");
+  vi.mocked(invoke).mockClear();
+
+  await w.tree.moveInto(["/a/src/main.ts", "/a/b.ts"], "/a/out");
+
+  expect(vi.mocked(invoke).mock.calls).toEqual([
+    ["rename_path", { from: "/a/src/main.ts", to: "/a/out/main.ts" }],
+    ["rename_path", { from: "/a/b.ts", to: "/a/out/b.ts" }],
+  ]);
+  expect(selected(w)).toEqual(["/a/out/b.ts", "/a/out/main.ts"]);
+});
+
+test("moving skips the root, rows inside a moved folder and rows already in the folder", async () => {
+  const w = workspace();
+  vi.mocked(invoke).mockClear();
+
+  await w.tree.moveInto(["/a", "/a/src", "/a/src/lib/x.ts", "/a/out/y.ts"], "/a/out");
+
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("rename_path", { from: "/a/src", to: "/a/out/src" });
+});
+
+test("moving stops at the first refused move, keeping the earlier ones", async () => {
+  const w = workspace();
+  w.tree.select("/a/b.ts");
+  vi.mocked(invoke).mockClear();
+  vi.mocked(invoke).mockResolvedValueOnce(undefined).mockRejectedValueOnce("exists");
+
+  await expect(w.tree.moveInto(["/a/b.ts", "/a/src/main.ts", "/a/src/lib"], "/a/out")).rejects.toBe("exists");
+
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(selected(w)).toEqual(["/a/out/b.ts"]);
+});
+
+test("a drop lands in a folder row itself, or in the folder holding a file row", () => {
+  expect(dropDir(entry("/a/src", true))).toBe("/a/src");
+  expect(dropDir(entry("/a/src/main.ts"))).toBe("/a/src");
 });

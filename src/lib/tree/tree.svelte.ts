@@ -95,11 +95,21 @@ export class TreeState {
     const picked = this.selectedRows()
       .filter((row) => row.path !== this.root.path && !row.deleted)
       .map((row) => row.path);
-    // A selected folder takes its contents along; trashing those again would fail.
-    const paths = picked.filter((path) => !picked.some((dir) => path.startsWith(`${dir}/`)));
+    const paths = outermost(picked);
     if (!paths.length) return;
     await invoke("trash_paths", { paths });
     this.selected.clear();
+  }
+
+  /** Moves the files and folders `paths` into the folder `dir`, in order, tabs and tree state following. The root,
+   *  rows already in `dir` and rows inside another moved folder stay; the first refused move stops the rest. */
+  async moveInto(paths: string[], dir: string) {
+    const moving = outermost(paths.filter((path) => path !== this.root.path));
+    for (const from of moving.filter((path) => parentOf(path) !== dir)) {
+      const to = childPath(dir, from.slice(from.lastIndexOf("/") + 1));
+      await invoke("rename_path", { from, to });
+      this.workspace.renamed(from, to);
+    }
   }
 
   /** Selects only `path`. */
@@ -195,6 +205,12 @@ export class TreeState {
 }
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+
+/** The folder a drop on `row` moves into: a folder row itself, else the folder holding the file. */
+export const dropDir = (row: Entry) => (row.is_dir ? row.path : parentOf(row.path));
+
+/** `paths` without those inside another of them: a folder takes its contents along, so acting on those again fails. */
+const outermost = (paths: string[]) => paths.filter((path) => !paths.some((dir) => path.startsWith(`${dir}/`)));
 
 /** The path of `name` directly in `dir`; a name holding a "/" is refused. */
 function childPath(dir: string, name: string): string {
