@@ -19,7 +19,7 @@ impl Worktree {
 
 /// The worktrees of the repository holding `path`, main one first; detached ones have no branch.
 /// Outside a git work tree the list is empty.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_worktrees(path: &Path) -> Result<Vec<Worktree>, String> {
     if !inside_work_tree(path)? {
         return Ok(Vec::new());
@@ -56,7 +56,7 @@ pub struct BranchInfo {
 
 /// The checked-out branch of the work tree at `path` (none when detached) and its short commit hash.
 /// Outside a git work tree, or before the first commit, there is none.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, String> {
     if !inside_work_tree(path)? {
         return Ok(None);
@@ -76,7 +76,7 @@ pub struct Branch {
 
 /// The local and remote branches of the repository holding `path`, newest commit first; a remote one is left out
 /// when a local one has its name. Outside a git work tree the list is empty.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_branches(path: &Path) -> Result<Vec<Branch>, String> {
     if !inside_work_tree(path)? {
         return Ok(Vec::new());
@@ -123,7 +123,7 @@ fn fetch(path: &Path) -> Result<(), String> {
 }
 
 /// Checks out the local branch `name`, or with `remote` a new local one tracking it; a refusal is git's own words.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn switch_branch(path: &Path, name: String, remote: Option<String>) -> Result<(), String> {
     match remote {
         Some(remote) => succeed(path, &["switch", "-q", "--track", &format!("{remote}/{name}")]),
@@ -148,7 +148,7 @@ pub struct BaseCommit {
 
 /// The commits the folder at `path` can compare against: the last 50, newest first, so HEAD leads.
 /// Outside a git work tree, or before the first commit, the list is empty.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn base_commits(path: &Path) -> Result<Vec<BaseCommit>, String> {
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", "HEAD"])?.is_none() {
         return Ok(Vec::new());
@@ -180,7 +180,7 @@ pub enum Change {
 
 /// How the files under `path` differ from the commit `base`, untracked ones counting as added; keys are spelled
 /// under `path`. Outside a git work tree, or when `base` names no commit, there is none.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, String> {
     let commit = format!("{base}^{{commit}}");
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", &commit])?.is_none() {
@@ -212,7 +212,7 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
 }
 
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, String> {
     let file = file.strip_prefix(path).map_err(|e| format!("{}: {e}", file.display()))?;
     let out = git(path, &["cat-file", "blob", &format!("{base}:./{}", file.display())], "")?;
