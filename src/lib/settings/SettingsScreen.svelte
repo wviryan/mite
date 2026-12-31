@@ -133,7 +133,7 @@
     {#each commandGroups as group (group.title)}
       <tbody>
         <tr>
-          <th colspan="4" scope="rowgroup"><h3>{group.title}</h3></th>
+          <td colspan="4"><h3>{group.title}</h3></td>
         </tr>
         {#each group.ids as command (command)}
           <tr>
@@ -187,6 +187,7 @@
   }
 
   h3 {
+    color: var(--dim);
     margin: 12px 0 4px;
     font-size: 13px;
   }
