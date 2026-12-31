@@ -11,7 +11,11 @@
   {#each workspace.tabs.list as tab (tab.path)}
     {const name = $derived(tab.path.split("/").pop()!)}
     <div class={["tab", { active: tab.path === workspace.tabs.activePath }]} title={tab.path}>
-      <button class={["name", { deleted: tab.deleted }]} onclick={() => workspace.tabs.focus(tab.path)}>
+      <button
+        class={["name", { deleted: tab.deleted, preview: tab.preview }]}
+        onclick={() => workspace.tabs.focus(tab.path)}
+        ondblclick={() => workspace.tabs.keep(tab.path)}
+      >
         <img src={iconFor(name, false)} alt="" />{name}{tab.deleted ? " (deleted)" : ""}
       </button>
       <button
@@ -42,7 +46,8 @@
     height: 16px;
   }
 
-  .deleted {
+  .deleted,
+  .preview {
     font-style: italic;
   }
 </style>

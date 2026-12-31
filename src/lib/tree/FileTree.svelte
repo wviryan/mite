@@ -140,7 +140,7 @@
   onfocusout={() => (workspace.tree.focused = false)}
 >
   <ul>
-    <TreeNode entry={workspace.tree.root} {workspace} onopen={(path) => openFile(workspace, path)} />
+    <TreeNode entry={workspace.tree.root} {workspace} onopen={(path, preview) => openFile(workspace, path, undefined, preview)} />
   </ul>
   {#if drag.current?.workspace === workspace}
     <div class="drag-label" style:left="{drag.current.x + 12}px" style:top="{drag.current.y + 8}px">

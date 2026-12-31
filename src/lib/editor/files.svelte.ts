@@ -63,18 +63,19 @@ $effect.root(() => {
 });
 
 /** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there; with a
- *  1-based `line`, the cursor goes there. */
-export async function openFile(workspace: Workspace, path: string, line?: number) {
+ *  1-based `line`, the cursor goes there. A `preview` tab is replaced by the next one. */
+export async function openFile(workspace: Workspace, path: string, line?: number, preview = false) {
   screen.shown = false;
   const { tabs } = workspace;
   // The file is back since its committed text was opened: the tab gives way to the file itself.
   const deleted = workspace.changes.get(path) === "deleted";
   if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
-  if (!tabs.focus(path)) await load(workspace, path, deleted);
+  if (!tabs.focus(path)) await load(workspace, path, deleted, preview);
+  else if (!preview) tabs.keep(path);
   if (line) tabs.reveal(path, line);
 }
 
-async function load(workspace: Workspace, path: string, deleted: boolean) {
+async function load(workspace: Workspace, path: string, deleted: boolean, preview: boolean) {
   await report(async () => {
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const text = deleted ? committedText(workspace, path) : invoke<string>("read_file", { path });
@@ -82,7 +83,7 @@ async function load(workspace: Workspace, path: string, deleted: boolean) {
     const marks = deleted ? readOnly : diffGutter;
     const configured = fromSettings.of(settingsExtensions());
     const extensions = [editorSetup, marks, darkTheme, highlighting, language ?? [], configured];
-    workspace.tabs.open(path, EditorState.create({ doc, extensions }), deleted);
+    workspace.tabs.open(path, EditorState.create({ doc, extensions }), deleted, preview);
     if (!deleted) void loadBase(workspace, path);
   });
 }

@@ -96,3 +96,17 @@ test("an open tab takes tab width and indent from the settings and follows a cha
   flushSync();
   expect(indent()).toEqual([4, "    "]);
 });
+
+test("previewed files share one tab, and opening a previewed file without preview keeps it", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockImplementation(async (command) => (command === "base_text" ? null : "text\n"));
+  const paths = () => workspace.tabs.list.map((tab) => tab.path);
+
+  await openFile(workspace, "/a/x", undefined, true);
+  await openFile(workspace, "/a/y", undefined, true);
+  expect(paths()).toEqual(["/a/y"]);
+
+  await openFile(workspace, "/a/y");
+  await openFile(workspace, "/a/x", undefined, true);
+  expect(paths()).toEqual(["/a/y", "/a/x"]);
+});

@@ -43,6 +43,8 @@ close it with × or the same action succeeds.
 Click a file in the tree to open it, or press **Cmd+P** and type part of its name. Arrow keys move, Enter opens,
 Esc closes.
 
+- A click in the tree opens a preview tab, in italics, which the next preview replaces. Editing or saving the file,
+  or double-clicking its tab, keeps it.
 - After a click in the tree, the arrow keys move through it: Left and Right close and open folders (Left also goes
   to the parent), Shift+Up and Shift+Down extend the selection, and Space or Cmd+Down opens the row.
 - Files ignored by git are dimmed in the tree; **Cmd+Shift+.** hides or shows them. Cmd+P never lists them.

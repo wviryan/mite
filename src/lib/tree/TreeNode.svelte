@@ -13,7 +13,7 @@
   type Props = {
     entry: Entry;
     workspace: Workspace;
-    onopen: (path: string) => void;
+    onopen: (path: string, preview?: boolean) => void;
     depth?: number;
   };
   let { entry, workspace, onopen, depth = 0 }: Props = $props();
@@ -59,7 +59,7 @@
     if (event.detail >= 2) return workspace.tree.startRename(entry);
     workspace.tree.select(entry.path);
     if (entry.is_dir) workspace.tree.toggleOpen(entry.path);
-    else onopen(entry.path);
+    else onopen(entry.path, true);
   }
 
   function contextMenu(event: MouseEvent) {
