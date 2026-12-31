@@ -183,13 +183,16 @@
 
   h2 {
     margin: 16px 0 8px;
-    font-size: 15px;
+    font-size: 17px;
   }
 
+  /* Group headings: bright and underlined, so each area reads as its own block. */
   h3 {
-    color: var(--dim);
-    margin: 12px 0 4px;
+    margin: 20px 0 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
     font-size: 13px;
+    font-weight: 600;
   }
 
   hr {
