@@ -7,7 +7,14 @@
   import { initialRoot } from "./lib/root";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
   import { startSession } from "./lib/session/session.svelte";
-  import { loadSettings, screen, settingsStatus, watchConfig } from "./lib/settings/settings.svelte";
+  import {
+    fontStack,
+    loadSettings,
+    screen,
+    settings,
+    settingsStatus,
+    watchConfig,
+  } from "./lib/settings/settings.svelte";
   import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
@@ -24,6 +31,8 @@
       workspace.changesStale = true;
     }
   }
+
+  $effect(() => document.documentElement.style.setProperty("--mono", fontStack(settings["app.font"])));
 
   loadKeymap();
   loadSettings();

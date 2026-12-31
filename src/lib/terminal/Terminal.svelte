@@ -4,7 +4,7 @@
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { untrack } from "svelte";
-  import { settings } from "../settings/settings.svelte";
+  import { fontStack, settings } from "../settings/settings.svelte";
   let { cwd, active }: { cwd: string; active: boolean } = $props();
 
   let host: HTMLDivElement;
@@ -26,7 +26,7 @@
   $effect(() => {
     const terminal = new Terminal({
       // xterm measures on a canvas, which can't resolve a CSS variable.
-      fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
+      fontFamily: untrack(() => fontStack(settings["app.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
       theme: { background: "#1e1e1e" },
@@ -66,8 +66,10 @@
 
   $effect(() => {
     const size = settings["terminal.fontSize"];
+    const family = fontStack(settings["app.font"]);
     if (!term) return;
     term.options.fontSize = size;
+    term.options.fontFamily = family;
     fit.fit();
   });
 

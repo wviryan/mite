@@ -18,6 +18,22 @@ export const defaultKeymap: Keymap = {
   "settings.toggle": "Cmd+,",
 };
 
+/** What the settings screen calls each command. */
+export const commandNames: Record<string, string> = {
+  "file.save": "Save file",
+  "tab.close": "Close tab",
+  "edit.undo": "Undo",
+  "edit.redo": "Redo",
+  "tree.toggleIgnored": "Show or hide ignored files",
+  "terminal.newTab": "New terminal",
+  "terminal.toggle": "Show or hide terminal",
+  "quickOpen.show": "Go to file",
+  "search.toggle": "Search in folder",
+  "workspace.open": "Open folder",
+  "workspace.close": "Close folder",
+  "settings.toggle": "Show or hide settings",
+};
+
 // Chords list modifiers in this order, then one key.
 const modifiers = ["Cmd", "Ctrl", "Alt", "Shift"] as const;
 const modifierAliases: Record<string, (typeof modifiers)[number]> = {

@@ -1,14 +1,17 @@
 <script lang="ts">
   import { recording, shortcuts } from "../keys/bindings.svelte";
-  import { chordOf, defaultKeymap } from "../keys/keymap";
+  import { chordOf, commandNames, defaultKeymap } from "../keys/keymap";
   import { assign, holderOf, recordable } from "./record";
   import {
+    type NumberSetting,
+    fonts,
     passThrough,
     ranges,
     resetOverride,
     screen,
     type Setting,
     setSetting,
+    settingNames,
     setShortcut,
     settings,
   } from "./settings.svelte";
@@ -61,7 +64,7 @@
     else screen.shown = false;
   }
 
-  async function change(key: Setting, input: HTMLInputElement) {
+  async function change(key: NumberSetting, input: HTMLInputElement) {
     if (!(await setSetting(key, input.valueAsNumber))) input.value = String(settings[key]);
   }
 </script>
@@ -76,18 +79,30 @@
 
   <table>
     <tbody>
-      {#each Object.keys(ranges) as Setting[] as key (key)}
+      {#each Object.keys(settingNames) as Setting[] as key (key)}
         <tr>
-          <td>{key}</td>
+          <td title={key}>{settingNames[key]}</td>
           <td>
-            <input
-              type="number"
-              aria-label={key}
-              min={ranges[key][0]}
-              max={ranges[key][1]}
-              value={settings[key]}
-              onchange={(event) => change(key, event.currentTarget)}
-            />
+            {#if key === "app.font"}
+              <select
+                aria-label={settingNames[key]}
+                value={settings[key]}
+                onchange={(event) => setSetting(key, event.currentTarget.value)}
+              >
+                {#each fonts as font (font)}
+                  <option>{font}</option>
+                {/each}
+              </select>
+            {:else}
+              <input
+                type="number"
+                aria-label={settingNames[key]}
+                min={ranges[key][0]}
+                max={ranges[key][1]}
+                value={settings[key]}
+                onchange={(event) => change(key, event.currentTarget)}
+              />
+            {/if}
           </td>
           <td>
             {#if screen.overridden.includes(key)}
@@ -112,7 +127,7 @@
     <tbody>
       {#each Object.keys(defaultKeymap) as command (command)}
         <tr>
-          <td>{command}</td>
+          <td title={command}>{commandNames[command]}</td>
           <td>
             <button title="Record a new shortcut" onclick={() => record(command)}>
               {#if target === command}
@@ -122,7 +137,7 @@
               {/if}
             </button>
             {#if taken.command === command}
-              <p>{taken.chord} is bound to {holderOf(shortcuts.keymap, command, taken.chord)}: replace?</p>
+              <p>{taken.chord} is bound to {commandNames[holderOf(shortcuts.keymap, command, taken.chord)!]}: replace?</p>
               <button onclick={() => save(command, taken.chord)}>Replace</button>
               <button onclick={() => (taken = { command: "", chord: "" })}>Cancel</button>
             {/if}
@@ -130,7 +145,7 @@
           <td>
             <input
               type="checkbox"
-              aria-label="Pass {command} to terminal"
+              aria-label="Pass {commandNames[command]} to terminal"
               checked={shortcuts.passToTerminal.has(command)}
               onchange={(event) => passThrough(command, event.currentTarget.checked)}
             />
@@ -178,6 +193,7 @@
   }
 
   input[type="number"],
+  select,
   button {
     border: 1px solid var(--control-border);
     border-radius: 4px;

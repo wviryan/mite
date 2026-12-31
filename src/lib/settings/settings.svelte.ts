@@ -4,10 +4,22 @@ import { register } from "../keys/commands";
 import { defaultKeymap } from "../keys/keymap";
 
 export type Setting = keyof typeof defaults;
+export type NumberSetting = Exclude<Setting, "app.font">;
 
-const defaults = { "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
-/** The whole numbers each setting accepts, both ends included. */
-export const ranges: Record<Setting, [number, number]> = {
+const defaults = { "app.font": "JetBrains Mono", "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
+/** What the settings screen calls each setting. */
+export const settingNames: Record<Setting, string> = {
+  "app.font": "Font",
+  "editor.fontSize": "Editor font size",
+  "editor.tabWidth": "Tab width",
+  "terminal.fontSize": "Terminal font size",
+};
+/** The fonts "app.font" accepts: the bundled one, then monospace fonts macOS ships. */
+export const fonts = ["JetBrains Mono", "SF Mono", "Menlo", "Monaco", "Courier New"];
+/** The CSS font list for a font; the system monospace, which is SF Mono, covers a name CSS can't find. */
+export const fontStack = (font: string) => `"${font}", ui-monospace, Menlo, monospace`;
+/** The whole numbers each numeric setting accepts, both ends included. */
+export const ranges: Record<NumberSetting, [number, number]> = {
   "editor.fontSize": [6, 72],
   "editor.tabWidth": [1, 16],
   "terminal.fontSize": [6, 72],
@@ -23,19 +35,25 @@ export const screen = $state({ shown: false, overridden: [] as string[], error: 
 
 register("settings.toggle", () => (screen.shown = !screen.shown));
 
-const inRange = (key: Setting, value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value >= ranges[key][0] && value <= ranges[key][1];
+function accepts(key: Setting, value: unknown) {
+  if (key === "app.font") return fonts.includes(value as string);
+  const [min, max] = ranges[key];
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+const expected = (key: Setting) =>
+  key === "app.font" ? `one of ${fonts.join(", ")}` : `a whole number from ${ranges[key].join(" to ")}`;
 
 export async function loadSettings() {
   try {
     const overrides = await invoke<Record<string, unknown>>("load_settings");
     const loaded = { ...defaults };
     const errors: string[] = [];
-    for (const key of Object.keys(ranges) as Setting[]) {
+    for (const key of Object.keys(defaults) as Setting[]) {
       if (!(key in overrides)) continue;
       const value = overrides[key];
-      if (inRange(key, value)) loaded[key] = value;
-      else errors.push(`${key}: expected a whole number from ${ranges[key].join(" to ")}`);
+      if (accepts(key, value)) Object.assign(loaded, { [key]: value });
+      else errors.push(`${key}: expected ${expected(key)}`);
     }
     Object.assign(settings, loaded);
     screen.overridden = Object.keys(overrides);
@@ -45,9 +63,9 @@ export async function loadSettings() {
   }
 }
 
-/** Writes a setting to settings.json, or removes it there when it is the default; false when out of range. */
-export async function setSetting(key: Setting, value: number): Promise<boolean> {
-  if (!inRange(key, value)) return false;
+/** Writes a setting to settings.json, or removes it there when it is the default; false when the value isn't accepted. */
+export async function setSetting(key: Setting, value: number | string): Promise<boolean> {
+  if (!accepts(key, value)) return false;
   if (value === defaults[key]) await resetOverride("settings", key);
   else await write("set_override", { file: "settings", key, value });
   return true;

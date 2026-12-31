@@ -19,6 +19,8 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
+const untouched = { "app.font": "JetBrains Mono", "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
+
 let overrides: Record<string, unknown> = {};
 let onChange: (paths: string[]) => void;
 
@@ -36,7 +38,7 @@ beforeEach(() => {
 test("an override replaces its default and a removed one brings the default back", async () => {
   overrides = { "editor.fontSize": 18 };
   await loadSettings();
-  expect({ ...settings }).toEqual({ "editor.fontSize": 18, "editor.tabWidth": 2, "terminal.fontSize": 13 });
+  expect({ ...settings }).toEqual({ ...untouched, "editor.fontSize": 18 });
 
   overrides = {};
   await loadSettings();
@@ -49,10 +51,24 @@ test("a bad value falls back to the default and is reported", async () => {
 
   await loadSettings();
 
-  expect({ ...settings }).toEqual({ "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 72 });
+  expect({ ...settings }).toEqual({ ...untouched, "terminal.fontSize": 72 });
   expect(settingsStatus.error).toContain("editor.fontSize");
   expect(settingsStatus.error).toContain("editor.tabWidth");
   expect(settingsStatus.error).not.toContain("terminal.fontSize");
+});
+
+test("the font is one of the listed ones, else the default with a report", async () => {
+  overrides = { "app.font": "Menlo" };
+  await loadSettings();
+  expect(settings["app.font"]).toBe("Menlo");
+
+  overrides = { "app.font": "Wingdings" };
+  await loadSettings();
+  expect(settings["app.font"]).toBe("JetBrains Mono");
+  expect(settingsStatus.error).toContain("app.font");
+
+  await setSetting("app.font", "Monaco");
+  expect(invoke).toHaveBeenLastCalledWith("set_override", { file: "settings", key: "app.font", value: "Monaco" });
 });
 
 test("a change in the config dir reloads settings and shortcuts, but not while a shortcut is recorded", async () => {

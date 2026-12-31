@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { chordOf, commandFor, conflicts, goesToMiteFromTerminal, parseChord, withOverrides } from "./keymap";
+import {
+  chordOf,
+  commandFor,
+  commandNames,
+  conflicts,
+  defaultKeymap,
+  goesToMiteFromTerminal,
+  parseChord,
+  withOverrides,
+} from "./keymap";
 
 const key = (code: string, key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
   code,
@@ -82,4 +91,8 @@ test("an empty override unbinds its command", () => {
 
   expect(keymap).toEqual({ "edit.undo": "Cmd+Z" });
   expect(errors).toEqual([]);
+});
+
+test("every command has a name for the settings screen", () => {
+  expect(Object.keys(commandNames)).toEqual(Object.keys(defaultKeymap));
 });

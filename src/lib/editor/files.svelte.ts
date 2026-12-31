@@ -7,7 +7,7 @@ import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { untrack } from "svelte";
 import { register } from "../keys/commands";
 import { saveNow } from "../session/session.svelte";
-import { screen, settings } from "../settings/settings.svelte";
+import { fontStack, screen, settings } from "../settings/settings.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
@@ -37,13 +37,16 @@ const darkTheme = EditorView.theme(
 const highlighting = syntaxHighlighting(oneDarkHighlightStyle);
 const readOnly = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
 
-// Font size and indentation follow the settings, in open tabs too.
+// Font, font size and indentation follow the settings, in open tabs too.
 const fromSettings = new Compartment();
 
 function settingsExtensions() {
   const width = settings["editor.tabWidth"];
   return [
-    EditorView.editorAttributes.of({ style: `font-size: ${settings["editor.fontSize"]}px` }),
+    // The font repeats here so CodeMirror sees a change and measures its characters again.
+    EditorView.editorAttributes.of({
+      style: `font-size: ${settings["editor.fontSize"]}px; --mono: ${fontStack(settings["app.font"])}`,
+    }),
     EditorState.tabSize.of(width),
     indentUnit.of(" ".repeat(width)),
   ];
