@@ -107,8 +107,9 @@ export function segments(text: string, ranges: [number, number][]): { text: stri
   }
   parts.push({ text: slice(end), match: false });
 
-  const lead = parts[0].text.trimStart();
-  parts[0].text = lead.length > LEAD ? `…${lead.slice(-LEAD)}` : lead;
+  // Code points, so a cut never splits one; a run of spaces or tabs takes one column, so it can't push the match away.
+  const lead = Array.from(parts[0].text.trimStart().replace(/\s+/g, " "));
+  parts[0].text = (lead.length > LEAD ? "…" : "") + lead.slice(-LEAD).join("");
   let room = SHOWN;
   return parts.flatMap(({ text, match }) => {
     const shown = text.slice(0, room);
