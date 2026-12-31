@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
 
@@ -13,7 +14,24 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 #[derive(Default)]
 pub struct Ptys {
     next_id: AtomicU32,
-    sessions: Mutex<HashMap<u32, Session>>,
+    sessions: Arc<Mutex<HashMap<u32, Session>>>,
+}
+
+/// Waits for shell `id` to exit and removes it; `None` if `kill` removed it first. A process can close its tty and
+/// live on, so the session stays in the map, where `kill` finds it, until the exit.
+fn reap(sessions: &Mutex<HashMap<u32, Session>>, id: u32) -> Option<u32> {
+    loop {
+        let mut sessions = sessions.lock().unwrap();
+        match sessions.get_mut(&id)?.child.try_wait() {
+            Ok(None) => {}
+            status => {
+                sessions.remove(&id);
+                return status.ok().flatten().map(|status| status.exit_code());
+            }
+        }
+        drop(sessions);
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 struct Session {
@@ -25,19 +43,24 @@ struct Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // portable-pty signals the pid even after a wait, when it may belong to another process.
+        if let Ok(None) = self.child.try_wait() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
     }
 }
 
 impl Ptys {
     /// Starts `command` in a new pty; `on_data` gets each chunk of output, and is dropped when the output ends.
+    /// Then `on_exit` gets the exit code, or `None` if the shell was killed.
     fn spawn(
         &self,
         command: CommandBuilder,
         cols: u16,
         rows: u16,
         mut on_data: impl FnMut(Vec<u8>) + Send + 'static,
+        on_exit: impl FnOnce(Option<u32>) + Send + 'static,
     ) -> Result<u32, String> {
         let pair = native_pty_system()
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
@@ -47,12 +70,6 @@ impl Ptys {
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
-            while let Ok(n @ 1..) = reader.read(&mut buf) {
-                on_data(buf[..n].to_vec());
-            }
-        });
         // A write blocks while the shell isn't reading, so it can't happen on the caller's thread.
         let (input, queued) = channel::<Vec<u8>>();
         std::thread::spawn(move || {
@@ -65,6 +82,15 @@ impl Ptys {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let session = Session { master: pair.master, input, child };
         self.sessions.lock().unwrap().insert(id, session);
+        let sessions = Arc::clone(&self.sessions);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            while let Ok(n @ 1..) = reader.read(&mut buf) {
+                on_data(buf[..n].to_vec());
+            }
+            drop(on_data);
+            on_exit(reap(&sessions, id));
+        });
         Ok(id)
     }
 
@@ -106,6 +132,7 @@ pub fn pty_spawn(
     cols: u16,
     rows: u16,
     on_data: Channel,
+    on_exit: Channel<u32>,
 ) -> Result<u32, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let mut command = CommandBuilder::new(shell);
@@ -114,9 +141,19 @@ pub fn pty_spawn(
         command.cwd(cwd);
     }
     command.env("TERM", "xterm-256color");
-    ptys.spawn(command, cols, rows, move |data| {
-        let _ = on_data.send(InvokeResponseBody::Raw(data));
-    })
+    ptys.spawn(
+        command,
+        cols,
+        rows,
+        move |data| {
+            let _ = on_data.send(InvokeResponseBody::Raw(data));
+        },
+        move |code| {
+            if let Some(code) = code {
+                let _ = on_exit.send(code);
+            }
+        },
+    )
 }
 
 #[tauri::command]
@@ -137,7 +174,7 @@ pub fn pty_kill(ptys: State<Ptys>, id: u32) {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use super::*;
 
@@ -148,9 +185,18 @@ mod tests {
     }
 
     fn spawn(ptys: &Ptys, command: CommandBuilder) -> (u32, Receiver<Vec<u8>>) {
-        let (tx, rx) = mpsc::channel();
-        let id = ptys.spawn(command, 80, 24, move |data| tx.send(data).unwrap()).unwrap();
+        let (id, rx, _) = spawn_with_exit(ptys, command);
         (id, rx)
+    }
+
+    fn spawn_with_exit(ptys: &Ptys, command: CommandBuilder) -> (u32, Receiver<Vec<u8>>, Receiver<Option<u32>>) {
+        let (tx, rx) = mpsc::channel();
+        let (exit_tx, exit_rx) = mpsc::channel();
+        let on_data = move |data| tx.send(data).unwrap();
+        // Most tests drop the exit receiver, so a failed send is fine.
+        let on_exit = move |code| drop(exit_tx.send(code));
+        let id = ptys.spawn(command, 80, 24, on_data, on_exit).unwrap();
+        (id, rx, exit_rx)
     }
 
     /// All output until the reader drops its callback; panics if that takes over 5 s.
@@ -216,6 +262,39 @@ mod tests {
         ptys.kill(id);
 
         output_until_end(&rx);
+    }
+
+    #[test]
+    fn exit_code_is_reported() {
+        let ptys = Ptys::default();
+        let (_, _rx, exit) = spawn_with_exit(&ptys, sh("exit 3"));
+
+        assert_eq!(exit.recv_timeout(Duration::from_secs(5)), Ok(Some(3)));
+    }
+
+    #[test]
+    fn kill_reports_no_exit() {
+        let ptys = Ptys::default();
+        let (id, _rx, exit) = spawn_with_exit(&ptys, sh("sleep 30"));
+
+        ptys.kill(id);
+
+        assert_eq!(exit.recv_timeout(Duration::from_secs(5)), Ok(None));
+    }
+
+    #[test]
+    fn a_shell_that_closed_its_tty_can_still_be_killed() {
+        let ptys = Ptys::default();
+        // zsh, not sh: on macOS only zsh's exec ends the output here.
+        let mut command = CommandBuilder::new("/bin/zsh");
+        command.args(["-f", "-c", "exec sleep 30 </dev/null >/dev/null 2>&1"]);
+        let (id, _rx, exit) = spawn_with_exit(&ptys, command);
+        // Lets the output end while the process lives on.
+        std::thread::sleep(Duration::from_millis(500));
+
+        ptys.kill(id);
+
+        assert_eq!(exit.recv_timeout(Duration::from_secs(5)), Ok(None));
     }
 
     #[test]

@@ -6,7 +6,7 @@
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
-  let { cwd, active }: { cwd: string; active: boolean } = $props();
+  let { cwd, active, onexit }: { cwd: string; active: boolean; onexit: () => void } = $props();
 
   let host: HTMLDivElement;
   let term: Terminal | undefined;
@@ -23,7 +23,8 @@
     });
   }
 
-  // One login shell per terminal, killed when the tab closes.
+  // One login shell per terminal, killed when the tab closes. `onexit` is called when the shell exits with 0;
+  // any other code is written to the terminal, which stays open.
   $effect(() => {
     const terminal = new Terminal({
       // xterm measures on a canvas, which can't resolve a CSS variable.
@@ -39,14 +40,23 @@
 
     let id: number | undefined;
     let closed = false;
-    const send = (data: string) => id !== undefined && invoke("pty_write", { id, data });
+    // The backend forgets an exited shell, so nothing more is sent to it.
+    let exited = false;
+    const running = () => id !== undefined && !exited;
+    const send = (data: string) => running() && invoke("pty_write", { id, data });
     const onData = new Channel<ArrayBuffer>();
     onData.onmessage = (bytes) => terminal.write(new Uint8Array(bytes));
+    const onExit = new Channel<number>();
+    onExit.onmessage = (code) => {
+      exited = true;
+      if (code === 0) onexit();
+      else terminal.write(`\r\n[process exited ${code}]\r\n`);
+    };
     shiftEnterAsNewline(terminal, send);
     terminal.onData(send);
-    terminal.onResize(({ cols, rows }) => id !== undefined && invoke("pty_resize", { id, cols, rows }));
+    terminal.onResize(({ cols, rows }) => running() && invoke("pty_resize", { id, cols, rows }));
 
-    invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData })
+    invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData, onExit })
       .then((spawned) => {
         id = spawned;
         if (closed) invoke("pty_kill", { id });
