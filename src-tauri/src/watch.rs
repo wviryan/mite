@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -74,10 +75,22 @@ fn ignored(path: &Path) -> bool {
             return true;
         }
         if part == ".git" {
-            return !(inside.starts_with("refs") || ["HEAD", "index", "packed-refs"].iter().any(|kept| inside == Path::new(kept)));
+            return !followed_by_git_views(inside);
         }
     }
     false
+}
+
+/// Whether the branch label or git colors depend on `path`, relative to a `.git` folder; submodules keep their own
+/// git folders under `modules`.
+fn followed_by_git_views(path: &Path) -> bool {
+    let is_state = |name: &Path| ["HEAD", "index", "packed-refs"].iter().any(|state| name == Path::new(state));
+    let is_refs = |part: &OsStr| part == "refs" || part == "reftable";
+    if path.starts_with("modules") {
+        path.file_name().is_some_and(|name| is_state(Path::new(name))) || path.iter().any(is_refs)
+    } else {
+        is_state(path) || path == Path::new("info/exclude") || path.iter().next().is_some_and(is_refs)
+    }
 }
 
 /// Watches the folder `path`, without its subfolders when `shallow`; `on_change` gets the paths changed in each
@@ -140,7 +153,8 @@ mod tests {
     fn drops_build_output_and_git_internals() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        for sub in ["node_modules/pkg", "target", ".git/objects", ".git/refs/heads"] {
+        let dirs = ["node_modules/pkg", "target", ".git/objects", ".git/refs/heads", ".git/info", ".git/reftable"];
+        for sub in dirs.into_iter().chain([".git/modules/lib/objects", ".git/modules/lib/refs"]) {
             std::fs::create_dir_all(root.join(sub)).unwrap();
         }
         let watchers = Watchers::default();
@@ -150,7 +164,8 @@ mod tests {
             std::thread::sleep(Duration::from_secs(1));
             rx.try_iter().collect::<Vec<_>>()
         };
-        let ignored = ["node_modules/pkg/x", "target/x", ".git/objects/x", ".git/index.lock"];
+        let ignored =
+            ["node_modules/pkg/x", "target/x", ".git/objects/x", ".git/index.lock", ".git/modules/lib/objects/x"];
 
         write(&ignored);
         for batch in batches() {
@@ -160,7 +175,18 @@ mod tests {
             }
         }
 
-        let kept = [".git/HEAD", ".git/index", ".git/packed-refs", ".git/refs/heads/main", "a.txt"];
+        let kept = [
+            ".git/HEAD",
+            ".git/index",
+            ".git/packed-refs",
+            ".git/refs/heads/main",
+            ".git/info/exclude",
+            ".git/reftable/tables.list",
+            ".git/modules/lib/HEAD",
+            ".git/modules/lib/index",
+            ".git/modules/lib/refs/main",
+            "a.txt",
+        ];
         write(&kept);
         let seen = batches().concat();
         for name in kept {
