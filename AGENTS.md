@@ -10,12 +10,14 @@ Personal macOS editor/IDE: Tauri 2 (Rust backend) + Svelte 5 + TypeScript, plain
 
 ## Commands
 
-Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cmd>`).
+Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cmd>`). The `Makefile` wraps them:
 
-- Frontend tests: `npm test`
-- Backend tests: `cargo test --manifest-path src-tauri/Cargo.toml`
-- Typecheck: `npm run check`
-- Dev app: `npm run tauri dev`
+- New worktree: `make setup` first; it clones the main checkout's node_modules and Rust build cache (copy-on-write)
+- Typecheck and all tests: `make`
+- Frontend tests: `make test-front` (`npm test`)
+- Backend tests: `make test-back` (`cargo test --manifest-path src-tauri/Cargo.toml`)
+- Typecheck: `make check` (`npm run check`)
+- Dev app: `make dev` (`npm run tauri dev`); app bundle: `make build`
 
 ## Rules
 
