@@ -7,9 +7,11 @@
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
   import { rank } from "./fuzzy";
 
-  type Search = { workspace: Workspace; query: string; files: string[]; selected: number };
+  type Search = { workspace: Workspace; query: string; selected: number };
   /** The open quick-open overlay; null while it is closed. */
   let search = $state<Search | null>(null);
+  /** The paths it offers; raw, as a deep proxy over a large folder's list makes the first keys slow. */
+  let files = $state.raw<string[]>([]);
   /** What had focus before the overlay, to give it back. */
   let returnTo: Element | null = null;
 
@@ -20,11 +22,12 @@
     returnTo = document.activeElement;
     const relative = (path: string) => path.slice(workspace.root.length + 1);
     const tabs = workspace.tabs.list.map((tab) => relative(tab.path));
-    search = { workspace, query: "", files: tabs, selected: 0 };
+    files = tabs;
+    search = { workspace, query: "", selected: 0 };
     const opened = search;
     try {
       const listed = await invoke<string[]>("list_files", { path: workspace.root });
-      if (search === opened) search.files = [...new Set([...tabs, ...listed.map(relative)])];
+      if (search === opened) files = [...new Set([...tabs, ...listed.map(relative)])];
     } catch (error) {
       folderStatus.error = String(error);
     }
@@ -32,6 +35,7 @@
 
   function close() {
     search = null;
+    files = [];
     if (returnTo instanceof HTMLElement) returnTo.focus();
   }
 
@@ -48,7 +52,7 @@
 <script lang="ts">
   let input = $state<HTMLInputElement>();
   let list = $state<HTMLElement>();
-  const matches = $derived(search ? rank(search.query, search.files) : []);
+  const matches = $derived(search ? rank(search.query, files) : []);
 
   $effect(() => input?.focus());
 

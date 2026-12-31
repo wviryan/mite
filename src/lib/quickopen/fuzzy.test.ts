@@ -24,3 +24,16 @@ test("an empty query keeps the given order, and results are capped at 200", () =
 
   expect(rank("", paths)).toEqual(paths.slice(0, 200));
 });
+
+test("a query that grows, shrinks or changes is matched against the right paths", () => {
+  const paths = ["ab.ts", "a.ts", "b.ts"];
+  const typed = ["a", "ab", "a", "b"].map((query) => rank(query, paths));
+
+  expect(typed).toEqual([["a.ts", "ab.ts"], ["ab.ts"], ["a.ts", "ab.ts"], ["b.ts", "ab.ts"]]);
+});
+
+test("past 200 matches the best are kept, equals in the given order", () => {
+  const far = Array.from({ length: 200 }, (_, i) => `x/${900 - i}/a`);
+
+  expect(rank("a", [...far, "a"])).toEqual(["a", ...far.slice(0, 199)]);
+});
