@@ -3,12 +3,18 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import { type Entry, renamedPath } from "./entry";
 
+/** One line of the tree: a file or folder, or, in the folder `entry`, the name being typed for a new one or the
+ *  error that listing it gave. */
+export type Row = { entry: Entry; depth: number; kind?: "new" | "error" };
+
 /** A workspace's file tree: which folders are open and what they list. */
 export class TreeState {
   readonly root: Entry;
   readonly open: SvelteSet<string>;
   /** The last listing on disk of each folder that has been open. */
   readonly listings = new SvelteMap<string, Entry[]>();
+  /** Why each open folder that couldn't be listed failed. */
+  readonly errors = new SvelteMap<string, string>();
   readonly selected = new SvelteSet<string>();
   /** The row a Shift-click selects from: the last one clicked without Shift. */
   anchor: string | null = null;
@@ -20,6 +26,9 @@ export class TreeState {
   renaming = $state<string | null>(null);
   /** The file or folder being named, before it exists. */
   creating = $state<{ dir: string; kind: "file" | "dir" } | null>(null);
+
+  /** The tree's lines, top to bottom. */
+  readonly rows: Row[] = $derived.by(() => this.layout());
 
   constructor(private readonly workspace: Workspace) {
     const path = workspace.root;
@@ -196,11 +205,22 @@ export class TreeState {
       .sort((a, b) => (key(a) < key(b) ? -1 : 1));
   }
 
-  /** Every row the tree shows, top to bottom. */
+  /** Every file and folder the tree shows, top to bottom. */
   visible(): Entry[] {
-    const rows = (entry: Entry): Entry[] =>
-      entry.is_dir && this.open.has(entry.path) ? [entry, ...this.children(entry).flatMap(rows)] : [entry];
-    return rows(this.root);
+    return this.rows.filter((row) => !row.kind).map((row) => row.entry);
+  }
+
+  private layout(): Row[] {
+    const rows: Row[] = [];
+    const add = (entry: Entry, depth: number) => {
+      rows.push({ entry, depth });
+      if (!entry.is_dir || !this.open.has(entry.path)) return;
+      if (this.creating?.dir === entry.path) rows.push({ entry, depth: depth + 1, kind: "new" });
+      if (this.errors.has(entry.path) && !entry.deleted) rows.push({ entry, depth: depth + 1, kind: "error" });
+      else for (const child of this.children(entry)) add(child, depth + 1);
+    };
+    add(this.root, 0);
+    return rows;
   }
 }
 

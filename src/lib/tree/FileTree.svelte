@@ -63,11 +63,50 @@
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { drag, dragLabel } from "./drag.svelte";
+  import Listing from "./Listing.svelte";
   import { openMenu } from "./menu";
+  import { renderedRows, rowHeight } from "./scroll";
   import TreeNode from "./TreeNode.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
   let nav: HTMLElement;
+  let scrollTop = $state(0);
+  let height = $state(0);
+
+  // A tree hidden and shown again may have lost its scroll position without an event.
+  $effect(() => {
+    height;
+    scrollTop = nav.scrollTop;
+  });
+
+  const rows = $derived(workspace.tree.rows);
+  // Rendered wherever they are: the cursor row scrolls itself into view, and a name input keeps what was typed.
+  const pinned = $derived.by(() => {
+    const { cursor, renaming } = workspace.tree;
+    return [
+      rows.findIndex((row) => !row.kind && row.entry.path === cursor),
+      rows.findIndex((row) => !row.kind && row.entry.path === renaming),
+      rows.findIndex((row) => row.kind === "new"),
+    ];
+  });
+  const rendered = $derived(renderedRows(rows.length, scrollTop, height, pinned));
+
+  const openDirs = $derived(
+    rows
+      .filter(({ kind, entry }) => !kind && entry.is_dir && !entry.deleted && workspace.tree.open.has(entry.path))
+      .map((row) => row.entry.path),
+  );
+
+  /** A rough width of each line, to find the widest: it alone sizes the list, rendered or not. */
+  const widest = $derived.by(() => {
+    let best = { width: 0, depth: 0, text: "" };
+    for (const { entry, depth, kind } of rows) {
+      const text = kind === "error" ? (workspace.tree.errors.get(entry.path) ?? "") : kind ? "" : entry.name;
+      const width = depth * 20 + text.length * 7;
+      if (width > best.width) best = { width, depth, text };
+    }
+    return best;
+  });
 
   /** The empty area's menu creates in the root, so nothing stays selected. Rows open their own menu; a name
    *  being edited keeps the text menu. */
@@ -141,6 +180,8 @@
   tabindex="0"
   bind:this={nav}
   data-tree={workspace.root}
+  bind:clientHeight={height}
+  onscroll={() => (scrollTop = nav.scrollTop)}
   onclickcapture={(event) => {
     if (!(event.target instanceof HTMLInputElement)) nav.focus({ preventScroll: true });
   }}
@@ -148,8 +189,20 @@
   onfocusin={() => (workspace.tree.focused = true)}
   onfocusout={() => (workspace.tree.focused = false)}
 >
-  <ul>
-    <TreeNode entry={workspace.tree.root} {workspace} onopen={(path, preview) => openFile(workspace, path, undefined, preview)} />
+  {#each openDirs as path (path)}
+    <Listing {workspace} {path} />
+  {/each}
+  <ul style:height="{rows.length * rowHeight}px">
+    <!-- 60px: a row's padding, chevron and icon. -->
+    <li class="sizer" aria-hidden="true" style:padding-left="{60 + widest.depth * 20}px">{widest.text}</li>
+    {#each rendered as index (rows[index].kind ? `${rows[index].kind}:${rows[index].entry.path}` : rows[index].entry.path)}
+      <TreeNode
+        line={rows[index]}
+        top={index * rowHeight}
+        {workspace}
+        onopen={(path, preview) => openFile(workspace, path, undefined, preview)}
+      />
+    {/each}
   </ul>
   {#if drag.current?.workspace === workspace}
     <div class="drag-label" style:left="{drag.current.x + 12}px" style:top="{drag.current.y + 8}px">
@@ -186,8 +239,16 @@
 
   /* As wide as the longest row, so deeply nested names can be scrolled to. */
   ul {
+    position: relative;
     min-width: max-content;
     margin: 0;
     padding: 4px 0;
+  }
+
+  .sizer {
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    white-space: nowrap;
   }
 </style>
