@@ -18,6 +18,8 @@ export class TreeState {
   focused = false;
   /** The row whose name is being edited. */
   renaming = $state<string | null>(null);
+  /** The file or folder being named, before it exists. */
+  creating = $state<{ dir: string; kind: "file" | "dir" } | null>(null);
 
   constructor(private readonly workspace: Workspace) {
     const path = workspace.root;
@@ -58,11 +60,34 @@ export class TreeState {
     const from = this.renaming;
     this.renaming = null;
     if (from === null || !name) return;
-    if (name.includes("/")) throw new Error(`A name can't contain "/": ${name}`);
-    const to = `${from.slice(0, from.lastIndexOf("/"))}/${name}`;
+    const to = childPath(parentOf(from), name);
     if (to === from) return;
     await invoke("rename_path", { from, to });
     this.workspace.renamed(from, to);
+  }
+
+  /** Opens the name row for a new file or folder: inside the selected folder, next to the selected file, else in
+   *  the root. A row already being named stays. */
+  startCreate(kind: "file" | "dir") {
+    if (this.creating) return;
+    const picked = this.visible().filter((row) => this.selected.has(row.path));
+    const [row] = picked;
+    let dir = this.root.path;
+    if (picked.length === 1) dir = row.is_dir ? row.path : parentOf(row.path);
+    this.open.add(dir);
+    this.creating = { dir, kind };
+  }
+
+  /** Ends the new name's edit, creating and selecting the file or folder `name`; null or empty creates nothing.
+   *  Returns the path of a new file, for the editor to open. */
+  async create(name: string | null): Promise<string | undefined> {
+    const creating = this.creating;
+    this.creating = null;
+    if (!creating || !name) return;
+    const path = childPath(creating.dir, name);
+    await invoke(creating.kind === "file" ? "create_file" : "create_dir", { path });
+    this.select(path);
+    if (creating.kind === "file") return path;
   }
 
   /** Moves the selected files and folders on screen to the Trash and clears the selection; the root stays. */
@@ -120,7 +145,7 @@ export class TreeState {
     const row = this.cursorRow();
     if (!row) return;
     if (row.is_dir && this.open.has(row.path)) this.toggleOpen(row.path);
-    else if (row.path !== this.root.path) this.select(row.path.slice(0, row.path.lastIndexOf("/")));
+    else if (row.path !== this.root.path) this.select(parentOf(row.path));
   }
 
   /** Opens the folder under the cursor. */
@@ -146,4 +171,12 @@ export class TreeState {
       entry.is_dir && this.open.has(entry.path) ? [entry, ...this.children(entry).flatMap(rows)] : [entry];
     return rows(this.root);
   }
+}
+
+const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+
+/** The path of `name` directly in `dir`; a name holding a "/" is refused. */
+function childPath(dir: string, name: string): string {
+  if (name.includes("/")) throw new Error(`A name can't contain "/": ${name}`);
+  return `${dir}/${name}`;
 }

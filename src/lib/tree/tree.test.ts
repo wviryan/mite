@@ -216,3 +216,52 @@ test("trash does nothing when only the root is selected", async () => {
 
   expect(invoke).not.toHaveBeenCalled();
 });
+
+test("a new entry goes into the selected folder, the selected file's folder, else the root", () => {
+  const w = workspace();
+  const dirFor = (...selection: string[]) => {
+    w.tree.creating = null;
+    w.tree.selected.clear();
+    for (const path of selection) w.tree.toggle(path);
+    w.tree.startCreate("file");
+    return w.tree.creating!.dir;
+  };
+
+  expect(dirFor("/a/src")).toBe("/a/src");
+  expect(w.tree.open.has("/a/src")).toBe(true);
+  expect(dirFor("/a/src/main.ts")).toBe("/a/src");
+  expect(dirFor("/a/src", "/a/b.ts")).toBe("/a");
+  expect(dirFor()).toBe("/a");
+});
+
+test("creating makes the file or folder, selects it and returns only a new file to open", async () => {
+  const w = workspace();
+  vi.mocked(invoke).mockClear();
+
+  w.tree.startCreate("file");
+  expect(await w.tree.create("new.ts")).toBe("/a/new.ts");
+  expect(invoke).toHaveBeenLastCalledWith("create_file", { path: "/a/new.ts" });
+  expect(selected(w)).toEqual(["/a/new.ts"]);
+  expect(w.tree.creating).toBeNull();
+
+  w.tree.selected.clear();
+  w.tree.startCreate("dir");
+  expect(await w.tree.create("docs")).toBeUndefined();
+  expect(invoke).toHaveBeenLastCalledWith("create_dir", { path: "/a/docs" });
+  expect(selected(w)).toEqual(["/a/docs"]);
+});
+
+test("a cancelled, empty or slashed new name creates nothing", async () => {
+  const w = workspace();
+  vi.mocked(invoke).mockClear();
+
+  for (const name of [null, ""]) {
+    w.tree.startCreate("file");
+    await w.tree.create(name);
+  }
+  w.tree.startCreate("file");
+  await expect(w.tree.create("x/y")).rejects.toThrow("/");
+
+  expect(invoke).not.toHaveBeenCalled();
+  expect(w.tree.creating).toBeNull();
+});

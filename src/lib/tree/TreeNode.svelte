@@ -19,6 +19,8 @@
   let error = $state<string | null>(null);
   let row = $state<HTMLElement>();
   const renaming = $derived(workspace.tree.renaming === entry.path);
+  /** The kind of entry being named inside this folder, if any. */
+  const creating = $derived(workspace.tree.creating?.dir === entry.path ? workspace.tree.creating.kind : null);
 
   const isCursor = $derived(workspace.tree.cursor === entry.path);
   $effect(() => {
@@ -58,6 +60,14 @@
     folderStatus.error = "";
     workspace.tree.rename(name).catch((e) => (folderStatus.error = String(e)));
   }
+
+  function create(name: string | null) {
+    folderStatus.error = "";
+    workspace.tree.create(name).then(
+      (file) => file && onopen(file),
+      (e) => (folderStatus.error = String(e)),
+    );
+  }
 </script>
 
 <li>
@@ -92,6 +102,15 @@
   </svelte:element>
   {#if open}
     <ul>
+      {#if creating}
+        <li>
+          <div class="row" style:--depth={depth + 1}>
+            <span class="chevron"></span>
+            <img src={iconFor("", creating === "dir", false)} alt="" />
+            <NameInput name="" keepExtension={false} ondone={create} />
+          </div>
+        </li>
+      {/if}
       {#if error && !entry.deleted}
         <li>{error}</li>
       {:else}

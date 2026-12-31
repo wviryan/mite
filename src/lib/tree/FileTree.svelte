@@ -9,11 +9,23 @@
     if (workspace) workspace.showIgnored = !workspace.showIgnored;
   });
 
+  /** Names a new file or folder in the focused folder's tree, from anywhere in the app. */
+  function newEntry(kind: "file" | "dir") {
+    const workspace = workspaces.active;
+    if (!workspace) return;
+    workspace.sidebar = "tree";
+    workspace.tree.startCreate(kind);
+  }
+
+  register("tree.newFile", () => newEntry("file"));
+  register("tree.newFolder", () => newEntry("dir"));
+
   /** A shortcut that only applies while the focused folder's tree has keyboard focus. */
   function registerInTree(id: string, run: (workspace: Workspace) => void) {
     register(id, () => {
       const workspace = workspaces.active;
-      if (!workspace?.tree.focused || workspace.tree.renaming) return false;
+      const tree = workspace?.tree;
+      if (!workspace || !tree?.focused || tree.renaming || tree.creating) return false;
       run(workspace);
     });
   }
