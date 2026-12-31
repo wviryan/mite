@@ -26,6 +26,11 @@
 </div>
 
 <style>
+  /* With no file open the bar takes no room, so no second line shows under the folder bar's. */
+  .tabs:not(:has(.tab))::after {
+    content: none;
+  }
+
   .name {
     display: flex;
     align-items: center;
