@@ -68,9 +68,11 @@
   });
 
   // Coming back from the terminals or the settings, or to this folder, puts the cursor back in the editor.
+  // Only whether a tab is shown matters here, so renaming its file leaves focus in the tree.
+  const hasTab = $derived(workspace.tabs.active !== undefined);
   $effect(() => {
     const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown;
-    if (visible && workspace.tabs.active) view?.focus();
+    if (visible && hasTab) view?.focus();
   });
 </script>
 

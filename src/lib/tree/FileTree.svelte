@@ -13,7 +13,7 @@
   function registerInTree(id: string, run: (workspace: Workspace) => void) {
     register(id, () => {
       const workspace = workspaces.active;
-      if (!workspace?.tree.focused) return false;
+      if (!workspace?.tree.focused || workspace.tree.renaming) return false;
       run(workspace);
     });
   }
@@ -33,6 +33,10 @@
   registerInTree("tree.extendDown", ({ tree }) => tree.move(1, true));
   registerInTree("tree.open", openRow);
   registerInTree("tree.openFinder", openRow);
+  registerInTree("tree.rename", ({ tree }) => {
+    const row = tree.cursorRow();
+    if (row) tree.startRename(row);
+  });
 
   /** Rereads the folder's branch label, showing a git failure in the status line. */
   export function refreshBranch(workspace: Workspace) {
@@ -101,7 +105,9 @@
 <nav
   tabindex="0"
   bind:this={nav}
-  onclickcapture={() => nav.focus({ preventScroll: true })}
+  onclickcapture={(event) => {
+    if (!(event.target instanceof HTMLInputElement)) nav.focus({ preventScroll: true });
+  }}
   onfocusin={() => (workspace.tree.focused = true)}
   onfocusout={() => (workspace.tree.focused = false)}
 >

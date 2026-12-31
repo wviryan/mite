@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import { type Entry, renamedPath } from "./entry";
@@ -15,6 +16,8 @@ export class TreeState {
   cursor = $state<string | null>(null);
   /** Whether the tree has keyboard focus, so its shortcuts apply. */
   focused = false;
+  /** The row whose name is being edited. */
+  renaming = $state<string | null>(null);
 
   constructor(private readonly workspace: Workspace) {
     const path = workspace.root;
@@ -43,6 +46,23 @@ export class TreeState {
     }
     this.anchor &&= renamedPath(this.anchor, from, to);
     this.cursor &&= renamedPath(this.cursor, from, to);
+  }
+
+  /** Starts editing the name of `row`; the root and deleted rows keep theirs. */
+  startRename(row: Entry) {
+    if (row.path !== this.root.path && !row.deleted) this.renaming = row.path;
+  }
+
+  /** Ends the name edit, renaming the file or folder to `name`; null, empty or the old name leaves it. */
+  async rename(name: string | null) {
+    const from = this.renaming;
+    this.renaming = null;
+    if (from === null || !name) return;
+    if (name.includes("/")) throw new Error(`A name can't contain "/": ${name}`);
+    const to = `${from.slice(0, from.lastIndexOf("/"))}/${name}`;
+    if (to === from) return;
+    await invoke("rename_path", { from, to });
+    this.workspace.renamed(from, to);
   }
 
   /** Selects only `path`. */

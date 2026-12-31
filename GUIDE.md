@@ -42,7 +42,9 @@ Esc closes.
 - After a click in the tree, the arrow keys move through it: Left and Right close and open folders (Left also goes
   to the parent), Shift+Up and Shift+Down extend the selection, and Space or Cmd+Down opens the row.
 - Files ignored by git are dimmed in the tree; **Cmd+Shift+.** hides or shows them. Cmd+P never lists them.
-- The tree can't create, rename or delete files; use a terminal. It updates by itself.
+- Double-click a file or folder, or press **Enter** on it in the tree, to rename it. Enter or a click elsewhere
+  keeps the new name, Esc cancels. Open tabs follow, and an existing name is never overwritten.
+- The tree can't create or delete files; use a terminal. It updates by itself.
 
 ### Git changes
 
@@ -142,6 +144,7 @@ focus. Mistakes and clashes are shown at the bottom of the window.
 | `tree.extendDown`      | Shift+ArrowDown |
 | `tree.open`            | Space       |
 | `tree.openFinder`      | Cmd+ArrowDown |
+| `tree.rename`          | Enter       |
 | `terminal.toggle`      | Cmd+J       |
 | `terminal.newTab`      | Cmd+T       |
 | `settings.toggle`      | Cmd+,       |

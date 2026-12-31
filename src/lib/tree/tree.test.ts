@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
 import { Workspace } from "../workspace/workspaces.svelte";
 import type { Entry } from "./entry";
@@ -152,4 +153,40 @@ test("a renamed folder stays open and selected, and a namesake prefix is left al
   expect([...w.tree.open].sort()).toEqual(["/a", "/a/code", "/a/code/lib"]);
   expect(selected(w)).toEqual(["/a/code", "/a/code/lib", "/a/src-old"]);
   expect([w.tree.anchor, w.tree.cursor]).toEqual(["/a/code", "/a/code"]);
+});
+
+test("renaming moves the file on disk and keeps it selected", async () => {
+  const w = workspace();
+  w.tree.select("/a/b.ts");
+  w.tree.startRename(w.tree.cursorRow()!);
+
+  await w.tree.rename("c.ts");
+
+  expect(invoke).toHaveBeenLastCalledWith("rename_path", { from: "/a/b.ts", to: "/a/c.ts" });
+  expect(selected(w)).toEqual(["/a/c.ts"]);
+  expect(w.tree.renaming).toBeNull();
+});
+
+test("a cancelled, empty, unchanged or slashed name renames nothing", async () => {
+  const w = workspace();
+  vi.mocked(invoke).mockClear();
+
+  for (const name of [null, "", "b.ts"]) {
+    w.tree.startRename(entry("/a/b.ts"));
+    await w.tree.rename(name);
+  }
+  w.tree.startRename(entry("/a/b.ts"));
+  await expect(w.tree.rename("x/y")).rejects.toThrow("/");
+
+  expect(invoke).not.toHaveBeenCalled();
+  expect(w.tree.renaming).toBeNull();
+});
+
+test("the root and deleted rows can't be renamed", () => {
+  const w = workspace();
+
+  w.tree.startRename(w.tree.root);
+  w.tree.startRename({ ...entry("/a/gone.ts"), deleted: true });
+
+  expect(w.tree.renaming).toBeNull();
 });

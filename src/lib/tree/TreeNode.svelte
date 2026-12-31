@@ -1,6 +1,8 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { iconFor } from "../icons/icons";
+  import { folderStatus } from "../workspace/FolderPicker.svelte";
+  import NameInput from "./NameInput.svelte";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
   import type { Workspace } from "../workspace/workspaces.svelte";
@@ -15,11 +17,12 @@
 
   const open = $derived(workspace.tree.open.has(entry.path));
   let error = $state<string | null>(null);
-  let row: HTMLButtonElement;
+  let row = $state<HTMLElement>();
+  const renaming = $derived(workspace.tree.renaming === entry.path);
 
   const isCursor = $derived(workspace.tree.cursor === entry.path);
   $effect(() => {
-    if (isCursor) row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (isCursor) row?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
   // Lists the folder while open and again whenever it changes on disk.
@@ -44,16 +47,27 @@
   function click(event: MouseEvent) {
     if (event.shiftKey) return workspace.tree.extendTo(entry.path);
     if (event.metaKey) return workspace.tree.toggle(entry.path);
+    // A double-click's second click renames, so it neither reopens the file nor toggles the folder back.
+    if (event.detail >= 2) return workspace.tree.startRename(entry);
     workspace.tree.select(entry.path);
     if (entry.is_dir) workspace.tree.toggleOpen(entry.path);
     else onopen(entry.path);
   }
+
+  function rename(name: string | null) {
+    folderStatus.error = "";
+    workspace.tree.rename(name).catch((e) => (folderStatus.error = String(e)));
+  }
 </script>
 
 <li>
-  <button
+  <!-- An input can't live inside a button, so the row is a div while its name is edited. -->
+  <svelte:element
+    this={renaming ? "div" : "button"}
     bind:this={row}
+    role={renaming ? undefined : "button"}
     class={[
+      "row",
       change,
       {
         ignored: entry.ignored,
@@ -62,15 +76,20 @@
       },
     ]}
     style:--depth={depth}
-    onclick={click}
+    onclick={renaming ? undefined : click}
   >
     <span class="chevron">
       {#if entry.is_dir}
         <svg class={{ open }} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       {/if}
     </span>
-    <img src={iconFor(entry.name, entry.is_dir, open)} alt="" />{entry.name}
-  </button>
+    <img src={iconFor(entry.name, entry.is_dir, open)} alt="" />
+    {#if renaming}
+      <NameInput name={entry.name} keepExtension={!entry.is_dir} ondone={rename} />
+    {:else}
+      {entry.name}
+    {/if}
+  </svelte:element>
   {#if open}
     <ul>
       {#if error && !entry.deleted}
@@ -94,10 +113,11 @@
     padding: 0;
   }
 
-  button {
+  .row {
     position: relative;
     display: flex;
     align-items: center;
+    box-sizing: border-box;
     min-width: 100%;
     height: 26px;
     padding: 0 8px 0 calc(8px + var(--depth) * 20px);
@@ -126,20 +146,20 @@
     color: var(--error);
   }
 
-  button:hover {
+  .row:hover {
     background: var(--hover);
   }
 
-  button.active {
+  .row.active {
     background: var(--hover);
   }
 
-  button.selected {
+  .row.selected {
     background: var(--selection);
   }
 
   /* One indent guide per level, under the chevron of each folder above. */
-  button::before {
+  .row::before {
     content: "";
     position: absolute;
     inset: 0 auto 0 15px;
