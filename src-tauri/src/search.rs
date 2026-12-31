@@ -100,7 +100,8 @@ impl Sink for FileSink<'_> {
 }
 
 /// Searches every file under `root` in path order, handing each file with matches to `on_file`. Binary and
-/// unreadable files are left out.
+/// unreadable files are left out, and so are symlinks: one can point outside the folder, where Replace all
+/// must not write.
 fn find(
     root: &Path,
     query: &str,
@@ -121,7 +122,7 @@ fn find(
         if cancelled.load(Ordering::Relaxed) || summary.truncated {
             break;
         }
-        if !entry.path().is_file() {
+        if entry.path_is_symlink() || !entry.path().is_file() {
             continue;
         }
         let room = MAX_MATCHES - summary.matches;
@@ -332,6 +333,15 @@ mod tests {
         let (lines, _) = found(dir.path(), "hit", SearchOptions::default());
 
         assert_eq!(lines.iter().map(|line| line.0.as_str()).collect::<Vec<_>>(), ["kept"]);
+    }
+
+    #[test]
+    fn skips_symlinks() {
+        let outside = folder(&[("b.txt", "hit outside")]);
+        let dir = folder(&[("a.txt", "hit")]);
+        std::os::unix::fs::symlink(outside.path().join("b.txt"), dir.path().join("link.txt")).unwrap();
+
+        assert_eq!(texts(dir.path(), "hit", SearchOptions::default()), ["hit"]);
     }
 
     #[test]
