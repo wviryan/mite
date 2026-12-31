@@ -93,6 +93,8 @@ one to open the file at that line.
   box, other fields and the terminal they leave it alone.
 - **Cmd+F** finds and replaces in the current file, **Cmd+D** selects the next occurrence, **Cmd+/** toggles a
   comment.
+- In the find bar, **Enter** goes to the next match, **Shift+Enter** to the previous one and **Esc** closes it.
+  **Aa**, **.\*** and **ab** work as in [Search in files](#search-in-files).
 
 When a file changes outside mite (a `git switch`, a formatter, an agent):
 
