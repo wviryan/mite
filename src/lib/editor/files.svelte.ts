@@ -146,15 +146,18 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
   const { tabs } = workspace;
   const under = (tab: Tab) => paths.some((path) => tab.path === path || tab.path.startsWith(`${path}/`));
   const changed = tabs.list.filter((tab) => !tab.deleted && under(tab));
+  // The first clean file that can't be read; thrown at the end, so the other tabs are still reread.
+  let failure: unknown;
   for (const tab of changed) {
     const { path } = tab;
     let text: string;
     try {
       text = await readBetweenSaves(path);
-    } catch {
-      // A clean tab of a deleted file closes; an edited or unreadable one keeps its text and counts as unsaved.
+    } catch (error) {
+      // An edited tab keeps its text and counts as unsaved; a clean one closes if its file is deleted.
       const exists = await invoke<boolean>("path_exists", { path });
-      if (exists || isDirty(tab)) tabs.markGone(path);
+      if (isDirty(tab)) tabs.markGone(path);
+      else if (exists) failure ??= `${path.slice(workspace.root.length + 1)}: ${error}`;
       else tabs.close(path);
       continue;
     }
@@ -164,6 +167,7 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
     // Keeping the edits notes the disk text, so only the next change on disk asks again.
     else tabs.markSaved(path, tab.state.toText(text));
   }
+  if (failure) throw failure;
 }
 
 /** The text of `path`, reread when a save ran meanwhile: a file being written reads as empty or cut off. */

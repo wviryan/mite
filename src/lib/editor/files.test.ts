@@ -8,6 +8,7 @@ import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
 import { closeFocused, editorStatus, openFile, refreshBases, reloadChanged } from "./files.svelte";
 import { markedLines } from "./gutter";
+import { isDirty } from "./tabs.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const listeners = vi.hoisted(() => new Map<string, () => void>());
@@ -132,7 +133,7 @@ test("previewed files share one tab, and opening a previewed file without previe
   expect(paths()).toEqual(["/a/y", "/a/x"]);
 });
 
-test("a file gone from disk closes its clean tab; an edited or merely unreadable one stays as unsaved", async () => {
+test("a file gone from disk closes its clean tab; an edited one stays as unsaved, an unreadable one clean", async () => {
   const workspace = new Workspace("/a");
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "read_file") throw "cannot read";
@@ -140,14 +141,33 @@ test("a file gone from disk closes its clean tab; an edited or merely unreadable
   });
   for (const path of ["/a/clean", "/a/edited", "/a/locked"]) workspace.tabs.open(path, EditorState.create());
   workspace.tabs.edit("/a/edited", "typed");
+  editorStatus.error = "";
 
   reloadChanged(workspace, ["/a"]);
 
-  await vi.waitFor(() => expect(workspace.tabs.list.at(-1)?.saved).toBeNull());
-  expect(workspace.tabs.list.map((tab) => [tab.path, tab.saved])).toEqual([
-    ["/a/edited", null],
-    ["/a/locked", null],
+  await vi.waitFor(() => expect(editorStatus.error).toBe("locked: cannot read"));
+  expect(workspace.tabs.list.map((tab) => [tab.path, isDirty(tab)])).toEqual([
+    ["/a/edited", true],
+    ["/a/locked", false],
   ]);
+});
+
+test("a failed reread of a clean file shows its error and still rereads the other tabs", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "path_exists") return true;
+    const { path } = args as { path: string };
+    if (path === "/a/y") return "changed\n";
+    throw "cannot read";
+  });
+  for (const path of ["/a/x", "/a/y", "/a/z"]) workspace.tabs.open(path, EditorState.create());
+  editorStatus.error = "";
+
+  reloadChanged(workspace, ["/a"]);
+
+  await vi.waitFor(() => expect(editorStatus.error).toBe("x: cannot read"));
+  expect(workspace.tabs.list.map(isDirty)).toEqual([false, false, false]);
+  expect(workspace.tabs.list[1].state.doc.toString()).toBe("changed\n");
 });
 
 // Rust commands run off the main thread, so their replies can overtake each other.
