@@ -6,7 +6,7 @@ import { expect, test, vi } from "vitest";
 import { runCommand } from "../keys/commands";
 import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
-import { closeFocused, editorStatus, openFile, refreshBases, reloadChanged } from "./files.svelte";
+import { closeFocused, closeTab, editorStatus, openFile, refreshBases, reloadChanged } from "./files.svelte";
 import { markedLines } from "./gutter";
 import { isDirty } from "./tabs.svelte";
 
@@ -168,6 +168,107 @@ test("a failed reread of a clean file shows its error and still rereads the othe
   await vi.waitFor(() => expect(editorStatus.error).toBe("x: cannot read"));
   expect(workspace.tabs.list.map(isDirty)).toEqual([false, false, false]);
   expect(workspace.tabs.list[1].state.doc.toString()).toBe("changed\n");
+});
+
+/** Opens `/<name>/x` as "old" and fails its reread after a disk change; `disk.answer` answers the overwrite question. */
+async function failReread(name: string, typed?: string) {
+  workspaces.open(`/${name}`);
+  const workspace = workspaces.active!;
+  const path = `/${name}/x`;
+  workspace.tabs.open(path, EditorState.create({ doc: "old" }));
+  if (typed) workspace.tabs.edit(path, typed);
+  const disk = { readable: false, answer: false, written: [] as string[] };
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "read_file" && !disk.readable) throw "cannot read";
+    if (command === "write_file") disk.written.push((args as { contents: string }).contents);
+    if (command === "ask_overwrite") return disk.answer;
+    if (command === "ask_unsaved") return "save";
+    return command === "read_file" ? "newer" : command === "path_exists";
+  });
+  reloadChanged(workspace, [path]);
+  await new Promise((resolve) => setTimeout(resolve));
+  return { workspace, path, disk };
+}
+
+test.each([
+  ["a clean", undefined],
+  ["an edited", "typed"],
+])("saving %s file whose reread failed writes only after Overwrite", async (name, typed) => {
+  const { disk } = await failReread(name, typed);
+
+  runCommand("file.save");
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("ask_overwrite", { name: "x" });
+  expect(disk.written).toEqual([]);
+
+  disk.answer = true;
+  runCommand("file.save");
+  await vi.waitFor(() => expect(disk.written).toEqual([typed ?? "old"]));
+});
+
+test("a later successful reread lets a save write without asking", async () => {
+  const { workspace, path, disk } = await failReread("reread");
+
+  disk.readable = true;
+  reloadChanged(workspace, [path]);
+  await vi.waitFor(() => expect(workspace.tabs.active!.state.doc.toString()).toBe("newer"));
+  runCommand("file.save");
+
+  await vi.waitFor(() => expect(disk.written).toEqual(["newer"]));
+});
+
+test("cancelling the overwrite while saving on close keeps the tab and its edits", async () => {
+  const { workspace, path, disk } = await failReread("closing", "typed");
+
+  await closeTab(workspace, path);
+
+  expect(disk.written).toEqual([]);
+  expect(workspace.tabs.list.map(isDirty)).toEqual([true]);
+});
+
+test("cancelling the overwrite keeps the shown reread error", async () => {
+  const { workspace } = await failReread("kept");
+  editorStatus.error = "x: cannot read";
+
+  runCommand("file.save");
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(workspace.tabs.active!.stale).toBe(true);
+  expect(editorStatus.error).toBe("x: cannot read");
+});
+
+test("a save while a failed reread is still being handled asks first", async () => {
+  workspaces.open("/early");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/early/x", EditorState.create({ doc: "old" }));
+  const commands: string[] = [];
+  let answerExists = (_: boolean) => {};
+  vi.mocked(invoke).mockImplementation((command) => {
+    commands.push(command);
+    if (command === "read_file") return Promise.reject("cannot read");
+    if (command === "path_exists") return new Promise<boolean>((resolve) => (answerExists = resolve));
+    return Promise.resolve(false);
+  });
+
+  reloadChanged(workspace, ["/early/x"]);
+  await new Promise((resolve) => setTimeout(resolve));
+  runCommand("file.save");
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(commands).toContain("ask_overwrite");
+  expect(commands).not.toContain("write_file");
+  // Lets the batch finish, as later reloads queue behind it.
+  answerExists(true);
+});
+
+test("with several folders, the overwrite question on quit names the file's folder", async () => {
+  for (const { root } of [...workspaces.list]) workspaces.close(root);
+  await failReread("one", "typed");
+  await failReread("two", "typed");
+
+  listeners.get("quit-requested")!();
+
+  await vi.waitFor(() => expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("ask_overwrite", { name: "one/x" }));
 });
 
 // Rust commands run off the main thread, so their replies can overtake each other.

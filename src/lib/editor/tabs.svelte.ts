@@ -6,7 +6,8 @@ import { setBase } from "./gutter";
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
  *  holds the committed text of a deleted file: it never changes and is never unsaved. The next preview tab replaces
  *  a `preview` one, so an edit or save, which gives it something to lose, ends the preview. The editor text breaks
- *  lines with "\n" alone; `eol` is the file's own line ending, written back on save. */
+ *  lines with "\n" alone; `eol` is the file's own line ending, written back on save. A `stale` tab's file couldn't
+ *  be reread after a change on disk, so saving it may overwrite newer text. */
 export type Tab = {
   path: string;
   state: EditorState;
@@ -14,6 +15,7 @@ export type Tab = {
   reveal?: boolean;
   deleted?: boolean;
   preview?: boolean;
+  stale?: boolean;
   eol: LineEnding;
 };
 
@@ -110,6 +112,7 @@ export class Tabs {
     if (!tab) return;
     tab.saved = doc;
     tab.preview = false;
+    tab.stale = false;
   }
 
   /** Takes `text`, read from disk after an outside change: unchanged or equal to the tab's text, it is only noted;
@@ -117,6 +120,7 @@ export class Tabs {
   reload(path: string, text: string): "conflict" | undefined {
     const tab = this.find(path);
     if (!tab) return;
+    tab.stale = false;
     tab.eol = lineEnding(text);
     const disk = tab.state.toText(text);
     if (tab.saved?.eq(disk)) return;
@@ -138,6 +142,7 @@ export class Tabs {
     if (!tab || tab.deleted) return;
     tab.state = withText(tab.state, text);
     tab.saved = tab.state.doc;
+    tab.stale = false;
   }
 
   /** Gives the tab the committed text its gutter marks compare against; null for none. */
@@ -157,6 +162,13 @@ export class Tabs {
     if (!tab) return;
     tab.saved = null;
     tab.preview = false;
+    tab.stale = false;
+  }
+
+  /** Notes that the tab's file couldn't be reread after a change on disk. */
+  markStale(path: string) {
+    const tab = this.find(path);
+    if (tab) tab.stale = true;
   }
 
   private find(path: string | null): Tab | undefined {

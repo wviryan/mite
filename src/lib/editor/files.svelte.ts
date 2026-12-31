@@ -11,7 +11,7 @@ import { fontStack, screen, settings } from "../settings/settings.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
-import { isDirty, lineEnding, type Tab, type Tabs } from "./tabs.svelte";
+import { isDirty, lineEnding, type Tab } from "./tabs.svelte";
 import { type Unsaved, unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
 /** The last failed open or save, shown under the editor until the next one succeeds. */
@@ -154,11 +154,14 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
     try {
       text = await readBetweenSaves(path);
     } catch (error) {
+      // Stale before anything is awaited, so a save meanwhile asks first.
+      tabs.markStale(path);
       // An edited tab keeps its text and counts as unsaved; a clean one closes if its file is deleted.
       const exists = await invoke<boolean>("path_exists", { path });
       if (isDirty(tab)) tabs.markGone(path);
       else if (exists) failure ??= `${path.slice(workspace.root.length + 1)}: ${error}`;
       else tabs.close(path);
+      if (exists && isDirty(tab)) tabs.markStale(path); // markGone cleared it
       continue;
     }
     if (tabs.reload(path, text) !== "conflict") continue;
@@ -188,9 +191,9 @@ async function readBetweenSaves(path: string): Promise<string> {
 }
 
 async function saveActive() {
-  const tabs = workspaces.active?.tabs;
-  const tab = tabs?.active;
-  if (tabs && tab && !tab.deleted) await report(() => save(tabs, tab));
+  const workspace = workspaces.active;
+  const tab = workspace?.tabs.active;
+  if (workspace && tab && !tab.deleted) await report(() => save(workspace, tab));
 }
 
 /** Closes the tab for `path` in `workspace`; unsaved edits ask save, discard or cancel first. */
@@ -250,14 +253,20 @@ async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
   const choice = await invoke<"save" | "discard" | "cancel">("ask_unsaved", { names });
   if (choice !== "save") return choice === "discard";
   return report(async () => {
-    for (const { workspace, tab } of unsaved) await save(workspace.tabs, tab);
+    for (const [index, { workspace, tab }] of unsaved.entries()) {
+      // A refused overwrite cancels the close.
+      if (!(await save(workspace, tab, names[index]))) return false;
+    }
   });
 }
 
 /** The last save's write. Writes run one at a time: two at once can leave the file mixed. */
 let writes: Promise<unknown> = Promise.resolve();
 
-async function save(tabs: Tabs, tab: Tab) {
+/** Writes the tab's text to its file; a stale tab asks first, calling it `name`. False when the overwrite was
+ *  refused. */
+async function save(workspace: Workspace, tab: Tab, name = tab.path.slice(workspace.root.length + 1)) {
+  if (tab.stale && !(await invoke<boolean>("ask_overwrite", { name }))) return false;
   const { path } = tab;
   const doc = tab.state.doc;
   const contents = doc.sliceString(0, doc.length, tab.eol);
@@ -265,13 +274,15 @@ async function save(tabs: Tabs, tab: Tab) {
   // A failed write is its caller's to report; the next one still runs.
   writes = write.catch(() => {});
   await write;
-  tabs.markSaved(path, doc);
+  workspace.tabs.markSaved(path, doc);
+  return true;
 }
 
-/** Runs `action`, showing its error in `editorStatus`; true when it succeeded. */
-async function report(action: () => Promise<void>): Promise<boolean> {
+/** Runs `action`, showing its error in `editorStatus`; true when it succeeded. An action returning false was
+ *  refused: that is no success, and a shown error stays. */
+async function report(action: () => Promise<unknown>): Promise<boolean> {
   try {
-    await action();
+    if ((await action()) === false) return false;
     editorStatus.error = "";
     return true;
   } catch (error) {
