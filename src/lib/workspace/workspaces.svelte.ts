@@ -46,6 +46,32 @@ export function filterBranches(branches: Branch[], query: string): Branch[] {
 /** How a file differs from the diff base; untracked files count as added. */
 export type Change = "added" | "modified" | "deleted";
 
+/** `read` run one at a time: calls made during a run share one rerun after it. */
+function sharedRuns(read: () => Promise<void>): () => Promise<void> {
+  let run: Promise<void> | null = null;
+  let again = false;
+  const drain = async () => {
+    try {
+      while (again) {
+        again = false;
+        try {
+          await read();
+        } catch (error) {
+          // A queued rerun supersedes the failed read; only the last one's failure is reported.
+          if (!again) throw error;
+        }
+      }
+    } finally {
+      run = null;
+    }
+  };
+  return () => {
+    again = true;
+    run ??= drain();
+    return run;
+  };
+}
+
 /** One open folder with its own editor tabs, terminals, search and sidebar state. */
 export class Workspace {
   readonly root: string;
@@ -57,7 +83,6 @@ export class Workspace {
   showIgnored = $state(true);
   /** Null outside a git repository or before its first commit. */
   branch = $state<BranchInfo | null>(null);
-  private branchCalls = 0;
   branches = $state<Branch[]>([]);
   private branchesCalls = 0;
   fetching = $state(false);
@@ -70,8 +95,6 @@ export class Workspace {
   changes = $state<Map<string, Change>>(new Map());
   /** Set when `changes` may be outdated; the folder's tree rereads them once the folder is focused. */
   changesStale = $state(true);
-  private changesRun: Promise<void> | null = null;
-  private changesAgain = false;
   private dirVersions = new SvelteMap<string, number>();
   private rescans = $state(0);
 
@@ -102,12 +125,10 @@ export class Workspace {
     else tabs.focus(next);
   }
 
-  /** Rereads the branch label from git; a reply overtaken by a later call is dropped. */
-  async refreshBranch() {
-    const call = ++this.branchCalls;
-    const info = await invoke<BranchInfo | null>("branch_info", { path: this.root });
-    if (call === this.branchCalls) this.branch = info;
-  }
+  /** Rereads the branch label from git, one run at a time. */
+  readonly refreshBranch = sharedRuns(async () => {
+    this.branch = await invoke<BranchInfo | null>("branch_info", { path: this.root });
+  });
 
   /** Rereads the branches git knows of; a reply overtaken by a later call is dropped. */
   async refreshBranches() {
@@ -158,24 +179,11 @@ export class Workspace {
     if (call === this.commitsCalls) this.commits = commits;
   }
 
-  /** Rereads the changed files from git, one run at a time: calls made during a run share one rerun after it. */
-  refreshChanges(): Promise<void> {
-    this.changesAgain = true;
-    this.changesRun ??= this.readChanges();
-    return this.changesRun;
-  }
-
-  private async readChanges() {
-    try {
-      while (this.changesAgain) {
-        this.changesAgain = false;
-        const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: this.baseRev });
-        this.changes = new Map(Object.entries(changes ?? {}));
-      }
-    } finally {
-      this.changesRun = null;
-    }
-  }
+  /** Rereads the changed files from git, one run at a time. */
+  readonly refreshChanges = sharedRuns(async () => {
+    const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: this.baseRev });
+    this.changes = new Map(Object.entries(changes ?? {}));
+  });
 
   /** Whether any changed file lies under the folder `dir`. */
   changedUnder(dir: string): boolean {

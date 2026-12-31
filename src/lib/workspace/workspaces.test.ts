@@ -101,6 +101,34 @@ test("calls made while git status runs share one rerun", async () => {
   expect(workspace.changes.get("/a/x")).toBe("added");
 });
 
+test("calls made while the branch is read share one rerun, whose reply the label ends with", async () => {
+  let reply!: (info: unknown) => void;
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementationOnce(() => new Promise((resolve) => (reply = resolve)))
+    .mockResolvedValue({ branch: "new", head: "bbb2222" });
+  const workspace = new Workspace("/a");
+
+  const calls = [workspace.refreshBranch(), workspace.refreshBranch(), workspace.refreshBranch()];
+  reply({ branch: "old", head: "aaa1111" });
+  await Promise.all(calls);
+
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(workspace.branch).toEqual({ branch: "new", head: "bbb2222" });
+});
+
+test("a call made during a branch read that fails still rereads the label", async () => {
+  vi.mocked(invoke)
+    .mockReset()
+    .mockRejectedValueOnce("locked")
+    .mockResolvedValue({ branch: "new", head: "bbb2222" });
+  const workspace = new Workspace("/a");
+
+  await Promise.all([workspace.refreshBranch(), workspace.refreshBranch()]);
+
+  expect(workspace.branch).toEqual({ branch: "new", head: "bbb2222" });
+});
+
 test("a folder holds changes when a changed file lies anywhere under it", () => {
   const workspace = new Workspace("/a");
 
