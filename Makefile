@@ -1,0 +1,34 @@
+# Shortcuts for building and testing; in a fresh worktree `make setup` first, so nothing is built from scratch.
+
+# The main checkout, whose node_modules and Rust build cache a worktree starts from.
+MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
+
+.PHONY: all setup test test-front test-back check dev build
+
+all: check test
+
+# Copy-on-write clones (APFS, no extra disk) of the main checkout's caches where this worktree has none, so cargo
+# only compiles mite itself; then npm brings node_modules in line with this worktree's lockfile.
+setup:
+	@if [ "$(MAIN)" != "$(CURDIR)" ]; then \
+	  [ -d node_modules ] || cp -c -Rp "$(MAIN)/node_modules" .; \
+	  [ -d src-tauri/target/debug ] || { mkdir -p src-tauri/target && cp -c -Rp "$(MAIN)/src-tauri/target/debug" src-tauri/target/; }; \
+	fi
+	npm install
+
+test: test-front test-back
+
+test-front:
+	npm test
+
+test-back:
+	cargo test --manifest-path src-tauri/Cargo.toml
+
+check:
+	npm run check
+
+dev:
+	npm run tauri dev
+
+build:
+	npm run tauri build
