@@ -39,7 +39,11 @@
   // command declines, so the key reaches the focused field or terminal.
   $effect(() => {
     if (workspaces.activeRoot !== workspace.root) return;
-    const whenFocused = (command: typeof undo) => () => (view && !screen.shown && view.hasFocus ? command(view) : false);
+    // Handled even with nothing left to undo, so the native undo doesn't move on to another field's typing.
+    const whenFocused = (command: typeof undo) => () => {
+      if (!view?.hasFocus || screen.shown) return false;
+      command(view);
+    };
     const unregister = [register("edit.undo", whenFocused(undo)), register("edit.redo", whenFocused(redo))];
     return () => unregister.forEach((off) => off());
   });

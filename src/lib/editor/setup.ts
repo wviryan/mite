@@ -8,6 +8,7 @@ import {
   crosshairCursor,
   drawSelection,
   dropCursor,
+  EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
@@ -21,6 +22,9 @@ export const editorSetup = [
   lineNumbers(),
   highlightActiveLineGutter(),
   highlightSpecialChars(),
+  // The page has one native undo stack, so undo in an empty field or the terminal reaches back into the editor: refuse
+  // it there. Listed before history(), which would apply it.
+  EditorView.domEventHandlers({ beforeinput: (event, view) => !view.hasFocus && event.inputType.startsWith("history") }),
   history(),
   foldGutter(),
   drawSelection(),
