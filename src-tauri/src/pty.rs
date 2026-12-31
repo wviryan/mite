@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -13,6 +14,23 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 pub struct Ptys {
     next_id: AtomicU32,
     sessions: Arc<Mutex<HashMap<u32, Session>>>,
+}
+
+/// Waits for shell `id` to exit and removes it; `None` if `kill` removed it first. A process can close its tty and
+/// live on, so the session stays in the map, where `kill` finds it, until the exit.
+fn reap(sessions: &Mutex<HashMap<u32, Session>>, id: u32) -> Option<u32> {
+    loop {
+        let mut sessions = sessions.lock().unwrap();
+        match sessions.get_mut(&id)?.child.try_wait() {
+            Ok(None) => {}
+            status => {
+                sessions.remove(&id);
+                return status.ok().flatten().map(|status| status.exit_code());
+            }
+        }
+        drop(sessions);
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 struct Session {
@@ -59,10 +77,8 @@ impl Ptys {
             while let Ok(n @ 1..) = reader.read(&mut buf) {
                 on_data(buf[..n].to_vec());
             }
-            // `kill` removes the session first, so one still here ended on its own.
-            let session = sessions.lock().unwrap().remove(&id);
-            let status = session.and_then(|mut session| session.child.wait().ok());
-            on_exit(status.map(|status| status.exit_code()));
+            drop(on_data);
+            on_exit(reap(&sessions, id));
         });
         Ok(id)
     }
@@ -145,7 +161,7 @@ pub fn pty_kill(ptys: State<Ptys>, id: u32) {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use super::*;
 
@@ -234,6 +250,21 @@ mod tests {
     fn kill_reports_no_exit() {
         let ptys = Ptys::default();
         let (id, _rx, exit) = spawn_with_exit(&ptys, sh("sleep 30"));
+
+        ptys.kill(id);
+
+        assert_eq!(exit.recv_timeout(Duration::from_secs(5)), Ok(None));
+    }
+
+    #[test]
+    fn a_shell_that_closed_its_tty_can_still_be_killed() {
+        let ptys = Ptys::default();
+        // zsh, not sh: on macOS only zsh's exec ends the output here.
+        let mut command = CommandBuilder::new("/bin/zsh");
+        command.args(["-f", "-c", "exec sleep 30 </dev/null >/dev/null 2>&1"]);
+        let (id, _rx, exit) = spawn_with_exit(&ptys, command);
+        // Lets the output end while the process lives on.
+        std::thread::sleep(Duration::from_millis(500));
 
         ptys.kill(id);
 

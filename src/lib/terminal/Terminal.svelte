@@ -40,17 +40,21 @@
 
     let id: number | undefined;
     let closed = false;
-    const send = (data: string) => id !== undefined && invoke("pty_write", { id, data });
+    // The backend forgets an exited shell, so nothing more is sent to it.
+    let exited = false;
+    const running = () => id !== undefined && !exited;
+    const send = (data: string) => running() && invoke("pty_write", { id, data });
     const onData = new Channel<ArrayBuffer>();
     onData.onmessage = (bytes) => terminal.write(new Uint8Array(bytes));
     const onExit = new Channel<number>();
     onExit.onmessage = (code) => {
+      exited = true;
       if (code === 0) onexit();
       else terminal.write(`\r\n[process exited ${code}]\r\n`);
     };
     shiftEnterAsNewline(terminal, send);
     terminal.onData(send);
-    terminal.onResize(({ cols, rows }) => id !== undefined && invoke("pty_resize", { id, cols, rows }));
+    terminal.onResize(({ cols, rows }) => running() && invoke("pty_resize", { id, cols, rows }));
 
     invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData, onExit })
       .then((spawned) => {
