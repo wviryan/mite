@@ -236,7 +236,8 @@ pub fn replace_in_text(
 }
 
 /// Replaces every match in the files `paths`, writing only the files that change. Files with a NUL byte
-/// (binary or UTF-16) are left alone. Stops at the first file that can't be read or written.
+/// (binary or UTF-16) are left alone, and so are symlinks, which a file can have become since the search.
+/// Stops at the first file that can't be read or written.
 #[tauri::command(async)]
 pub fn replace_in_files(
     paths: Vec<PathBuf>,
@@ -247,6 +248,9 @@ pub fn replace_in_files(
     let matcher = matcher(query, &options)?;
     let mut summary = ReplaceSummary { files: 0, matches: 0 };
     for path in paths {
+        if path.is_symlink() {
+            continue;
+        }
         let failed = |e: std::io::Error| format!("{}: {e}", path.display());
         let contents = std::fs::read(&path).map_err(failed)?;
         if contents.contains(&0) {
@@ -427,5 +431,18 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&paths[0]).unwrap(), "\u{feff}new\nnew\n");
         assert_eq!(std::fs::metadata(&paths[1]).unwrap().modified().unwrap(), past);
         assert_eq!(std::fs::read(&paths[2]).unwrap(), b"old\0");
+    }
+
+    #[test]
+    fn does_not_replace_through_a_symlink() {
+        let outside = folder(&[("b.txt", "old")]);
+        let dir = folder(&[]);
+        let link = dir.path().join("link.txt");
+        std::os::unix::fs::symlink(outside.path().join("b.txt"), &link).unwrap();
+
+        let summary = replace_in_files(vec![link], "old", SearchOptions::default(), "new").unwrap();
+
+        assert_eq!(summary, ReplaceSummary { files: 0, matches: 0 });
+        assert_eq!(std::fs::read_to_string(outside.path().join("b.txt")).unwrap(), "old");
     }
 }
