@@ -169,3 +169,21 @@ test("picking a listed commit sets the base by its kind and selects it", () => {
   workspace.base = { kind: "commit", hash: "gone" };
   expect(workspace.selectedBase).toBeUndefined();
 });
+
+test("stepping tabs walks the editor tabs, then the terminals, and wraps at both ends", () => {
+  const workspace = new Workspace("/a");
+  for (const path of ["/a/x", "/a/y"]) workspace.tabs.open(path, EditorState.create({ doc: "" }));
+  workspace.terminals.add();
+  workspace.terminals.add();
+  workspace.terminals.shown = false;
+  workspace.tabs.focus("/a/x");
+  const current = () => (workspace.terminals.shown ? workspace.terminals.activeKey : workspace.tabs.activePath);
+  const visited = (delta: 1 | -1) =>
+    [1, 2, 3, 4].map(() => {
+      workspace.stepTab(delta);
+      return current();
+    });
+
+  expect(visited(1)).toEqual(["/a/y", 1, 2, "/a/x"]);
+  expect(visited(-1)).toEqual([2, 1, "/a/y", "/a/x"]);
+});

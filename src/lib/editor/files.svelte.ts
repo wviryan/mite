@@ -19,6 +19,8 @@ export const editorStatus = $state({ error: "" });
 
 register("file.save", () => void saveActive());
 register("tab.close", () => workspaces.active && void closeFocused(workspaces.active));
+register("tab.next", () => stepTab(1));
+register("tab.previous", () => stepTab(-1));
 void listen("quit-requested", () => void quit());
 
 // Cursor, selection and gutter readable on the dark app background; syntax colours from One Dark.
@@ -155,6 +157,11 @@ export async function closeFocused(workspace: Workspace) {
   else if (terminals.shown) {
     if (terminals.activeKey !== null) terminals.close(terminals.activeKey);
   } else if (tabs.activePath) await closeTab(workspace, tabs.activePath);
+}
+
+function stepTab(delta: 1 | -1) {
+  screen.shown = false;
+  workspaces.active?.stepTab(delta);
 }
 
 /** Closes `workspace`, asking once for all its tabs with unsaved edits. */

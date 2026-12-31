@@ -54,6 +54,21 @@ export class Workspace {
     this.tree.renamed(from, to);
   }
 
+  /** Focuses the tab `delta` steps away in the row of editor tabs then terminal tabs, wrapping at the ends. */
+  stepTab(delta: 1 | -1) {
+    const { tabs, terminals } = this;
+    const row = [...tabs.list.map((tab) => tab.path), ...terminals.list.map((tab) => tab.key)];
+    if (!row.length) return;
+    const current = terminals.shown ? terminals.activeKey : tabs.activePath;
+    const index = row.findIndex((id) => id === current);
+    // With no current tab, stepping back starts at the last one.
+    const from = index < 0 && delta < 0 ? 0 : index;
+    const next = row[(from + delta + row.length) % row.length];
+    terminals.shown = typeof next === "number";
+    if (typeof next === "number") terminals.focus(next);
+    else tabs.focus(next);
+  }
+
   /** Rereads the branch label from git; a reply overtaken by a later call is dropped. */
   async refreshBranch() {
     const call = ++this.branchCalls;

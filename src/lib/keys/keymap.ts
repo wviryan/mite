@@ -6,6 +6,8 @@ export type Override = string | { chord: string; passToTerminal?: boolean };
 export const defaultKeymap: Keymap = {
   "file.save": "Cmd+S",
   "tab.close": "Cmd+W",
+  "tab.next": "Cmd+Alt+ArrowRight",
+  "tab.previous": "Cmd+Alt+ArrowLeft",
   "edit.undo": "Cmd+Z",
   "edit.redo": "Cmd+Shift+Z",
   "tree.toggleIgnored": "Cmd+Shift+.",
@@ -34,6 +36,8 @@ export const defaultKeymap: Keymap = {
 export const commandNames: Record<string, string> = {
   "file.save": "Save file",
   "tab.close": "Close tab",
+  "tab.next": "Next tab",
+  "tab.previous": "Previous tab",
   "edit.undo": "Undo",
   "edit.redo": "Redo",
   "tree.toggleIgnored": "Show or hide ignored files",
