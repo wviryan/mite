@@ -182,7 +182,7 @@ test("filters the base commits by subject word or hash prefix; an empty query ke
   expect(subjects("")).toEqual(["Add toasts", "Fix the Gear size"]);
 });
 
-const branch = (name: string, remote: string | null = null) => ({ name, remote, current: false, worktree: false });
+const branch = (name: string, remote: string | null = null) => ({ name, remote, current: false, worktree: null });
 
 test("filters branches by a word of their label; an empty query keeps all in order", () => {
   const branches = [branch("main"), branch("fix/Gear"), branch("toasts", "origin")];
@@ -206,6 +206,17 @@ test("switching to a remote branch names its remote and rereads the branch label
   expect(invoke).toHaveBeenCalledWith("switch_branch", { path: "/a", name: "toasts", remote: "origin" });
   expect(workspace.branch).toEqual(info);
   expect(workspace.changesStale).toBe(true);
+});
+
+test("picking a branch another worktree holds focuses that worktree's folder instead of switching", async () => {
+  const workspaces = new Workspaces();
+  workspaces.open("/a");
+  vi.mocked(invoke).mockReset().mockResolvedValue([]);
+
+  await workspaces.switchBranch(workspaces.active!, { ...branch("main"), worktree: "/b" });
+
+  expect(workspaces.activeRoot).toBe("/b");
+  expect(invoke).not.toHaveBeenCalledWith("switch_branch", expect.anything());
 });
 
 test("a branch list reply overtaken by a later read is dropped", async () => {
