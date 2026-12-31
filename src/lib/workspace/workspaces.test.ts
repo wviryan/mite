@@ -117,6 +117,18 @@ test("calls made while the branch is read share one rerun, whose reply the label
   expect(workspace.branch).toEqual({ branch: "new", head: "bbb2222" });
 });
 
+test("a call made during a branch read that fails still rereads the label", async () => {
+  vi.mocked(invoke)
+    .mockReset()
+    .mockRejectedValueOnce("locked")
+    .mockResolvedValue({ branch: "new", head: "bbb2222" });
+  const workspace = new Workspace("/a");
+
+  await Promise.all([workspace.refreshBranch(), workspace.refreshBranch()]);
+
+  expect(workspace.branch).toEqual({ branch: "new", head: "bbb2222" });
+});
+
 test("a folder holds changes when a changed file lies anywhere under it", () => {
   const workspace = new Workspace("/a");
 

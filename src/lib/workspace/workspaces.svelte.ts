@@ -54,7 +54,12 @@ function sharedRuns(read: () => Promise<void>): () => Promise<void> {
     try {
       while (again) {
         again = false;
-        await read();
+        try {
+          await read();
+        } catch (error) {
+          // A queued rerun supersedes the failed read; only the last one's failure is reported.
+          if (!again) throw error;
+        }
       }
     } finally {
       run = null;
