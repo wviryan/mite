@@ -35,6 +35,7 @@
 
   function close() {
     search = null;
+    files = [];
     if (returnTo instanceof HTMLElement) returnTo.focus();
   }
 
