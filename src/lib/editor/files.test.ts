@@ -127,7 +127,7 @@ test("a file gone from disk closes its clean tab; an edited one stays as unsaved
 
   reloadChanged(workspace, ["/a"]);
 
-  await vi.waitFor(() => expect(editorStatus.error).toBe("cannot read"));
+  await vi.waitFor(() => expect(editorStatus.error).toBe("locked: cannot read"));
   expect(workspace.tabs.list.map((tab) => [tab.path, isDirty(tab)])).toEqual([
     ["/a/edited", true],
     ["/a/locked", false],
@@ -140,14 +140,14 @@ test("a failed reread of a clean file shows its error and still rereads the othe
     if (command === "path_exists") return true;
     const { path } = args as { path: string };
     if (path === "/a/y") return "changed\n";
-    throw `cannot read ${path}`;
+    throw "cannot read";
   });
   for (const path of ["/a/x", "/a/y", "/a/z"]) workspace.tabs.open(path, EditorState.create());
   editorStatus.error = "";
 
   reloadChanged(workspace, ["/a"]);
 
-  await vi.waitFor(() => expect(editorStatus.error).toBe("cannot read /a/x"));
+  await vi.waitFor(() => expect(editorStatus.error).toBe("x: cannot read"));
   expect(workspace.tabs.list.map(isDirty)).toEqual([false, false, false]);
   expect(workspace.tabs.list[1].state.doc.toString()).toBe("changed\n");
 });
