@@ -32,7 +32,11 @@ keeps all of them, and the shells keep running.
 ### Status bar
 
 In a git repository the folder tab and the left end of the bottom bar show the branch (a short commit hash when
-HEAD is detached). The gear at the bar's right end opens the settings.
+HEAD is detached). The base commit for change marks sits in the middle (see Git changes), and the gear at the
+bar's right end opens the settings.
+
+Errors, such as a failed save or a broken settings file, show as a message at the bottom right. It stays until you
+close it with × or the same action succeeds.
 
 ## Files
 
@@ -52,8 +56,9 @@ Esc closes.
 
 ### Git changes
 
-In a git repository with a commit, changes are marked against a base commit, the last one (HEAD) by default. The
-picker in the status bar switches the folder's base to an earlier commit, among the last 50:
+In a git repository with a commit, changes are marked against a base commit, the last one (HEAD) by default. Click the
+base in the middle of the status bar to pick an earlier one from the last 50 commits: type part of a subject or
+hash to filter, arrow keys move, Enter picks and Esc closes. The current base has a ✓.
 
 - The tree colors new files green and changed files yellow, and folders holding changes yellow.
 - The editor's left margin shows a green bar beside added lines, a yellow bar beside changed lines and a red triangle
@@ -109,6 +114,8 @@ The next start reopens your folders, editor tabs, cursors and terminals (as fres
 
 **Cmd+,** shows the settings in place of the editor; Cmd+, again or Esc goes back. Pick the code font and set the editor font size,
 tab width and terminal font size there, and tick **Pass to terminal** to leave a shortcut to the shell while a terminal has focus.
+Shortcuts are grouped by area. Click one and press the new keys to change it (Esc cancels); a key another command
+already has asks before it replaces it.
 **Reset** brings back a default. Changes apply at once.
 
 They are saved in `~/Library/Application Support/dev.mite.app/settings.json`, which you can also edit by hand:
@@ -129,7 +136,7 @@ To change shortcuts, edit `keybindings.json` in the same folder:
 ```
 
 Modifiers are `Cmd`, `Ctrl`, `Alt` and `Shift`. `passToTerminal` leaves the key to the shell while a terminal has
-focus. Mistakes and clashes are shown at the bottom of the window.
+focus. Mistakes and clashes show as an error message at the bottom right.
 
 | Command                | Default     |
 | ---------------------- | ----------- |
