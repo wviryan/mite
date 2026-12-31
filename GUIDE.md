@@ -90,6 +90,7 @@ When a file changes outside mite (a `git switch`, a formatter, an agent):
 
 - **Cmd+J** swaps between the editor and the terminals.
 - **Cmd+T** opens a new terminal in the folder.
+- **Cmd+K** clears the terminal and its scrollback, keeping the prompt line.
 - **Cmd+W** closes the terminal while the terminals show. Ctrl+W goes to the shell.
 - **Shift+Enter** inserts a newline (in Claude Code and zsh) instead of submitting.
 
@@ -122,7 +123,7 @@ To change shortcuts, edit `keybindings.json` in the same folder:
 ```json
 {
   "quickOpen.show": "Cmd+E",
-  "terminal.toggle": { "chord": "Cmd+K", "passToTerminal": true }
+  "terminal.toggle": { "chord": "Cmd+Shift+J", "passToTerminal": true }
 }
 ```
 
@@ -152,4 +153,5 @@ focus. Mistakes and clashes are shown at the bottom of the window.
 | `tree.trash`           | Cmd+Backspace |
 | `terminal.toggle`      | Cmd+J       |
 | `terminal.newTab`      | Cmd+T       |
+| `terminal.clear`       | Cmd+K       |
 | `settings.toggle`      | Cmd+,       |
