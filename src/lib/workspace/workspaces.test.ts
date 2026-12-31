@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { filterBranches, filterCommits, Workspace, Workspaces } from "./workspaces.svelte";
+import { baseLabel, filterBranches, filterCommits, Workspace, Workspaces } from "./workspaces.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -196,6 +196,13 @@ test("picking a listed commit sets the base by its kind and selects it", () => {
   expect(workspace.selectedBase).toEqual(head);
   workspace.base = { kind: "commit", hash: "gone" };
   expect(workspace.selectedBase).toBeUndefined();
+});
+
+test("names a base commit by its subject, HEAD marked as such", () => {
+  const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "Fix tabs" };
+
+  expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD · Fix tabs");
+  expect(baseLabel({ ...commit, kind: "commit" })).toBe("Fix tabs");
 });
 
 test("filters the base commits by subject word or hash prefix; an empty query keeps all", () => {
