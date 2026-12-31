@@ -1,4 +1,5 @@
 import type { EditorState, StateEffect, Text } from "@codemirror/state";
+import { renamedPath } from "../tree/entry";
 import { setBase } from "./gutter";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
@@ -34,6 +35,20 @@ export class Tabs {
     if (index < 0) return;
     this.list.splice(index, 1);
     if (this.activePath === path) this.activePath = (this.list[index] ?? this.list[index - 1])?.path ?? null;
+  }
+
+  /** Follows a rename of the file or folder `from` to `to`. A clean tab already at a new path gives way; one with
+   *  unsaved edits stays, and the renamed file's tab keeps its old path. Deleted files' tabs stay where they were. */
+  renamed(from: string, to: string) {
+    for (const tab of this.list.filter((tab) => !tab.deleted)) {
+      const path = renamedPath(tab.path, from, to);
+      const there = this.find(path);
+      if (path === tab.path || (there && isDirty(there))) continue;
+      const focused = this.activePath === tab.path || this.activePath === path;
+      if (there) this.close(there.path);
+      tab.path = path;
+      if (focused) this.activePath = path;
+    }
   }
 
   /** Moves the cursor of the tab for `path` to the start of the 1-based `line`, or of the last line if it is gone. */

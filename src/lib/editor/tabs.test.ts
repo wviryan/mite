@@ -150,3 +150,41 @@ test("a deleted file's tab is never dirty and never changes", () => {
   expect(isDirty(tabs.active!)).toBe(false);
   expect(tabs.active?.state.doc.toString()).toBe("committed");
 });
+
+test("a renamed file's tab moves to the new path, keeping its unsaved text and focus", () => {
+  const tabs = new Tabs();
+  tabs.open("/d/a", state("one"));
+  tabs.update("/d/a", state("mine"));
+
+  tabs.renamed("/d/a", "/d/b");
+
+  expect(tabs.active?.path).toBe("/d/b");
+  expect(tabs.active?.state.doc.toString()).toBe("mine");
+  expect(isDirty(tabs.active!)).toBe(true);
+});
+
+test("renaming a folder moves the tabs under it, but not a deleted file's or a namesake prefix's", () => {
+  const tabs = new Tabs();
+  tabs.open("/a/x", state(""));
+  tabs.open("/a/gone", state(""), true);
+  tabs.open("/ab", state(""));
+
+  tabs.renamed("/a", "/z");
+
+  expect(tabs.list.map((t) => t.path)).toEqual(["/z/x", "/a/gone", "/ab"]);
+});
+
+test("a tab already at the new path gives way, unless it has unsaved edits", () => {
+  const tabs = new Tabs();
+  for (const path of ["/a", "/b", "/c", "/d"]) tabs.open(path, state(path));
+  tabs.update("/d", state("unsaved"));
+
+  tabs.renamed("/a", "/b");
+  tabs.renamed("/c", "/d");
+
+  expect(tabs.list.map((t) => [t.path, t.state.doc.toString()])).toEqual([
+    ["/b", "/a"],
+    ["/c", "/c"],
+    ["/d", "unsaved"],
+  ]);
+});

@@ -1,6 +1,6 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { Workspace } from "../workspace/workspaces.svelte";
-import type { Entry } from "./entry";
+import { type Entry, renamedPath } from "./entry";
 
 /** A workspace's file tree: which folders are open and what they list. */
 export class TreeState {
@@ -29,6 +29,20 @@ export class TreeState {
       return;
     }
     for (const open of this.open) if (open === path || open.startsWith(`${path}/`)) this.open.delete(open);
+  }
+
+  /** Keeps open folders, the selection and the cursor on the file or folder `from`, now renamed to `to`. */
+  renamed(from: string, to: string) {
+    for (const paths of [this.open, this.selected]) {
+      for (const path of [...paths]) {
+        const next = renamedPath(path, from, to);
+        if (next === path) continue;
+        paths.delete(path);
+        paths.add(next);
+      }
+    }
+    this.anchor &&= renamedPath(this.anchor, from, to);
+    this.cursor &&= renamedPath(this.cursor, from, to);
   }
 
   /** Selects only `path`. */

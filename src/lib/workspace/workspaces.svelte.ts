@@ -48,6 +48,12 @@ export class Workspace {
     this.tree = new TreeState(this);
   }
 
+  /** Keeps tabs and tree state on the file or folder `from`, now renamed or moved to `to`. */
+  renamed(from: string, to: string) {
+    this.tabs.renamed(from, to);
+    this.tree.renamed(from, to);
+  }
+
   /** Rereads the branch label from git; a reply overtaken by a later call is dropped. */
   async refreshBranch() {
     const call = ++this.branchCalls;
