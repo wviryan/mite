@@ -6,7 +6,7 @@ import { expect, test, vi } from "vitest";
 import { runCommand } from "../keys/commands";
 import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
-import { closeFocused, openFile, refreshBases, reloadChanged } from "./files.svelte";
+import { closeFocused, editorStatus, openFile, refreshBases, reloadChanged } from "./files.svelte";
 import { markedLines } from "./gutter";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -127,4 +127,32 @@ test("a file gone from disk closes its clean tab; an edited or merely unreadable
     ["/a/edited", null],
     ["/a/locked", null],
   ]);
+});
+
+test("a successful background reload keeps the error of a failed save", async () => {
+  const workspace = new Workspace("/a");
+  workspace.tabs.open("/a/x", EditorState.create());
+  vi.mocked(invoke).mockImplementation(async () => "changed\n");
+  editorStatus.error = "cannot write";
+
+  reloadChanged(workspace, ["/a/x"]);
+
+  await vi.waitFor(() => expect(workspace.tabs.list[0].state.doc.toString()).toBe("changed\n"));
+  expect(editorStatus.error).toBe("cannot write");
+});
+
+test("a batch of changes waits for the one before it", async () => {
+  const workspace = new Workspace("/a");
+  workspace.tabs.open("/a/x", EditorState.create());
+  let finishFirst = (_text: string) => {};
+  const reads = [new Promise<string>((resolve) => (finishFirst = resolve)), Promise.resolve("second\n")];
+  vi.mocked(invoke).mockImplementation(() => reads.shift()!);
+
+  reloadChanged(workspace, ["/a/x"]);
+  reloadChanged(workspace, ["/a/x"]);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(reads).toHaveLength(1);
+
+  finishFirst("first\n");
+  await vi.waitFor(() => expect(workspace.tabs.list[0].state.doc.toString()).toBe("second\n"));
 });

@@ -112,9 +112,13 @@ async function loadBase(workspace: Workspace, path: string) {
 let reloads = Promise.resolve();
 
 /** Brings `workspace`'s tabs under the changed `paths` (a folder covers its files) up to date with the disk.
- *  Batches run one after another, so conflict dialogs never stack. */
+ *  Batches run one after another, so conflict dialogs never stack. A success leaves a shown error in place. */
 export function reloadChanged(workspace: Workspace, paths: string[]) {
-  reloads = reloads.then(() => void report(() => reloadTabs(workspace, paths)));
+  reloads = reloads
+    .then(() => reloadTabs(workspace, paths))
+    .catch((error) => {
+      editorStatus.error = String(error);
+    });
 }
 
 async function reloadTabs(workspace: Workspace, paths: string[]) {
