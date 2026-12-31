@@ -3,6 +3,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{Sender, channel};
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tauri::State;
@@ -17,7 +18,8 @@ pub struct Ptys {
 
 struct Session {
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    /// Input queued for the shell's writer thread, which ends when this is dropped.
+    input: Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
 }
 
@@ -44,23 +46,34 @@ impl Ptys {
         // The output only ends once every handle on the slave side is closed, ours included.
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
             while let Ok(n @ 1..) = reader.read(&mut buf) {
                 on_data(buf[..n].to_vec());
             }
         });
+        // A write blocks while the shell isn't reading, so it can't happen on the caller's thread.
+        let (input, queued) = channel::<Vec<u8>>();
+        std::thread::spawn(move || {
+            for data in queued {
+                if writer.write_all(&data).is_err() {
+                    break;
+                }
+            }
+        });
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let session = Session { master: pair.master, writer, child };
+        let session = Session { master: pair.master, input, child };
         self.sessions.lock().unwrap().insert(id, session);
         Ok(id)
     }
 
+    /// Queues `data` for the shell; it doesn't wait for the shell to read it.
     fn write(&self, id: u32, data: &[u8]) -> Result<(), String> {
-        let mut sessions = self.sessions.lock().unwrap();
-        let session = sessions.get_mut(&id).ok_or_else(|| format!("no shell {id}"))?;
-        session.writer.write_all(data).map_err(|e| e.to_string())
+        let sessions = self.sessions.lock().unwrap();
+        let input = sessions.get(&id).ok_or_else(|| format!("no shell {id}"))?.input.clone();
+        drop(sessions);
+        input.send(data.to_vec()).map_err(|_| format!("shell {id} has ended"))
     }
 
     fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String> {
@@ -169,6 +182,19 @@ mod tests {
         ptys.write(id, b"abc\r").unwrap();
 
         assert!(output_until_end(&rx).contains("got-abc"));
+    }
+
+    #[test]
+    fn write_returns_while_the_shell_is_not_reading() {
+        let ptys = std::sync::Arc::new(Ptys::default());
+        let (id, _rx) = spawn(&ptys, sh("sleep 30"));
+        let (done, written) = mpsc::channel();
+        let writer = ptys.clone();
+
+        // Far more than the pty's input buffer holds.
+        std::thread::spawn(move || done.send(writer.write(id, &b"x\n".repeat(1 << 19))));
+
+        assert_eq!(written.recv_timeout(Duration::from_secs(5)), Ok(Ok(())));
     }
 
     #[test]
