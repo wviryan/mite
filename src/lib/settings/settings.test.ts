@@ -19,7 +19,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const untouched = { "code.font": "JetBrains Mono", "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
+const untouched = { "code.font": "Lilex", "editor.fontSize": 15, "editor.tabWidth": 2, "terminal.fontSize": 15 };
 
 let overrides: Record<string, unknown> = {};
 let onChange: (paths: string[]) => void;
@@ -42,7 +42,7 @@ test("an override replaces its default and a removed one brings the default back
 
   overrides = {};
   await loadSettings();
-  expect(settings["editor.fontSize"]).toBe(13);
+  expect(settings["editor.fontSize"]).toBe(15);
   expect(settingsStatus.error).toBe("");
 });
 
@@ -58,13 +58,13 @@ test("a bad value falls back to the default and is reported", async () => {
 });
 
 test("the font is one of the listed ones, else the default with a report", async () => {
-  overrides = { "code.font": "Lilex" };
+  overrides = { "code.font": "Menlo" };
   await loadSettings();
-  expect(settings["code.font"]).toBe("Lilex");
+  expect(settings["code.font"]).toBe("Menlo");
 
   overrides = { "code.font": "Wingdings" };
   await loadSettings();
-  expect(settings["code.font"]).toBe("JetBrains Mono");
+  expect(settings["code.font"]).toBe("Lilex");
   expect(settingsStatus.error).toContain("code.font");
 
   await setSetting("code.font", "Monaco");
@@ -114,7 +114,7 @@ test("the screen writes only overrides: a default value resets, an out of range 
   await setSetting("editor.fontSize", 18);
   expect(invoke).toHaveBeenLastCalledWith("set_override", { file: "settings", key: "editor.fontSize", value: 18 });
 
-  await setSetting("editor.fontSize", 13);
+  await setSetting("editor.fontSize", 15);
   expect(invoke).toHaveBeenLastCalledWith("reset_override", { file: "settings", key: "editor.fontSize" });
 
   vi.mocked(invoke).mockClear();

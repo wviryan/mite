@@ -111,7 +111,7 @@
   :global(:root) {
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%239d9d9d'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
     --ui: "IBM Plex Sans", system-ui, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --mono: "Lilex", ui-monospace, Menlo, monospace;
     --bg: #1e1e1e;
     --panel: #252526;
     --border: #303031;

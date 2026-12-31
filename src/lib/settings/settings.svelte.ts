@@ -6,7 +6,7 @@ import { defaultKeymap } from "../keys/keymap";
 export type Setting = keyof typeof defaults;
 export type NumberSetting = Exclude<Setting, "code.font">;
 
-const defaults = { "code.font": "JetBrains Mono", "editor.fontSize": 13, "editor.tabWidth": 2, "terminal.fontSize": 13 };
+const defaults = { "code.font": "Lilex", "editor.fontSize": 15, "editor.tabWidth": 2, "terminal.fontSize": 15 };
 /** What the settings screen calls each setting. */
 export const settingNames: Record<Setting, string> = {
   "code.font": "Code font",
@@ -14,8 +14,8 @@ export const settingNames: Record<Setting, string> = {
   "editor.tabWidth": "Tab width",
   "terminal.fontSize": "Terminal font size",
 };
-/** The fonts "code.font", the editor and terminal font, accepts: the bundled ones (Lilex is Zed's), then monospace fonts macOS ships. */
-export const fonts = ["JetBrains Mono", "Lilex", "SF Mono", "Menlo", "Monaco", "Courier New"];
+/** The fonts "code.font", the editor and terminal font, accepts: the bundled ones (Lilex, the default, is Zed's), then monospace fonts macOS ships. */
+export const fonts = ["Lilex", "JetBrains Mono", "SF Mono", "Menlo", "Monaco", "Courier New"];
 /** The CSS font list for a font; the system monospace, which is SF Mono, covers a name CSS can't find. */
 export const fontStack = (font: string) => `"${font}", ui-monospace, Menlo, monospace`;
 /** The whole numbers each numeric setting accepts, both ends included. */

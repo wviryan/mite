@@ -104,7 +104,7 @@ tab width and terminal font size there, and tick **Pass to terminal** to leave a
 They are saved in `~/Library/Application Support/dev.mite.app/settings.json`, which you can also edit by hand:
 
 ```json
-{ "editor.fontSize": 15, "editor.tabWidth": 4, "terminal.fontSize": 14 }
+{ "editor.fontSize": 17, "editor.tabWidth": 4, "terminal.fontSize": 14 }
 ```
 
 ## Shortcuts
