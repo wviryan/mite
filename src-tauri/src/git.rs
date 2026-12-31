@@ -188,8 +188,13 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", &commit])?.is_none() {
         return Ok(None);
     }
+    // Each takes long in a large repository, so they run at the same time.
+    let (diffed, untracked) = std::thread::scope(|scope| {
+        let untracked = scope.spawn(|| list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."]));
+        (diff(path, &base), untracked.join().expect("untracked listing panicked"))
+    });
     let mut changes = HashMap::new();
-    for (code, file) in diff(path, &base)? {
+    for (code, file) in diffed? {
         let file = path.join(file);
         let change = match code.as_str() {
             "A" => Change::Added,
@@ -200,8 +205,7 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
         };
         changes.insert(file, change);
     }
-    let untracked = list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."])?;
-    for file in untracked.split_terminator('\0') {
+    for file in untracked?.split_terminator('\0') {
         // A nested repository is listed as a folder, with a trailing slash.
         changes.entry(path.join(file.trim_end_matches('/'))).or_insert(Change::Added);
     }
