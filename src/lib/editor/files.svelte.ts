@@ -25,7 +25,7 @@ void listen("quit-requested", () => void quit());
 const darkTheme = EditorView.theme(
   {
     "&": { height: "100%" },
-    ".cm-scroller": { fontFamily: "ui-monospace, Menlo, monospace" },
+    ".cm-scroller": { fontFamily: "var(--mono)" },
     ".cm-content": { caretColor: "#e6e6e6" },
     ".cm-cursor": { borderLeftColor: "#e6e6e6" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "#264f78" },

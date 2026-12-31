@@ -99,6 +99,49 @@
 {/snippet}
 
 <style>
+  :global(:root) {
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --bg: #1e1e1e;
+    --panel: #252526;
+    --border: #303031;
+    --control-border: #3c3c3d;
+    --text: #e6e6e6;
+    --dim: #9d9d9d;
+    --hover: #2a2d2e;
+    --selection: #04395e;
+    --accent: #4c9aff;
+    --error: #f48771;
+    color-scheme: dark;
+    accent-color: var(--accent);
+  }
+
+  :global(:focus-visible) {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+
+  :global(button, input, select) {
+    font: inherit;
+  }
+
+  :global(::-webkit-scrollbar) {
+    width: 8px;
+    height: 8px;
+  }
+
+  :global(::-webkit-scrollbar-thumb) {
+    border-radius: 4px;
+    background: #ffffff26;
+  }
+
+  :global(::-webkit-scrollbar-thumb:hover) {
+    background: #ffffff40;
+  }
+
+  :global(::-webkit-scrollbar-track, ::-webkit-scrollbar-corner) {
+    background: transparent;
+  }
+
   /* The page itself never scrolls or bounces; the panes scroll on their own. */
   :global(html, body) {
     overflow: hidden;
@@ -107,9 +150,11 @@
 
   :global(body) {
     margin: 0;
-    font-family: system-ui, sans-serif;
-    color: #e6e6e6;
-    background: #1e1e1e;
+    font-family: var(--mono);
+    /* Off so the editor shows the same characters as the terminal, which draws no ligatures. */
+    font-variant-ligatures: none;
+    color: var(--text);
+    background: var(--bg);
   }
 
   .app {
@@ -132,7 +177,7 @@
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
-    border-right: 1px solid #333;
+    border-right: 1px solid var(--border);
   }
 
   .tree {
@@ -166,7 +211,7 @@
     margin: 0;
     padding: 4px 8px;
     font-size: 12px;
-    color: #f48771;
+    color: var(--error);
   }
 
   .start {
@@ -179,15 +224,14 @@
 
   .start button {
     padding: 6px 16px;
-    border: 1px solid #555;
+    border: 1px solid var(--control-border);
     border-radius: 4px;
     color: inherit;
-    font: inherit;
     font-size: 13px;
-    background: #2d2d2d;
+    background: var(--panel);
   }
 
   .start button:hover {
-    background: #383838;
+    background: var(--hover);
   }
 </style>

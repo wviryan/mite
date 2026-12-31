@@ -122,11 +122,11 @@
     flex: 1;
     min-width: 0;
     padding: 4px 6px;
-    border: 1px solid #454545;
+    border: 1px solid var(--control-border);
     border-radius: 4px;
     color: inherit;
     font: inherit;
-    background: #252526;
+    background: var(--panel);
     outline: none;
   }
 
@@ -140,7 +140,7 @@
   }
 
   .all {
-    border-color: #454545;
+    border-color: var(--control-border);
   }
 
   .all:disabled {
@@ -148,19 +148,19 @@
   }
 
   button[aria-pressed="true"] {
-    border-color: #007fd4;
-    background: #04395e;
+    border-color: var(--accent);
+    background: var(--selection);
   }
 
   p {
     margin: 0;
     padding: 0 8px 4px;
     font-size: 12px;
-    color: #9d9d9d;
+    color: var(--dim);
   }
 
   .error {
-    color: #f48771;
+    color: var(--error);
     white-space: pre-wrap;
   }
 
@@ -184,7 +184,6 @@
     padding: 1px 8px 1px 20px;
     overflow: hidden;
     border: 0;
-    border-radius: 0;
     color: #bbb;
     text-align: left;
     white-space: pre;
@@ -192,7 +191,7 @@
   }
 
   .line:hover {
-    background: #2a2d2e;
+    background: var(--hover);
   }
 
   mark {

@@ -25,7 +25,8 @@
   // One login shell per terminal, killed when the tab closes.
   $effect(() => {
     const terminal = new Terminal({
-      fontFamily: "ui-monospace, Menlo, monospace",
+      // xterm measures on a canvas, which can't resolve a CSS variable.
+      fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
       theme: { background: "#1e1e1e" },

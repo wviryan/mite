@@ -38,9 +38,9 @@
     height: 24px;
     padding: 0 8px;
     font-size: 12px;
-    color: #9d9d9d;
-    background: #252526;
-    border-top: 1px solid #333;
+    color: var(--dim);
+    background: var(--panel);
+    border-top: 1px solid var(--border);
     user-select: none;
   }
 
@@ -70,6 +70,6 @@
   }
 
   button:hover {
-    color: #e6e6e6;
+    color: var(--text);
   }
 </style>

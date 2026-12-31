@@ -162,7 +162,7 @@
 
   p {
     margin: 0;
-    color: #f48771;
+    color: var(--error);
   }
 
   th,
@@ -174,16 +174,16 @@
   }
 
   th {
-    color: #9d9d9d;
+    color: var(--dim);
   }
 
   input[type="number"],
   button {
-    border: 1px solid #454545;
+    border: 1px solid var(--control-border);
     border-radius: 4px;
     color: inherit;
     font: inherit;
-    background: #252526;
+    background: var(--panel);
   }
 
   input[type="number"] {
@@ -191,7 +191,16 @@
     padding: 2px 6px;
   }
 
+  button {
+    padding: 2px 8px;
+    cursor: default;
+  }
+
+  button:hover {
+    background: var(--hover);
+  }
+
   kbd {
-    font-family: ui-monospace, Menlo, monospace;
+    font-family: inherit;
   }
 </style>

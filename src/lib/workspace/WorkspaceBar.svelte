@@ -25,8 +25,8 @@
     display: flex;
     overflow-x: auto;
     font-size: 13px;
-    background: #252526;
-    border-bottom: 1px solid #333;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
     user-select: none;
   }
 
@@ -34,13 +34,14 @@
     display: flex;
     flex: none;
     align-items: center;
-    border-right: 1px solid #1e1e1e;
-    color: #9d9d9d;
+    border-right: 1px solid var(--bg);
+    color: var(--dim);
   }
 
   .tab.active {
-    color: #e6e6e6;
-    background: #1e1e1e;
+    color: var(--text);
+    background: var(--bg);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
 
   button {
@@ -67,6 +68,6 @@
   }
 
   .close:hover {
-    color: #e6e6e6;
+    color: var(--text);
   }
 </style>

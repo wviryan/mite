@@ -139,9 +139,9 @@
     flex-direction: column;
     width: min(560px, 90vw);
     padding: 4px;
-    border: 1px solid #454545;
+    border: 1px solid var(--control-border);
     border-radius: 6px;
-    background: #252526;
+    background: var(--panel);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     outline: none;
   }
@@ -153,7 +153,7 @@
     padding: 6px 10px;
     border: 0;
     border-radius: 4px;
-    color: #e6e6e6;
+    color: var(--text);
     font: inherit;
     font-size: 13px;
     text-align: left;
@@ -164,24 +164,24 @@
   button:hover,
   button:focus {
     outline: none;
-    background: #04395e;
+    background: var(--selection);
   }
 
   input {
     box-sizing: border-box;
     width: 100%;
     padding: 6px 8px;
-    border: 1px solid #454545;
+    border: 1px solid var(--control-border);
     border-radius: 4px;
-    color: #e6e6e6;
+    color: var(--text);
     font: inherit;
     font-size: 13px;
-    background: #1e1e1e;
+    background: var(--bg);
     outline: none;
   }
 
   .branch {
-    color: #9d9d9d;
+    color: var(--dim);
   }
 
   .path {

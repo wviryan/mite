@@ -96,6 +96,7 @@
     height: 22px;
     padding: 0 8px 0 calc(8px + var(--depth) * 16px);
     border: 0;
+    border-radius: 4px;
     color: inherit;
     font: inherit;
     white-space: nowrap;
@@ -116,11 +117,11 @@
   }
 
   .deleted {
-    color: #f48771;
+    color: var(--error);
   }
 
   button:hover {
-    background: #2a2d2e;
+    background: var(--hover);
   }
 
   button.active {
