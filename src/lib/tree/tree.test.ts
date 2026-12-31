@@ -190,3 +190,29 @@ test("the root and deleted rows can't be renamed", () => {
 
   expect(w.tree.renaming).toBeNull();
 });
+
+test("trash sends the selected rows that are on screen, without the root or rows inside a selected folder", async () => {
+  const w = workspace();
+  w.tree.toggleOpen("/a/src");
+  w.tree.toggleOpen("/a/src/lib");
+  for (const path of ["/a", "/a/src/lib/x.ts", "/a/b.ts"]) w.tree.toggle(path);
+  w.tree.toggleOpen("/a/src/lib"); // hides x.ts, which stays selected
+  w.tree.toggle("/a/src");
+  w.tree.toggle("/a/src/main.ts");
+  vi.mocked(invoke).mockClear();
+
+  await w.tree.trash();
+
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("trash_paths", { paths: ["/a/src", "/a/b.ts"] });
+  expect(selected(w)).toEqual([]);
+});
+
+test("trash does nothing when only the root is selected", async () => {
+  const w = workspace();
+  w.tree.select("/a");
+  vi.mocked(invoke).mockClear();
+
+  await w.tree.trash();
+
+  expect(invoke).not.toHaveBeenCalled();
+});

@@ -65,6 +65,18 @@ export class TreeState {
     this.workspace.renamed(from, to);
   }
 
+  /** Moves the selected files and folders on screen to the Trash and clears the selection; the root stays. */
+  async trash() {
+    const picked = this.visible()
+      .filter((row) => this.selected.has(row.path) && row.path !== this.root.path && !row.deleted)
+      .map((row) => row.path);
+    // A selected folder takes its contents along; trashing those again would fail.
+    const paths = picked.filter((path) => !picked.some((dir) => path.startsWith(`${dir}/`)));
+    if (!paths.length) return;
+    await invoke("trash_paths", { paths });
+    this.selected.clear();
+  }
+
   /** Selects only `path`. */
   select(path: string) {
     this.selected.clear();

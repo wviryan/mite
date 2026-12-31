@@ -37,6 +37,9 @@
     const row = tree.cursorRow();
     if (row) tree.startRename(row);
   });
+  registerInTree("tree.trash", ({ tree }) => {
+    tree.trash().catch((error) => (folderStatus.error = String(error)));
+  });
 
   /** Rereads the folder's branch label, showing a git failure in the status line. */
   export function refreshBranch(workspace: Workspace) {
