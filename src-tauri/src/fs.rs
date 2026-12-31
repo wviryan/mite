@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 use std::fs::File;
+use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde::Serialize;
 use trash::TrashContext;
@@ -105,11 +107,33 @@ pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), String> {
     trash.delete_all(paths).map_err(|e| e.to_string())
 }
 
+/// Shows `path` selected in a Finder window.
+#[tauri::command]
+pub fn reveal_path(path: &Path) -> Result<(), String> {
+    let out = Command::new("open").arg("-R").arg(path).output().map_err(|e| format!("open: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn copy_text(text: &str) -> Result<(), String> {
+    let mut child = Command::new("pbcopy").stdin(Stdio::piped()).spawn().map_err(|e| format!("pbcopy: {e}"))?;
+    let mut pipe = child.stdin.take().expect("stdin is piped");
+    pipe.write_all(text.as_bytes()).map_err(|e| format!("pbcopy: {e}"))?;
+    drop(pipe);
+    let status = child.wait().map_err(|e| format!("pbcopy: {e}"))?;
+    if !status.success() {
+        return Err(format!("pbcopy exited with {status}"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use std::fs;
-    use std::process::Command;
 
     pub(crate) fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
@@ -210,5 +234,13 @@ pub(crate) mod tests {
 
         assert_eq!(fs::read_to_string(dir.path().join("sub/a.txt")).unwrap(), "a");
         assert!(!dir.path().join("a.txt").exists());
+    }
+
+    #[test]
+    fn copy_text_puts_the_text_on_the_clipboard() {
+        copy_text("mite-test\nsecond line").unwrap();
+
+        let pasted = Command::new("pbpaste").output().unwrap();
+        assert_eq!(String::from_utf8(pasted.stdout).unwrap(), "mite-test\nsecond line");
     }
 }

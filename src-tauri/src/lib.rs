@@ -52,6 +52,8 @@ pub fn run() {
             fs::create_dir,
             fs::rename_path,
             fs::trash_paths,
+            fs::reveal_path,
+            fs::copy_text,
             search::search,
             search::cancel_search,
             search::replace_in_text,
