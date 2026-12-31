@@ -226,6 +226,51 @@ test("cancelling the overwrite while saving on close keeps the tab and its edits
   expect(workspace.tabs.list.map(isDirty)).toEqual([true]);
 });
 
+test("cancelling the overwrite keeps the shown reread error", async () => {
+  const { workspace } = await failReread("kept");
+  editorStatus.error = "x: cannot read";
+
+  runCommand("file.save");
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(workspace.tabs.active!.stale).toBe(true);
+  expect(editorStatus.error).toBe("x: cannot read");
+});
+
+test("a save while a failed reread is still being handled asks first", async () => {
+  workspaces.open("/early");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/early/x", EditorState.create({ doc: "old" }));
+  const commands: string[] = [];
+  let answerExists = (_: boolean) => {};
+  vi.mocked(invoke).mockImplementation((command) => {
+    commands.push(command);
+    if (command === "read_file") return Promise.reject("cannot read");
+    if (command === "path_exists") return new Promise<boolean>((resolve) => (answerExists = resolve));
+    return Promise.resolve(false);
+  });
+
+  reloadChanged(workspace, ["/early/x"]);
+  await new Promise((resolve) => setTimeout(resolve));
+  runCommand("file.save");
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(commands).toContain("ask_overwrite");
+  expect(commands).not.toContain("write_file");
+  // Lets the batch finish, as later reloads queue behind it.
+  answerExists(true);
+});
+
+test("with several folders, the overwrite question on quit names the file's folder", async () => {
+  for (const { root } of [...workspaces.list]) workspaces.close(root);
+  await failReread("one", "typed");
+  await failReread("two", "typed");
+
+  listeners.get("quit-requested")!();
+
+  await vi.waitFor(() => expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("ask_overwrite", { name: "one/x" }));
+});
+
 // Rust commands run off the main thread, so their replies can overtake each other.
 
 test("a save waits for the one before it, so two writes never mix in the file", async () => {

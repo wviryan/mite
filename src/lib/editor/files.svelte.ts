@@ -154,13 +154,14 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
     try {
       text = await readBetweenSaves(path);
     } catch (error) {
-      // An edited tab keeps its text and counts as unsaved; a clean one closes if its file is deleted. A tab whose
-      // file is still there is stale.
+      // Stale before anything is awaited, so a save meanwhile asks first.
+      tabs.markStale(path);
+      // An edited tab keeps its text and counts as unsaved; a clean one closes if its file is deleted.
       const exists = await invoke<boolean>("path_exists", { path });
       if (isDirty(tab)) tabs.markGone(path);
       else if (exists) failure ??= `${path.slice(workspace.root.length + 1)}: ${error}`;
       else tabs.close(path);
-      if (exists) tabs.markStale(path);
+      if (exists && isDirty(tab)) tabs.markStale(path); // markGone cleared it
       continue;
     }
     if (tabs.reload(path, text) !== "conflict") continue;
@@ -192,7 +193,7 @@ async function readBetweenSaves(path: string): Promise<string> {
 async function saveActive() {
   const workspace = workspaces.active;
   const tab = workspace?.tabs.active;
-  if (workspace && tab && !tab.deleted) await report(async () => void (await save(workspace, tab)));
+  if (workspace && tab && !tab.deleted) await report(() => save(workspace, tab));
 }
 
 /** Closes the tab for `path` in `workspace`; unsaved edits ask save, discard or cancel first. */
@@ -251,24 +252,20 @@ async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
   });
   const choice = await invoke<"save" | "discard" | "cancel">("ask_unsaved", { names });
   if (choice !== "save") return choice === "discard";
-  let kept = false;
-  const done = await report(async () => {
-    for (const { workspace, tab } of unsaved) {
-      if (await save(workspace, tab)) continue;
+  return report(async () => {
+    for (const [index, { workspace, tab }] of unsaved.entries()) {
       // A refused overwrite cancels the close.
-      kept = true;
-      return;
+      if (!(await save(workspace, tab, names[index]))) return false;
     }
   });
-  return done && !kept;
 }
 
 /** The last save's write. Writes run one at a time: two at once can leave the file mixed. */
 let writes: Promise<unknown> = Promise.resolve();
 
-/** Writes the tab's text to its file; a stale tab asks first. False when the overwrite was refused. */
-async function save(workspace: Workspace, tab: Tab): Promise<boolean> {
-  const name = tab.path.slice(workspace.root.length + 1);
+/** Writes the tab's text to its file; a stale tab asks first, calling it `name`. False when the overwrite was
+ *  refused. */
+async function save(workspace: Workspace, tab: Tab, name = tab.path.slice(workspace.root.length + 1)) {
   if (tab.stale && !(await invoke<boolean>("ask_overwrite", { name }))) return false;
   const { path } = tab;
   const doc = tab.state.doc;
@@ -281,10 +278,11 @@ async function save(workspace: Workspace, tab: Tab): Promise<boolean> {
   return true;
 }
 
-/** Runs `action`, showing its error in `editorStatus`; true when it succeeded. */
-async function report(action: () => Promise<void>): Promise<boolean> {
+/** Runs `action`, showing its error in `editorStatus`; true when it succeeded. An action returning false was
+ *  refused: that is no success, and a shown error stays. */
+async function report(action: () => Promise<unknown>): Promise<boolean> {
   try {
-    await action();
+    if ((await action()) === false) return false;
     editorStatus.error = "";
     return true;
   } catch (error) {
