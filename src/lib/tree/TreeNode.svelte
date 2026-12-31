@@ -94,7 +94,7 @@
     align-items: center;
     min-width: 100%;
     height: 22px;
-    padding: 0 8px 0 calc(8px + var(--depth) * 16px);
+    padding: 0 8px 0 calc(8px + var(--depth) * 20px);
     border: 0;
     border-radius: 4px;
     color: inherit;
@@ -133,14 +133,15 @@
     content: "";
     position: absolute;
     inset: 0 auto 0 15px;
-    width: calc(var(--depth) * 16px);
-    background: repeating-linear-gradient(to right, #ffffff14 0 1px, transparent 1px 16px);
+    width: calc(var(--depth) * 20px);
+    background: repeating-linear-gradient(to right, #ffffff14 0 1px, transparent 1px 20px);
   }
 
   .chevron {
     display: flex;
     flex: none;
     width: 16px;
+    margin-right: 4px;
   }
 
   svg {
