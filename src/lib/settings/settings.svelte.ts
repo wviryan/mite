@@ -122,9 +122,16 @@ export function endRecording() {
 /** Reloads settings and shortcuts when their files change, so hand edits apply without a restart. */
 export async function watchConfig() {
   const path = await invoke<string>("config_dir");
+  // A symlinked file is edited at its target, usually outside the config dir.
+  const targets = await invoke<string[]>("config_targets");
+  await reloadOnChange(path, [`${path}/settings.json`, `${path}/keybindings.json`]);
+  for (const target of targets) await reloadOnChange(target.slice(0, target.lastIndexOf("/")), [target]);
+}
+
+// The dir holds other files too, such as session.json; the dir itself means a rescan, so anything may have changed.
+async function reloadOnChange(path: string, files: string[]) {
   const onChange = new Channel<string[]>();
-  // The dir holds other files too, such as session.json; the dir itself means a rescan, so anything may have changed.
-  const reloadOn = [path, `${path}/settings.json`, `${path}/keybindings.json`];
+  const reloadOn = [path, ...files];
   onChange.onmessage = (changed) => {
     if (!changed.some((file) => reloadOn.includes(file))) return;
     if (recording.active) missedChange = true;

@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === "watch") onChange = (args as { onChange: { onmessage: typeof onChange } }).onChange.onmessage;
     if (command === "config_dir") return "/config";
+    if (command === "config_targets") return [];
     return command === "load_settings" ? overrides : {};
   });
 });
@@ -96,6 +97,32 @@ test("only the settings and shortcuts files, or a rescan of the config dir, caus
 
   for (const path of ["/config/settings.json", "/config/keybindings.json", "/config"]) {
     onChange(["/config/session.json", path]);
+    expect(invoke, path).toHaveBeenCalledWith("load_settings");
+    expect(invoke, path).toHaveBeenCalledWith("load_keymap");
+    vi.mocked(invoke).mockClear();
+  }
+});
+
+test("an edit at a symlinked file's target, or a rescan of its folder, causes a reload", async () => {
+  const watched: Record<string, typeof onChange> = {};
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "config_dir") return "/config";
+    if (command === "config_targets") return ["/dotfiles/mite.json"];
+    if (command === "watch") {
+      const { path, onChange } = args as { path: string; onChange: { onmessage: (paths: string[]) => void } };
+      watched[path] = onChange.onmessage;
+    }
+    return {};
+  });
+  await watchConfig();
+  expect(Object.keys(watched)).toEqual(["/config", "/dotfiles"]);
+  vi.mocked(invoke).mockClear();
+
+  watched["/dotfiles"](["/dotfiles/other.json"]);
+  expect(invoke).not.toHaveBeenCalled();
+
+  for (const path of ["/dotfiles/mite.json", "/dotfiles"]) {
+    watched["/dotfiles"]([path]);
     expect(invoke, path).toHaveBeenCalledWith("load_settings");
     expect(invoke, path).toHaveBeenCalledWith("load_keymap");
     vi.mocked(invoke).mockClear();
