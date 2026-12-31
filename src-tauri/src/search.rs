@@ -128,13 +128,17 @@ fn searcher() -> Searcher {
 /// A file to search, and where its result goes.
 type Job<'a> = (PathBuf, SyncSender<Option<FileSink<'a>>>);
 
-/// Searches the files that come in until the walk is over.
-fn work<'a>(matcher: &'a RegexMatcher, jobs: &Mutex<Receiver<Job<'a>>>) {
+/// Searches the files that come in until the walk is over. Once the search is cancelled or `over`, the files
+/// still queued are dropped unread.
+fn work<'a>(matcher: &'a RegexMatcher, jobs: &Mutex<Receiver<Job<'a>>>, cancelled: &AtomicBool, over: &AtomicBool) {
     let mut searcher = searcher();
     loop {
         // Its own statement, so the lock is not held during the search.
         let job = jobs.lock().unwrap().recv();
         let Ok((path, reply)) = job else { break };
+        if cancelled.load(Ordering::Relaxed) || over.load(Ordering::Relaxed) {
+            continue;
+        }
         // Nobody listens anymore once the search has stopped.
         let _ = reply.send(search_file(&mut searcher, matcher, &path, MAX_MATCHES));
     }
@@ -157,9 +161,10 @@ fn find(
     let matcher = matcher(query, options)?;
     let (jobs, queued) = sync_channel::<Job>(FILES_AHEAD);
     let queued = Mutex::new(queued);
+    let over = AtomicBool::new(false);
     std::thread::scope(|scope| {
         for _ in 0..SEARCH_THREADS {
-            scope.spawn(|| work(&matcher, &queued));
+            scope.spawn(|| work(&matcher, &queued, cancelled, &over));
         }
         // The results in walk order, however the threads finish.
         let (order, results) = sync_channel(FILES_AHEAD);
@@ -194,6 +199,7 @@ fn find(
                 on_file(FileMatches { path: path.to_string_lossy().into_owned(), lines: sink.lines });
             }
         }
+        over.store(true, Ordering::Relaxed);
     });
     Ok(summary)
 }
@@ -453,6 +459,23 @@ mod tests {
         .unwrap();
 
         assert_eq!(files, 1);
+    }
+
+    #[test]
+    fn leaves_queued_files_unread_once_the_search_stops() {
+        let dir = folder(&[("a", "x")]);
+        let matcher = matcher("x", &SearchOptions::default()).unwrap();
+
+        for (cancelled, over) in [(true, false), (false, true)] {
+            let (jobs, queued) = sync_channel(1);
+            let (reply, result) = sync_channel(1);
+            jobs.send((dir.path().join("a"), reply)).unwrap();
+            drop(jobs);
+
+            work(&matcher, &Mutex::new(queued), &AtomicBool::new(cancelled), &AtomicBool::new(over));
+
+            assert!(result.recv().is_err());
+        }
     }
 
     #[test]
