@@ -7,6 +7,7 @@ const CANCEL: &str = "Cancel";
 const RELOAD: &str = "Reload";
 const KEEP: &str = "Keep mine";
 const REPLACE: &str = "Replace";
+const OPEN: &str = "Open";
 
 /// Asks whether to save the unsaved files `names` before closing them: "save", "discard" or "cancel".
 /// Async because the blocking dialog must stay off the main thread.
@@ -33,6 +34,19 @@ pub async fn ask_reload(app: AppHandle, name: String) -> bool {
         .buttons(MessageDialogButtons::OkCancelCustom(RELOAD.into(), KEEP.into()))
         .blocking_show_with_result();
     picked(&result, RELOAD)
+}
+
+/// Asks before opening `name`, large enough to slow the editor; false leaves it closed.
+#[tauri::command]
+pub async fn ask_large(app: AppHandle, name: String, megabytes: u64) -> bool {
+    let result = app
+        .dialog()
+        .message(format!("{name} is {megabytes} MB. Opening it can make mite slow."))
+        .title("Large file")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(OPEN.into(), CANCEL.into()))
+        .blocking_show_with_result();
+    picked(&result, OPEN)
 }
 
 /// Asks before replacing `matches` matches in `files` files; false changes nothing.

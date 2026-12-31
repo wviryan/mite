@@ -67,6 +67,12 @@ pub fn read_file(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
+/// The length of `path` in bytes.
+#[tauri::command(async)]
+pub fn file_size(path: &Path) -> Result<u64, String> {
+    std::fs::metadata(path).map(|m| m.len()).map_err(|e| e.to_string())
+}
+
 /// Whether something is at `path`; a path that can't be checked counts as there.
 #[tauri::command(async)]
 pub fn path_exists(path: &Path) -> bool {
@@ -224,6 +230,14 @@ pub(crate) mod tests {
         let dir = folder(&[(".gitignore", "*.log\n"), ("app.log", "")]);
 
         assert_eq!(listed(dir.path()), [(".gitignore".to_string(), false), ("app.log".to_string(), false)]);
+    }
+
+    #[test]
+    fn file_size_is_the_byte_count() {
+        let dir = folder(&[("a", "h\u{e9}llo")]);
+
+        assert_eq!(file_size(&dir.path().join("a")), Ok(6));
+        assert!(file_size(&dir.path().join("missing")).is_err());
     }
 
     #[test]

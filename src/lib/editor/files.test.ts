@@ -58,6 +58,24 @@ test("marks an opened file against its committed text, and again after that text
   expect(marks()).toEqual([]);
 });
 
+test("a file over 10 MB opens only after the question is accepted", async () => {
+  const workspace = new Workspace("/a");
+  let accept = false;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "file_size") return 10 * 1024 * 1024 + 1;
+    if (command === "ask_large") return accept;
+    return command === "base_text" ? null : "big\n";
+  });
+
+  await openFile(workspace, "/a/log");
+  expect(workspace.tabs.list).toEqual([]);
+  expect(editorStatus.error).toBe("");
+
+  accept = true;
+  await openFile(workspace, "/a/log");
+  expect(workspace.tabs.active?.state.doc.toString()).toBe("big\n");
+});
+
 test("opens a deleted file at its committed text, read-only and never written, until the file is back", async () => {
   workspaces.open("/d");
   const workspace = workspaces.active!;
@@ -214,10 +232,10 @@ test("gutter marks ignore a committed text that arrives after a newer one", asyn
 test("a preview that loads after a later click was opened is dropped", async () => {
   const workspace = new Workspace("/p");
   let finishSlow = (_: string) => {};
+  const slowText = new Promise<string>((resolve) => (finishSlow = resolve));
   vi.mocked(invoke).mockImplementation((command, args) => {
-    if (command === "base_text") return Promise.resolve(null);
-    if ((args as { path: string }).path !== "/p/slow") return Promise.resolve("text\n");
-    return new Promise<string>((resolve) => (finishSlow = resolve));
+    if (command !== "read_file") return Promise.resolve(null);
+    return (args as { path: string }).path === "/p/slow" ? slowText : Promise.resolve("text\n");
   });
 
   const slow = openFile(workspace, "/p/slow", undefined, true);
@@ -254,10 +272,10 @@ test.each(["another open", "a tab pick"])("a file that loads after %s doesn't ta
   workspace.tabs.open("/k/first", EditorState.create());
   workspace.tabs.open("/k/shown", EditorState.create());
   let finishSlow = (_: string) => {};
+  const slowText = new Promise<string>((resolve) => (finishSlow = resolve));
   vi.mocked(invoke).mockImplementation((command, args) => {
-    if (command === "base_text") return Promise.resolve(null);
-    if ((args as { path: string }).path !== "/k/slow") return Promise.resolve("text\n");
-    return new Promise<string>((resolve) => (finishSlow = resolve));
+    if (command !== "read_file") return Promise.resolve(null);
+    return (args as { path: string }).path === "/k/slow" ? slowText : Promise.resolve("text\n");
   });
 
   const slow = openFile(workspace, "/k/slow");

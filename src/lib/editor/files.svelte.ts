@@ -75,8 +75,12 @@ export async function openFile(workspace: Workspace, path: string, line?: number
   if (line) tabs.reveal(path, line);
 }
 
+/** Opening a file above this asks first: the editor gets slow enough to seem frozen. */
+const LARGE_FILE = 10 * 1024 * 1024;
+
 async function load(workspace: Workspace, path: string, deleted: boolean, preview: boolean, pick: number) {
   await report(async () => {
+    if (!deleted && !(await confirmSize(workspace, path))) return;
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const text = deleted ? committedText(workspace, path) : invoke<string>("read_file", { path });
     const [doc, language] = await Promise.all([text, languageFor(path)?.load()]);
@@ -92,6 +96,14 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
     if (overtaken && shown) workspace.tabs.activePath = shown;
     if (!deleted) void loadBase(workspace, path);
   });
+}
+
+/** Whether `path` may be read: it is small enough, or the user opens it anyway. */
+async function confirmSize(workspace: Workspace, path: string): Promise<boolean> {
+  const size = await invoke<number>("file_size", { path });
+  if (size <= LARGE_FILE) return true;
+  const name = path.slice(workspace.root.length + 1);
+  return invoke<boolean>("ask_large", { name, megabytes: Math.round(size / 1024 / 1024) });
 }
 
 async function committedText(workspace: Workspace, path: string): Promise<string> {
