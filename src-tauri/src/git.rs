@@ -111,6 +111,26 @@ fn parse_branch(line: &str) -> Option<Branch> {
     Some(Branch { name: name.to_owned(), remote, current, worktree: !current && !worktree.is_empty() })
 }
 
+/// Fetches every remote of the repository holding `path`, dropping refs of branches deleted there.
+/// Async, as a fetch can take seconds and a sync command would block the main thread.
+#[tauri::command]
+pub async fn fetch_branches(path: PathBuf) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || fetch(&path)).await.map_err(|e| e.to_string())?
+}
+
+fn fetch(path: &Path) -> Result<(), String> {
+    succeed(path, &["fetch", "--all", "--prune", "--quiet"])
+}
+
+/// Checks out the local branch `name`, or with `remote` a new local one tracking it; a refusal is git's own words.
+#[tauri::command]
+pub fn switch_branch(path: &Path, name: String, remote: Option<String>) -> Result<(), String> {
+    match remote {
+        Some(remote) => succeed(path, &["switch", "-q", "--track", &format!("{remote}/{name}")]),
+        None => succeed(path, &["switch", "-q", &name]),
+    }
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum BaseKind {
@@ -199,6 +219,15 @@ pub fn base_text(path: &Path, file: &Path, base: String) -> Result<Option<String
     Ok(out.status.success().then(|| String::from_utf8(out.stdout).ok()).flatten())
 }
 
+/// Runs a git command for its effect; a failure is what git wrote to stderr.
+fn succeed(dir: &Path, args: &[&str]) -> Result<(), String> {
+    let out = git(dir, args, "")?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    Ok(())
+}
+
 /// Stdout of a git command that lists files. No optional locks: it must not rewrite the index under a running
 /// git command or wake the watcher.
 fn list(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -221,11 +250,13 @@ pub(crate) fn inside_work_tree(dir: &Path) -> Result<bool, String> {
     Ok(out.status.success() && out.stdout.starts_with(b"true"))
 }
 
+/// Runs git in `dir`, feeding it `stdin`. mite has no terminal to answer a password prompt, so git fails instead.
 pub(crate) fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, String> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
         .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -332,6 +363,79 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
 
         assert_eq!(list_branches(dir.path()).unwrap(), []);
+    }
+
+    fn clone_of(source: &Path) -> tempfile::TempDir {
+        let clone = tempfile::tempdir().unwrap();
+        run(source, &["clone", "-q", ".", clone.path().to_str().unwrap()]);
+        clone
+    }
+
+    fn current_branch(dir: &Path) -> Option<String> {
+        branch_info(dir).unwrap().unwrap().branch
+    }
+
+    #[test]
+    fn switches_to_a_local_branch() {
+        let dir = branches();
+
+        switch_branch(dir.path(), "main".into(), None).unwrap();
+
+        assert_eq!(current_branch(dir.path()).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn switching_to_a_remote_branch_creates_a_local_one_tracking_it() {
+        let source = branches();
+        let clone = clone_of(source.path());
+
+        switch_branch(clone.path(), "main".into(), Some("origin".into())).unwrap();
+
+        assert_eq!(current_branch(clone.path()).as_deref(), Some("main"));
+        let upstream = output(clone.path(), &["rev-parse", "--abbrev-ref", "main@{upstream}"]).unwrap();
+        assert_eq!(upstream.as_deref(), Some("origin/main"));
+    }
+
+    #[test]
+    fn refuses_to_switch_to_a_branch_another_worktree_holds() {
+        let dir = branches();
+        let linked = tempfile::tempdir().unwrap();
+        run(dir.path(), &["worktree", "add", "-q", linked.path().to_str().unwrap(), "main"]);
+
+        let refusal = switch_branch(dir.path(), "main".into(), None).unwrap_err();
+
+        assert!(refusal.contains("worktree"), "{refusal}");
+    }
+
+    #[test]
+    fn fetching_drops_a_branch_deleted_on_the_remote() {
+        let source = branches();
+        let clone = clone_of(source.path());
+        run(source.path(), &["branch", "-q", "-D", "main"]);
+
+        fetch(clone.path()).unwrap();
+
+        assert_eq!(list_branches(clone.path()).unwrap(), [Branch { current: true, ..branch("feature", None) }]);
+    }
+
+    #[test]
+    fn a_failed_fetch_reports_what_git_said() {
+        let source = branches();
+        let clone = clone_of(source.path());
+        run(clone.path(), &["remote", "set-url", "origin", "no-such-repository"]);
+
+        let error = fetch(clone.path()).unwrap_err();
+
+        assert!(error.contains("no-such-repository"), "{error}");
+    }
+
+    #[test]
+    fn git_never_prompts_on_a_terminal() {
+        let dir = branches();
+
+        let prompt = output(dir.path(), &["-c", "alias.prompt=!echo $GIT_TERMINAL_PROMPT", "prompt"]).unwrap();
+
+        assert_eq!(prompt.as_deref(), Some("0"));
     }
 
     #[test]
