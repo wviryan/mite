@@ -228,16 +228,31 @@ fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, String> {
         }
     }
     let mut files = Vec::new();
+    let mut binaries = Vec::new();
     for (entry, file) in raw {
         let [old_mode, new_mode, old_hash, _, code] = entry.split(' ').collect::<Vec<_>>()[..] else { continue };
         let Some(&binary) = counted.get(file) else { continue };
-        let same_mode = code == "M" && old_mode == new_mode;
-        if binary && same_mode && output(dir, &["hash-object", "--", file])?.as_deref() == Some(old_hash) {
-            continue;
+        if binary && code == "M" && old_mode == new_mode {
+            binaries.push((file, old_hash));
         }
         files.push((code.to_owned(), file.to_owned()));
     }
+    let unchanged = unchanged(dir, &binaries)?;
+    files.retain(|(_, file)| !unchanged.contains(file.as_str()));
     Ok(files)
+}
+
+/// Those of `files`, each with the hash it had, that still have it.
+fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a str>, String> {
+    let mut unchanged = HashSet::new();
+    // Chunked to stay under the limit on argument length.
+    for chunk in files.chunks(500) {
+        let names: Vec<&str> = chunk.iter().map(|&(file, _)| file).collect();
+        let hashes = output(dir, &[&["hash-object", "--"][..], &names].concat())?.unwrap_or_default();
+        let same = chunk.iter().zip(hashes.lines()).filter(|((_, old), new)| old == new);
+        unchanged.extend(same.map(|(&(file, _), _)| file));
+    }
+    Ok(unchanged)
 }
 
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
