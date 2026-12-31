@@ -19,7 +19,6 @@
   import { untrack } from "svelte";
   import { openFile, reloadChanged } from "../editor/files.svelte";
   import TreeNode from "./TreeNode.svelte";
-  import type { Entry } from "./entry";
 
   let { workspace }: { workspace: Workspace } = $props();
 
@@ -69,18 +68,11 @@
       if (id !== undefined) invoke("unwatch", { id });
     };
   });
-
-  const root: Entry = $derived({
-    name: workspace.root.split("/").pop() || workspace.root,
-    path: workspace.root,
-    is_dir: true,
-    ignored: false,
-  });
 </script>
 
 <nav>
   <ul>
-    <TreeNode entry={root} {workspace} onopen={(path) => openFile(workspace, path)} expanded />
+    <TreeNode entry={workspace.tree.root} {workspace} onopen={(path) => openFile(workspace, path)} />
   </ul>
 </nav>
 

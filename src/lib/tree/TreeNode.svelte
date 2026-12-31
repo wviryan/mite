@@ -1,6 +1,5 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { untrack } from "svelte";
   import { iconFor } from "../icons/icons";
   import TreeNode from "./TreeNode.svelte";
   import type { Entry } from "./entry";
@@ -10,33 +9,23 @@
     entry: Entry;
     workspace: Workspace;
     onopen: (path: string) => void;
-    expanded?: boolean;
     depth?: number;
   };
-  let { entry, workspace, onopen, expanded = false, depth = 0 }: Props = $props();
+  let { entry, workspace, onopen, depth = 0 }: Props = $props();
 
-  let open = $state(untrack(() => expanded));
-  let listed = $state<Entry[]>([]);
+  const open = $derived(workspace.tree.open.has(entry.path));
   let error = $state<string | null>(null);
 
-  // Lists the folder while open and again whenever it changes on disk; children keep their own open state.
+  // Lists the folder while open and again whenever it changes on disk.
   $effect(() => {
     if (!open || entry.deleted) return;
     workspace.dirVersion(entry.path);
     let current = true;
     invoke<Entry[]>("list_dir", { path: entry.path }).then(
-      (entries) => current && ((listed = entries), (error = null)),
-      (e) => current && (error = String(e)),
+      (entries) => current && (workspace.tree.listings.set(entry.path, entries), (error = null)),
+      (e) => current && (workspace.tree.listings.delete(entry.path), (error = String(e))),
     );
     return () => (current = false);
-  });
-
-  // A deleted folder isn't on disk, so it holds only what git still knows about.
-  const children = $derived.by(() => {
-    const onDisk = entry.deleted ? [] : listed;
-    // Folders first, then by name, like `list_dir`.
-    const key = (child: Entry) => `${child.is_dir ? 0 : 1}${child.name.toLowerCase()}`;
-    return [...onDisk, ...workspace.deletedIn(entry.path, onDisk)].sort((a, b) => (key(a) < key(b) ? -1 : 1));
   });
 
   const change = $derived(
@@ -47,7 +36,7 @@
   );
 
   function click() {
-    if (entry.is_dir) open = !open;
+    if (entry.is_dir) workspace.tree.toggleOpen(entry.path);
     else onopen(entry.path);
   }
 </script>
@@ -70,7 +59,7 @@
       {#if error && !entry.deleted}
         <li>{error}</li>
       {:else}
-        {#each children.filter((c) => workspace.showIgnored || !c.ignored) as child (child.path)}
+        {#each workspace.tree.children(entry) as child (child.path)}
           <TreeNode entry={child} {workspace} {onopen} depth={depth + 1} />
         {/each}
       {/if}

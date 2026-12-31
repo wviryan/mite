@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap } from "svelte/reactivity";
 import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
 import type { Entry } from "../tree/entry";
+import { TreeState } from "../tree/tree.svelte";
 import { Search } from "../search/search.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
 
@@ -23,6 +24,7 @@ export class Workspace {
   readonly tabs = new Tabs();
   readonly terminals = new Terminals();
   readonly search: Search;
+  readonly tree: TreeState;
   sidebar = $state<"tree" | "search">("tree");
   showIgnored = $state(true);
   /** Null outside a git repository or before its first commit. */
@@ -43,6 +45,7 @@ export class Workspace {
   constructor(root: string) {
     this.root = root;
     this.search = new Search(root);
+    this.tree = new TreeState(this);
   }
 
   /** Rereads the branch label from git; a reply overtaken by a later call is dropped. */
