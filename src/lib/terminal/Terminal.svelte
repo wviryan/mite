@@ -78,7 +78,10 @@
   $effect(() => {
     if (!active) return;
     term?.focus();
-    return register("terminal.clear", () => term?.clear());
+    return register("terminal.clear", () => {
+      // A full-screen program (vim, less) isn't told to redraw, so clearing would leave its screen broken.
+      if (term?.buffer.active.type === "normal") term.clear();
+    });
   });
 </script>
 

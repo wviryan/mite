@@ -90,7 +90,8 @@ When a file changes outside mite (a `git switch`, a formatter, an agent):
 
 - **Cmd+J** swaps between the editor and the terminals.
 - **Cmd+T** opens a new terminal in the folder.
-- **Cmd+K** clears the terminal and its scrollback, keeping the prompt line.
+- **Cmd+K** clears the terminal and its scrollback, keeping the prompt line. It does nothing while
+  a full-screen program such as vim or less is showing.
 - **Cmd+W** closes the terminal while the terminals show. Ctrl+W goes to the shell.
 - **Shift+Enter** inserts a newline (in Claude Code and zsh) instead of submitting.
 
