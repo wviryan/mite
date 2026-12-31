@@ -188,3 +188,69 @@ test("a tab already at the new path gives way, unless it has unsaved edits", () 
     ["/d", "unsaved"],
   ]);
 });
+
+const paths = (tabs: Tabs) => tabs.list.map((t) => t.path);
+const preview = (tabs: Tabs, path: string) => tabs.open(path, state(path), false, true);
+
+test("a new preview tab takes the slot of the old one, leaving kept tabs", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", state(""));
+  preview(tabs, "/b");
+  tabs.open("/c", state(""));
+
+  preview(tabs, "/d");
+
+  expect(paths(tabs)).toEqual(["/a", "/d", "/c"]);
+  expect(tabs.active?.path).toBe("/d");
+});
+
+test("opening or keeping a preview tab's path keeps it; previewing a kept tab doesn't undo that", () => {
+  const tabs = new Tabs();
+  preview(tabs, "/a");
+  tabs.open("/a", state(""));
+  preview(tabs, "/b");
+  tabs.keep("/b");
+  preview(tabs, "/a");
+
+  preview(tabs, "/c");
+
+  expect(paths(tabs)).toEqual(["/a", "/b", "/c"]);
+});
+
+test("an edit keeps a preview tab, a cursor move doesn't", () => {
+  const tabs = new Tabs();
+  preview(tabs, "/a");
+  tabs.moveCursor("/a", 1);
+  tabs.update("/a", tabs.active!.state.update({ selection: { anchor: 0 } }).state);
+  preview(tabs, "/b");
+  expect(paths(tabs)).toEqual(["/b"]);
+
+  tabs.update("/b", state("typed"));
+  preview(tabs, "/c");
+
+  expect(paths(tabs)).toEqual(["/b", "/c"]);
+});
+
+test("saving, a search replace or a gone file keeps a preview tab", () => {
+  const tabs = new Tabs();
+  preview(tabs, "/saved");
+  tabs.markSaved("/saved", tabs.active!.state.doc);
+  preview(tabs, "/edited");
+  tabs.edit("/edited", "replaced");
+  preview(tabs, "/gone");
+  tabs.markGone("/gone");
+
+  preview(tabs, "/next");
+
+  expect(paths(tabs)).toEqual(["/saved", "/edited", "/gone", "/next"]);
+});
+
+test("a preview tab reloaded from disk stays a preview", () => {
+  const tabs = new Tabs();
+  preview(tabs, "/a");
+  tabs.reload("/a", "changed on disk");
+
+  preview(tabs, "/b");
+
+  expect(paths(tabs)).toEqual(["/b"]);
+});

@@ -4,8 +4,16 @@ import { setBase } from "./gutter";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
- *  holds the committed text of a deleted file: it never changes and is never unsaved. */
-export type Tab = { path: string; state: EditorState; saved: Text | null; reveal?: boolean; deleted?: boolean };
+ *  holds the committed text of a deleted file: it never changes and is never unsaved. The next preview tab replaces
+ *  a `preview` one, so an edit or save, which gives it something to lose, ends the preview. */
+export type Tab = {
+  path: string;
+  state: EditorState;
+  saved: Text | null;
+  reveal?: boolean;
+  deleted?: boolean;
+  preview?: boolean;
+};
 
 /** Open editor tabs; each keeps its own EditorState so undo history and cursor survive tab switches. */
 export class Tabs {
@@ -23,10 +31,21 @@ export class Tabs {
     return true;
   }
 
-  /** Focuses the tab for `path`, adding it with `state` when it isn't open yet. */
-  open(path: string, state: EditorState, deleted = false) {
-    if (!this.find(path)) this.list.push({ path, state, saved: state.doc, deleted });
+  /** Focuses the tab for `path`, adding it with `state` when it isn't open yet; a new preview tab takes the old
+   *  one's place. Opening an open preview tab without `preview` keeps it. */
+  open(path: string, state: EditorState, deleted = false, preview = false) {
+    if (!this.find(path)) {
+      const tab = { path, state, saved: state.doc, deleted, preview };
+      const old = preview ? this.list.findIndex((tab) => tab.preview) : -1;
+      if (old < 0) this.list.push(tab);
+      else this.list[old] = tab;
+    } else if (!preview) this.keep(path);
     this.activePath = path;
+  }
+
+  keep(path: string) {
+    const tab = this.find(path);
+    if (tab) tab.preview = false;
   }
 
   /** Closes the tab for `path`; closing the active one focuses its right neighbour, else its left one. */
@@ -67,12 +86,16 @@ export class Tabs {
 
   update(path: string, state: EditorState) {
     const tab = this.find(path);
-    if (tab) tab.state = state;
+    if (!tab) return;
+    if (!state.doc.eq(tab.state.doc)) tab.preview = false;
+    tab.state = state;
   }
 
   markSaved(path: string, doc: Text) {
     const tab = this.find(path);
-    if (tab) tab.saved = doc;
+    if (!tab) return;
+    tab.saved = doc;
+    tab.preview = false;
   }
 
   /** Takes `text`, read from disk after an outside change: unchanged or equal to the tab's text, it is only noted;
@@ -91,15 +114,15 @@ export class Tabs {
   edit(path: string, text: string) {
     const tab = this.find(path);
     if (!tab || tab.deleted) return;
-    const next = tab.state.toText(text).toString(); // line breaks as the editor spells them
-    tab.state = tab.state.update({ changes: changeTo(tab.state.doc.toString(), next) }).state;
+    this.update(path, withText(tab.state, text));
   }
 
   /** Takes `text` from disk as an edit that leaves the tab saved. */
   replace(path: string, text: string) {
-    this.edit(path, text);
     const tab = this.find(path);
-    if (tab) tab.saved = tab.state.doc;
+    if (!tab || tab.deleted) return;
+    tab.state = withText(tab.state, text);
+    tab.saved = tab.state.doc;
   }
 
   /** Gives the tab the committed text its gutter marks compare against; null for none. */
@@ -116,7 +139,9 @@ export class Tabs {
   /** Notes that the tab's file is gone from disk, so the tab counts as unsaved. */
   markGone(path: string) {
     const tab = this.find(path);
-    if (tab) tab.saved = null;
+    if (!tab) return;
+    tab.saved = null;
+    tab.preview = false;
   }
 
   private find(path: string | null): Tab | undefined {
@@ -126,6 +151,12 @@ export class Tabs {
 
 export function isDirty(tab: Tab): boolean {
   return !tab.deleted && (!tab.saved || !tab.state.doc.eq(tab.saved));
+}
+
+/** `state` after one change that turns its text into `text`. */
+function withText(state: EditorState, text: string): EditorState {
+  const next = state.toText(text).toString(); // line breaks as the editor spells them
+  return state.update({ changes: changeTo(state.doc.toString(), next) }).state;
 }
 
 /** The single change turning `from` into `to`: only the span between their common start and end. */
