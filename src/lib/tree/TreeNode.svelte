@@ -1,29 +1,26 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { iconFor } from "../icons/icons";
   import { folderStatus } from "../workspace/FolderPicker.svelte";
   import { drag, press } from "./drag.svelte";
   import { openMenu } from "./menu";
   import NameInput from "./NameInput.svelte";
-  import TreeNode from "./TreeNode.svelte";
-  import { dropDir } from "./tree.svelte";
-  import type { Entry } from "./entry";
+  import { dropDir, type Row } from "./tree.svelte";
   import type { Workspace } from "../workspace/workspaces.svelte";
 
   type Props = {
-    entry: Entry;
+    line: Row;
+    /** How far, in px, below the tree's first row this one sits. */
+    top: number;
     workspace: Workspace;
     onopen: (path: string, preview?: boolean) => void;
-    depth?: number;
   };
-  let { entry, workspace, onopen, depth = 0 }: Props = $props();
+  let { line, top, workspace, onopen }: Props = $props();
 
+  const entry = $derived(line.entry);
+  const depth = $derived(line.depth);
   const open = $derived(workspace.tree.open.has(entry.path));
-  let error = $state<string | null>(null);
   let row = $state<HTMLElement>();
   const renaming = $derived(workspace.tree.renaming === entry.path);
-  /** The kind of entry being named inside this folder, if any. */
-  const creating = $derived(workspace.tree.creating?.dir === entry.path ? workspace.tree.creating.kind : null);
 
   /** A drag over this folder's row, or over a file directly in it. */
   const dropping = $derived(entry.is_dir && drag.current?.workspace === workspace && drag.current.target === entry.path);
@@ -31,18 +28,6 @@
   const isCursor = $derived(workspace.tree.cursor === entry.path);
   $effect(() => {
     if (isCursor) row?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  });
-
-  // Lists the folder while open and again whenever it changes on disk.
-  $effect(() => {
-    if (!open || entry.deleted) return;
-    workspace.dirVersion(entry.path);
-    let current = true;
-    invoke<Entry[]>("list_dir", { path: entry.path }).then(
-      (entries) => current && (workspace.tree.listings.set(entry.path, entries), (error = null)),
-      (e) => current && (workspace.tree.listings.delete(entry.path), (error = String(e))),
-    );
-    return () => (current = false);
   });
 
   const change = $derived(
@@ -83,70 +68,61 @@
   }
 </script>
 
-<li>
-  <!-- An input can't live inside a button, so the row is a div while its name is edited. -->
-  <svelte:element
-    this={renaming ? "div" : "button"}
-    bind:this={row}
-    role={renaming ? undefined : "button"}
-    class={[
-      "row",
-      change,
-      {
-        ignored: entry.ignored,
-        active: entry.path === workspace.tabs.activePath,
-        selected: workspace.tree.selected.has(entry.path),
-        drop: dropping,
-      },
-    ]}
-    style:--depth={depth}
-    data-drop={dropDir(entry)}
-    onpointerdown={renaming ? undefined : (event: PointerEvent) => press(event, workspace, entry)}
-    onclick={renaming ? undefined : click}
-    oncontextmenu={renaming ? undefined : contextMenu}
-  >
-    <span class="chevron">
-      {#if entry.is_dir}
-        <svg class={{ open }} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
-      {/if}
-    </span>
-    <img src={iconFor(entry.name, entry.is_dir, open)} alt="" draggable="false" />
-    {#if renaming}
-      <NameInput name={entry.name} keepExtension={!entry.is_dir} ondone={rename} />
-    {:else}
-      {entry.name}
-    {/if}
-  </svelte:element>
-  {#if open}
-    <ul>
-      {#if creating}
-        <li>
-          <div class="row" style:--depth={depth + 1}>
-            <span class="chevron"></span>
-            <img src={iconFor("", creating === "dir", false)} alt="" />
-            <NameInput name="" keepExtension={false} ondone={create} />
-          </div>
-        </li>
-      {/if}
-      {#if error && !entry.deleted}
-        <li>{error}</li>
+<li style:top="{top}px">
+  {#if line.kind === "new"}
+    <div class="row" style:--depth={depth}>
+      <span class="chevron"></span>
+      <img src={iconFor("", workspace.tree.creating?.kind === "dir", false)} alt="" />
+      <NameInput name="" keepExtension={false} ondone={create} />
+    </div>
+  {:else if line.kind === "error"}
+    <div class="row" style:--depth={depth}>{workspace.tree.errors.get(entry.path)}</div>
+  {:else}
+    <!-- An input can't live inside a button, so the row is a div while its name is edited. -->
+    <svelte:element
+      this={renaming ? "div" : "button"}
+      bind:this={row}
+      role={renaming ? undefined : "button"}
+      class={[
+        "row",
+        change,
+        {
+          ignored: entry.ignored,
+          active: entry.path === workspace.tabs.activePath,
+          selected: workspace.tree.selected.has(entry.path),
+          drop: dropping,
+        },
+      ]}
+      style:--depth={depth}
+      data-drop={dropDir(entry)}
+      onpointerdown={renaming ? undefined : (event: PointerEvent) => press(event, workspace, entry)}
+      onclick={renaming ? undefined : click}
+      oncontextmenu={renaming ? undefined : contextMenu}
+    >
+      <span class="chevron">
+        {#if entry.is_dir}
+          <svg class={{ open }} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+        {/if}
+      </span>
+      <img src={iconFor(entry.name, entry.is_dir, open)} alt="" draggable="false" />
+      {#if renaming}
+        <NameInput name={entry.name} keepExtension={!entry.is_dir} ondone={rename} />
       {:else}
-        {#each workspace.tree.children(entry) as child (child.path)}
-          <TreeNode entry={child} {workspace} {onopen} depth={depth + 1} />
-        {/each}
+        {entry.name}
       {/if}
-    </ul>
+    </svelte:element>
   {/if}
 </li>
 
 <style>
+  /* Placed by index, as only the rows near the view exist. The 4px is the list's top padding. */
   li {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    margin-top: 4px;
     list-style: none;
-  }
-
-  ul {
-    margin: 0;
-    padding: 0;
   }
 
   .row {

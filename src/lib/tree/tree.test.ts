@@ -330,3 +330,15 @@ test("a drop lands in a folder row itself, or in the folder holding a file row",
   expect(dropDir(entry("/a/src", true))).toBe("/a/src");
   expect(dropDir(entry("/a/src/main.ts"))).toBe("/a/src");
 });
+
+test("the rows place a new name first in its folder and a listing error in place of the children", () => {
+  const w = workspace();
+  w.tree.toggleOpen("/a/src");
+  w.tree.toggleOpen("/a/src/lib");
+  w.tree.creating = { dir: "/a/src", kind: "file" };
+  w.tree.errors.set("/a/src/lib", "denied");
+
+  const rows = w.tree.rows.map((row) => `${row.depth} ${row.kind ?? ""} ${row.entry.name}`);
+
+  expect(rows.slice(2, 7)).toEqual(["1  src", "2 new src", "2  lib", "3 error lib", "2  main.ts"]);
+});
