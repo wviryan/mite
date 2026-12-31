@@ -21,13 +21,20 @@
     open = false;
   });
 
-  /** Opens on the branches git already knows of, then fetches for newer ones. */
+  /** Lists the branches git already knows of; only the fetch button asks the remotes. */
   async function show() {
     open = true;
-    const shown = workspace;
     try {
-      await shown.refreshBranches();
-      await shown.fetchBranches();
+      await workspace.refreshBranches();
+      if (folderStatus.error.startsWith("Branches: ")) folderStatus.error = "";
+    } catch (error) {
+      folderStatus.error = `Branches: ${error}`;
+    }
+  }
+
+  async function fetch() {
+    try {
+      await workspace.fetchBranches();
       // Only an earlier fetch failure is this one's to clear.
       if (folderStatus.error.startsWith("Fetch: ")) folderStatus.error = "";
     } catch (error) {
@@ -61,6 +68,18 @@
       <path d="M4.5 5v6M11.5 7c0 3-4 2.500-6.500 4" />
     </svg>
     <BranchLabel {info} />
+  </button>
+  <button
+    class="fetch"
+    title="Fetch remotes"
+    aria-label="Fetch remotes"
+    disabled={workspace.fetching}
+    onmousedown={(event) => event.preventDefault()}
+    onclick={() => void fetch()}
+  >
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M8 2.500v8M4.500 7 8 10.500 11.500 7M3 13.500h10" />
+    </svg>
   </button>
   {#if open}
     <FilterPopup
@@ -101,6 +120,18 @@
     color: inherit;
     background: none;
     cursor: default;
+  }
+
+  .fetch {
+    flex: none;
+  }
+
+  .fetch:hover {
+    color: var(--text);
+  }
+
+  .fetch:disabled {
+    opacity: 0.4;
   }
 
   /* A long name is cut off rather than widening its column. */
