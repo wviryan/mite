@@ -32,10 +32,7 @@
     }
   }
 
-  $effect(() => {
-    document.documentElement.style.setProperty("--mono", fontStack(settings["code.font"]));
-    document.documentElement.style.setProperty("--code-size", `${settings["editor.fontSize"]}px`);
-  });
+  $effect(() => document.documentElement.style.setProperty("--mono", fontStack(settings["code.font"])));
 
   loadKeymap();
   loadSettings();
@@ -115,7 +112,6 @@
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a9afbc'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
     --ui: "IBM Plex Sans", system-ui, sans-serif;
     --mono: "Lilex", ui-monospace, Menlo, monospace;
-    --code-size: 15px;
     /* Zed's One Dark. */
     --bg: #282c33;
     --panel: #2f343e;
@@ -179,7 +175,7 @@
 
   .app {
     display: grid;
-    grid-template-columns: 270px 1fr;
+    grid-template-columns: 250px 1fr;
     grid-template-rows: auto 1fr auto;
     height: 100vh;
   }
@@ -193,9 +189,7 @@
     grid-column: 1 / -1;
   }
 
-  /* The sidebar reads like the open file: same font and size. */
   .sidebar {
-    font-family: var(--mono);
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-height: 0;
