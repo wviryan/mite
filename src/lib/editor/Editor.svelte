@@ -35,13 +35,12 @@
     untrack(() => void refreshBases(workspace));
   });
 
-  // Undo and redo go to the editor of the focused folder only.
+  // Undo and redo go to the editor of the focused folder, and only while it has keyboard focus: anywhere else the
+  // command declines, so the key reaches the focused field or terminal.
   $effect(() => {
     if (workspaces.activeRoot !== workspace.root) return;
-    const unregister = [
-      register("edit.undo", () => void (view && !screen.shown && undo(view))),
-      register("edit.redo", () => void (view && !screen.shown && redo(view))),
-    ];
+    const whenFocused = (command: typeof undo) => () => (view && !screen.shown && view.hasFocus ? command(view) : false);
+    const unregister = [register("edit.undo", whenFocused(undo)), register("edit.redo", whenFocused(redo))];
     return () => unregister.forEach((off) => off());
   });
 
