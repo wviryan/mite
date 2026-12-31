@@ -130,3 +130,17 @@ test("a line splits at its matches' byte offsets, clipped to start near the firs
   expect(hit).toEqual({ text: "hit", match: true });
   expect(after.text.length).toBeLessThan(300);
 });
+
+test("a folded file stays folded until the next search", () => {
+  const search = new Search("/a");
+  search.query = "one";
+  void search.run();
+
+  search.fold("/a/x");
+  search.fold("/a/y");
+  search.fold("/a/y");
+  expect([...search.folded]).toEqual(["/a/x"]);
+
+  void search.run();
+  expect([...search.folded]).toEqual([]);
+});

@@ -9,7 +9,6 @@
 </script>
 
 <script lang="ts">
-  import { SvelteSet } from "svelte/reactivity";
   import { openFile } from "../editor/files.svelte";
   import { type FileMatches, segments } from "./search.svelte";
 
@@ -24,17 +23,9 @@
 
   let input: HTMLInputElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Paths of the files whose lines are hidden. */
-  const folded = new SvelteSet<string>();
 
   // Mounted each time the panel is shown; the previous query comes back selected, ready to be replaced.
   $effect(() => input.select());
-
-  // A new search starts unfolded.
-  $effect(() => {
-    void search.results;
-    folded.clear();
-  });
 
   function typed() {
     clearTimeout(timer);
@@ -45,10 +36,6 @@
     search.options[option] = !search.options[option];
     clearTimeout(timer);
     void search.run();
-  }
-
-  function fold(path: string) {
-    if (!folded.delete(path)) folded.add(path);
   }
 
   function header(file: FileMatches) {
@@ -117,8 +104,8 @@
   <div class="results">
     {#each search.results as file (file.path)}
       {const { relative, name, folder, matches } = $derived(header(file))}
-      {const shown = $derived(!folded.has(file.path))}
-      <button class="file" title={relative} aria-expanded={shown} onclick={() => fold(file.path)}>
+      {const shown = $derived(!search.folded.has(file.path))}
+      <button class="file" title={relative} aria-expanded={shown} onclick={() => search.fold(file.path)}>
         <span class="chevron">{shown ? "▾" : "▸"}</span>
         <span class="name">{name}</span>
         <span class="folder">{folder}</span>
