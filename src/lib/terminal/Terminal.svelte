@@ -44,19 +44,19 @@
     let exited = false;
     const running = () => id !== undefined && !exited;
     const send = (data: string) => running() && invoke("pty_write", { id, data });
-    const onData = new Channel<ArrayBuffer>();
-    onData.onmessage = (bytes) => terminal.write(new Uint8Array(bytes));
-    const onExit = new Channel<number>();
-    onExit.onmessage = (code) => {
+    // Output and, after it, the exit code share one channel, which delivers in the order sent.
+    const onData = new Channel<ArrayBuffer | { exit: number }>();
+    onData.onmessage = (message) => {
+      if (!("exit" in message)) return terminal.write(new Uint8Array(message));
       exited = true;
-      if (code === 0) onexit();
-      else terminal.write(`\r\n[process exited ${code}]\r\n`);
+      if (message.exit === 0) onexit();
+      else terminal.write(`\r\n[process exited ${message.exit}]\r\n`);
     };
     shiftEnterAsNewline(terminal, send);
     terminal.onData(send);
     terminal.onResize(({ cols, rows }) => running() && invoke("pty_resize", { id, cols, rows }));
 
-    invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData, onExit })
+    invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData })
       .then((spawned) => {
         id = spawned;
         if (closed) invoke("pty_kill", { id });
