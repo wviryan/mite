@@ -205,6 +205,13 @@ test("names a base commit by its subject, HEAD marked as such", () => {
   expect(baseLabel({ ...commit, kind: "commit" })).toBe("Fix tabs");
 });
 
+test("names a base commit without a subject by its short hash", () => {
+  const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "" };
+
+  expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD · a1b2c3d");
+  expect(baseLabel({ ...commit, kind: "commit" })).toBe("a1b2c3d");
+});
+
 test("filters the base commits by subject word or hash prefix; an empty query keeps all", () => {
   const commit = (hash: string, subject: string) => ({ hash, short: hash.slice(0, 7), subject, kind: "commit" as const });
   const commits = [commit("abc1234def", "Add toasts"), commit("9f8e7d6c5b", "Fix the Gear size")];
