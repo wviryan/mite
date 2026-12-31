@@ -52,15 +52,14 @@ impl Drop for Session {
 }
 
 impl Ptys {
-    /// Starts `command` in a new pty; `on_data` gets each chunk of output, and is dropped when the output ends.
-    /// Then `on_exit` gets the exit code, or `None` if the shell was killed.
+    /// Starts `command` in a new pty; `on_message` gets each chunk of output as `Raw`, then, once the output has ended
+    /// and the shell exited, `{"exit":code}` as `Json`; a killed shell gets no exit message.
     fn spawn(
         &self,
         command: CommandBuilder,
         cols: u16,
         rows: u16,
-        mut on_data: impl FnMut(Vec<u8>) + Send + 'static,
-        on_exit: impl FnOnce(Option<u32>) + Send + 'static,
+        mut on_message: impl FnMut(InvokeResponseBody) + Send + 'static,
     ) -> Result<u32, String> {
         let pair = native_pty_system()
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
@@ -86,10 +85,11 @@ impl Ptys {
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
             while let Ok(n @ 1..) = reader.read(&mut buf) {
-                on_data(buf[..n].to_vec());
+                on_message(InvokeResponseBody::Raw(buf[..n].to_vec()));
             }
-            drop(on_data);
-            on_exit(reap(&sessions, id));
+            if let Some(code) = reap(&sessions, id) {
+                on_message(InvokeResponseBody::Json(format!(r#"{{"exit":{code}}}"#)));
+            }
         });
         Ok(id)
     }
@@ -124,7 +124,8 @@ impl Ptys {
     }
 }
 
-/// The user's login shell in `cwd` (no folder open: the home folder); output arrives on `on_data` as raw bytes.
+/// The user's login shell in `cwd` (no folder open: the home folder). `on_data` gets output as raw bytes, then the exit
+/// code; one channel keeps them in order.
 #[tauri::command]
 pub fn pty_spawn(
     ptys: State<Ptys>,
@@ -132,7 +133,6 @@ pub fn pty_spawn(
     cols: u16,
     rows: u16,
     on_data: Channel,
-    on_exit: Channel<u32>,
 ) -> Result<u32, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let mut command = CommandBuilder::new(shell);
@@ -141,19 +141,9 @@ pub fn pty_spawn(
         command.cwd(cwd);
     }
     command.env("TERM", "xterm-256color");
-    ptys.spawn(
-        command,
-        cols,
-        rows,
-        move |data| {
-            let _ = on_data.send(InvokeResponseBody::Raw(data));
-        },
-        move |code| {
-            if let Some(code) = code {
-                let _ = on_exit.send(code);
-            }
-        },
-    )
+    ptys.spawn(command, cols, rows, move |message| {
+        let _ = on_data.send(message);
+    })
 }
 
 #[tauri::command]
@@ -184,29 +174,29 @@ mod tests {
         command
     }
 
-    fn spawn(ptys: &Ptys, command: CommandBuilder) -> (u32, Receiver<Vec<u8>>) {
-        let (id, rx, _) = spawn_with_exit(ptys, command);
+    fn spawn(ptys: &Ptys, command: CommandBuilder) -> (u32, Receiver<InvokeResponseBody>) {
+        let (tx, rx) = mpsc::channel();
+        let on_message = move |message| tx.send(message).unwrap();
+        let id = ptys.spawn(command, 80, 24, on_message).unwrap();
         (id, rx)
     }
 
-    fn spawn_with_exit(ptys: &Ptys, command: CommandBuilder) -> (u32, Receiver<Vec<u8>>, Receiver<Option<u32>>) {
-        let (tx, rx) = mpsc::channel();
-        let (exit_tx, exit_rx) = mpsc::channel();
-        let on_data = move |data| tx.send(data).unwrap();
-        // Most tests drop the exit receiver, so a failed send is fine.
-        let on_exit = move |code| drop(exit_tx.send(code));
-        let id = ptys.spawn(command, 80, 24, on_data, on_exit).unwrap();
-        (id, rx, exit_rx)
-    }
-
-    /// All output until the reader drops its callback; panics if that takes over 5 s.
-    fn output_until_end(rx: &Receiver<Vec<u8>>) -> String {
+    /// All output and the exit message, once the reader drops its callback. Panics if that takes over 5 s, or if
+    /// anything follows the exit message.
+    fn output_until_end(rx: &Receiver<InvokeResponseBody>) -> (String, Option<String>) {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut out = Vec::new();
+        let mut exit = None;
         loop {
             match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(data) => out.extend(data),
-                Err(RecvTimeoutError::Disconnected) => return String::from_utf8_lossy(&out).into(),
+                Ok(message) => {
+                    assert_eq!(exit, None, "a message followed the exit");
+                    match message {
+                        InvokeResponseBody::Raw(data) => out.extend(data),
+                        InvokeResponseBody::Json(json) => exit = Some(json),
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return (String::from_utf8_lossy(&out).into(), exit),
                 Err(RecvTimeoutError::Timeout) => panic!("output never ended: {:?}", String::from_utf8_lossy(&out)),
             }
         }
@@ -217,7 +207,7 @@ mod tests {
         let ptys = Ptys::default();
         let (_, rx) = spawn(&ptys, sh("echo hi"));
 
-        assert!(output_until_end(&rx).contains("hi"));
+        assert!(output_until_end(&rx).0.contains("hi"));
     }
 
     #[test]
@@ -227,7 +217,7 @@ mod tests {
 
         ptys.write(id, b"abc\r").unwrap();
 
-        assert!(output_until_end(&rx).contains("got-abc"));
+        assert!(output_until_end(&rx).0.contains("got-abc"));
     }
 
     #[test]
@@ -251,7 +241,7 @@ mod tests {
         ptys.resize(id, 100, 30).unwrap();
         ptys.write(id, b"\r").unwrap();
 
-        assert!(output_until_end(&rx).contains("30 100"));
+        assert!(output_until_end(&rx).0.contains("30 100"));
     }
 
     #[test]
@@ -265,21 +255,24 @@ mod tests {
     }
 
     #[test]
-    fn exit_code_is_reported() {
+    fn exit_code_follows_the_last_output() {
         let ptys = Ptys::default();
-        let (_, _rx, exit) = spawn_with_exit(&ptys, sh("exit 3"));
+        let (_, rx) = spawn(&ptys, sh("echo bye; exit 3"));
 
-        assert_eq!(exit.recv_timeout(Duration::from_secs(5)), Ok(Some(3)));
+        let (output, exit) = output_until_end(&rx);
+
+        assert!(output.contains("bye"));
+        assert_eq!(exit.as_deref(), Some(r#"{"exit":3}"#));
     }
 
     #[test]
     fn kill_reports_no_exit() {
         let ptys = Ptys::default();
-        let (id, _rx, exit) = spawn_with_exit(&ptys, sh("sleep 30"));
+        let (id, rx) = spawn(&ptys, sh("sleep 30"));
 
         ptys.kill(id);
 
-        assert_eq!(exit.recv_timeout(Duration::from_secs(5)), Ok(None));
+        assert_eq!(output_until_end(&rx).1, None);
     }
 
     #[test]
@@ -288,13 +281,13 @@ mod tests {
         // zsh, not sh: on macOS only zsh's exec ends the output here.
         let mut command = CommandBuilder::new("/bin/zsh");
         command.args(["-f", "-c", "exec sleep 30 </dev/null >/dev/null 2>&1"]);
-        let (id, _rx, exit) = spawn_with_exit(&ptys, command);
+        let (id, rx) = spawn(&ptys, command);
         // Lets the output end while the process lives on.
         std::thread::sleep(Duration::from_millis(500));
 
         ptys.kill(id);
 
-        assert_eq!(exit.recv_timeout(Duration::from_secs(5)), Ok(None));
+        assert_eq!(output_until_end(&rx).1, None);
     }
 
     #[test]
