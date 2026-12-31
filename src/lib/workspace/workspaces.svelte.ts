@@ -17,7 +17,7 @@ export type BaseChoice = { kind: "head" } | { kind: "commit"; hash: string };
 
 /** A commit as the diff base is named, HEAD's marked as such. */
 export function baseLabel({ kind, short, subject }: BaseCommit): string {
-  return `${kind === "head" ? "HEAD · " : ""}${short} ${subject}`;
+  return `${kind === "head" ? "HEAD · " : ""}${subject || short}`;
 }
 
 /** The commits whose hash or subject matches `query`, ignoring case; an empty query keeps all. */
