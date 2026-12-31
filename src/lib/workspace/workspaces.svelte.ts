@@ -15,6 +15,20 @@ export type BaseCommit = { hash: string; short: string; subject: string; kind: "
 /** The picked diff base; HEAD follows the repository, a commit stays pinned. */
 export type BaseChoice = { kind: "head" } | { kind: "commit"; hash: string };
 
+/** A commit as the diff base is named, HEAD's marked as such. */
+export function baseLabel({ kind, short, subject }: BaseCommit): string {
+  return `${kind === "head" ? "HEAD · " : ""}${short} ${subject}`;
+}
+
+/** The commits whose hash or subject matches `query`, ignoring case; an empty query keeps all. */
+export function filterCommits(commits: BaseCommit[], query: string): BaseCommit[] {
+  const wanted = query.toLowerCase();
+  return commits.filter(
+    ({ hash, short, subject }) =>
+      short.includes(wanted) || hash.startsWith(wanted) || subject.toLowerCase().includes(wanted),
+  );
+}
+
 /** How a file differs from the diff base; untracked files count as added. */
 export type Change = "added" | "modified" | "deleted";
 

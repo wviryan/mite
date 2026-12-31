@@ -1,63 +1,45 @@
 <script lang="ts">
-  import type { BaseCommit, Workspace } from "./workspaces.svelte";
+  import BasePicker from "./BasePicker.svelte";
+  import { baseLabel, type Workspace } from "./workspaces.svelte";
 
   // The commit the folder's tree colors and gutter marks compare against.
   let { workspace }: { workspace: Workspace } = $props();
 
-  const prefixes = { head: "HEAD · ", commit: "" };
-  const label = (commit: BaseCommit) => `${prefixes[commit.kind]}${commit.short} ${commit.subject}`;
-  // A pinned commit that fell off the list keeps its own entry, by hash.
-  const selected = $derived(
-    workspace.selectedBase?.hash ?? (workspace.base.kind === "commit" ? workspace.base.hash : undefined),
+  let open = $state(false);
+  // A pinned commit that fell off the list is shown by hash.
+  const shown = $derived(
+    workspace.selectedBase
+      ? baseLabel(workspace.selectedBase)
+      : workspace.base.kind === "commit"
+        ? workspace.base.hash.slice(0, 7)
+        : "",
   );
-
-  const shown = $derived(workspace.selectedBase ? label(workspace.selectedBase) : selected?.slice(0, 7));
-
-  function choose(hash: string) {
-    const commit = workspace.commits.find((commit) => commit.hash === hash);
-    if (commit) workspace.chooseBase(commit);
-  }
 </script>
 
-<!-- A select is as wide as its longest entry, which would push the bar's middle off centre; so the chosen
-     entry's text is drawn here and the select lies invisibly on top. -->
 <span class="picker">
-  <span class="shown" aria-hidden="true">{shown}</span>
-  <select aria-label="Diff base" value={selected} onchange={(event) => choose(event.currentTarget.value)}>
-    {#each workspace.commits as commit (commit.hash)}
-      <option value={commit.hash}>{label(commit)}</option>
-    {/each}
-    {#if selected && !workspace.selectedBase}
-      <option value={selected}>{selected.slice(0, 7)}</option>
-    {/if}
-  </select>
+  <button title="Diff base" aria-haspopup="listbox" aria-expanded={open} onclick={() => (open = true)}>{shown}</button>
+  {#if open}
+    <BasePicker {workspace} onclose={() => (open = false)} />
+  {/if}
 </span>
 
 <style>
   .picker {
     position: relative;
+    display: flex;
     min-width: 0;
     max-width: 360px;
-    padding-right: 14px;
-    /* The select draws nothing, so this chevron shows that the text is a picker. */
-    background: var(--chevron) no-repeat right center;
   }
 
-  .picker:focus-within {
-    outline: 1px solid var(--accent);
-  }
-
-  .shown {
-    display: block;
+  button {
     overflow: hidden;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 4px;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-
-  select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    opacity: 0;
+    color: inherit;
+    background: none;
+    cursor: default;
   }
 </style>

@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { Workspace, Workspaces } from "./workspaces.svelte";
+import { filterCommits, Workspace, Workspaces } from "./workspaces.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -168,6 +168,18 @@ test("picking a listed commit sets the base by its kind and selects it", () => {
   expect(workspace.selectedBase).toEqual(head);
   workspace.base = { kind: "commit", hash: "gone" };
   expect(workspace.selectedBase).toBeUndefined();
+});
+
+test("filters the base commits by subject word or hash prefix; an empty query keeps all", () => {
+  const commit = (hash: string, subject: string) => ({ hash, short: hash.slice(0, 7), subject, kind: "commit" as const });
+  const commits = [commit("abc1234def", "Add toasts"), commit("9f8e7d6c5b", "Fix the Gear size")];
+  const subjects = (query: string) => filterCommits(commits, query).map((c) => c.subject);
+
+  expect(subjects("gear")).toEqual(["Fix the Gear size"]);
+  expect(subjects("ABC1234D")).toEqual(["Add toasts"]);
+  expect(subjects("1234")).toEqual(["Add toasts"]);
+  expect(subjects("7d6c5b")).toEqual([]);
+  expect(subjects("")).toEqual(["Add toasts", "Fix the Gear size"]);
 });
 
 test("stepping tabs walks the editor tabs, then the terminals, and wraps at both ends", () => {
