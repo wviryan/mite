@@ -38,7 +38,6 @@
     font: inherit;
     text-overflow: ellipsis;
     /* The native arrows go with the native look; this chevron keeps it recognisable as a picker. */
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%239d9d9d'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E")
-      no-repeat right center;
+    background: var(--chevron) no-repeat right center;
   }
 </style>

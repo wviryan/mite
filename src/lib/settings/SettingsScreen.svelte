@@ -109,6 +109,8 @@
               <button onclick={() => resetOverride("settings", key)}>Reset</button>
             {/if}
           </td>
+          <!-- The shortcut table has four columns; so must this one, or its columns stretch. -->
+          <td></td>
         </tr>
       {/each}
     </tbody>
@@ -129,7 +131,7 @@
         <tr>
           <td title={command}>{commandNames[command]}</td>
           <td>
-            <button title="Record a new shortcut" onclick={() => record(command)}>
+            <button class="shortcut" title="Record a new shortcut" onclick={() => record(command)}>
               {#if target === command}
                 Press keys, Esc cancels
               {:else}
@@ -180,10 +182,31 @@
     color: var(--error);
   }
 
+  /* Both tables share these column widths, so their columns line up. */
+  table {
+    width: 680px;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  th:nth-child(1),
+  td:nth-child(1) {
+    width: 240px;
+  }
+
+  th:nth-child(2),
+  td:nth-child(2) {
+    width: 200px;
+  }
+
+  th:nth-child(3),
+  td:nth-child(3) {
+    width: 160px;
+  }
+
   th,
   td {
-    min-width: 80px;
-    padding: 3px 24px 3px 0;
+    padding: 3px 16px 3px 0;
     font-weight: normal;
     text-align: left;
   }
@@ -202,9 +225,23 @@
     background: var(--panel);
   }
 
+  input[type="number"],
+  select,
+  .shortcut {
+    box-sizing: border-box;
+    width: 100%;
+    height: 24px;
+    text-align: left;
+  }
+
   input[type="number"] {
-    width: 64px;
-    padding: 2px 6px;
+    padding: 2px 8px;
+  }
+
+  select {
+    appearance: none;
+    padding: 2px 24px 2px 8px;
+    background: var(--panel) var(--chevron) no-repeat right 8px center;
   }
 
   button {
