@@ -1,5 +1,5 @@
-/** A terminal tab; its shell lives in the Terminal component mounted for it, keyed by `key`. */
-export type TerminalTab = { key: number; title: string };
+/** A terminal tab; its shell lives in the Terminal component mounted for it, keyed by `key`, and starts in `cwd` (default: the workspace root). */
+export type TerminalTab = { key: number; title: string; cwd?: string };
 
 /** Open terminal tabs, the focused one, and whether they fill the main area in place of the editor. */
 export class Terminals {
@@ -8,10 +8,10 @@ export class Terminals {
   shown = $state(false);
   private next = 1;
 
-  /** Adds a terminal tab, focuses it and shows the terminals. */
-  add() {
+  /** Adds a terminal tab, starting in `cwd` if given, focuses it and shows the terminals. */
+  add(cwd?: string) {
     const key = this.next++;
-    this.list.push({ key, title: `Terminal ${key}` });
+    this.list.push({ key, title: `Terminal ${key}`, cwd });
     this.activeKey = key;
     this.shown = true;
   }

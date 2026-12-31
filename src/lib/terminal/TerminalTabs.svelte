@@ -37,7 +37,7 @@
     </div>
     <!-- Inactive terminals stay mounted, so their shells keep running and their scrollback stays. -->
     {#each terminals.list as tab (tab.key)}
-      <Terminal cwd={workspace.root} active={visible && tab.key === terminals.activeKey} />
+      <Terminal cwd={tab.cwd ?? workspace.root} active={visible && tab.key === terminals.activeKey} />
     {/each}
   </section>
 {/if}

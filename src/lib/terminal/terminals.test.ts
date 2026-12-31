@@ -38,3 +38,11 @@ test("a new terminal tab shows the terminals", () => {
   terminals.add();
   expect(terminals.shown).toBe(true);
 });
+
+test("a terminal tab opened in a folder keeps that folder; one opened without stays unset", () => {
+  const terminals = new Terminals();
+  terminals.add("/a/src");
+  expect(terminals.list.find((t) => t.key === terminals.activeKey)?.cwd).toBe("/a/src");
+  terminals.add();
+  expect(terminals.list.find((t) => t.key === terminals.activeKey)?.cwd).toBeUndefined();
+});
