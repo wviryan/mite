@@ -30,7 +30,7 @@ pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, String> {
 }
 
 /// Copies the files of `main` that git ignores and its `.worktreeinclude` (gitignore syntax) lists to the same place
-/// in `target`, keeping what is already there. Symlinks stay symlinks.
+/// in `target`, keeping what is already there.
 fn copy_included(main: &Path, target: &Path) -> Result<(), String> {
     let list = main.join(".worktreeinclude");
     if !list.exists() {
@@ -56,9 +56,10 @@ fn copy_included(main: &Path, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Copies the file `from` to `to`; a symlink is recreated with the same target text, so a relative one stays relative.
+/// Copies the file `from` to `to`. A symlink to a folder is recreated with the same target text, so a relative one stays
+/// relative; a symlink to a file is copied as that file's content.
 fn copy_or_link(from: &Path, to: &Path) -> std::io::Result<()> {
-    if from.symlink_metadata()?.is_symlink() {
+    if from.is_symlink() && from.is_dir() {
         std::os::unix::fs::symlink(std::fs::read_link(from)?, to)
     } else {
         std::fs::copy(from, to).map(drop)
@@ -150,6 +151,20 @@ mod tests {
         let target = create_worktree(&repo, "x".into()).unwrap();
 
         assert_eq!(std::fs::read_link(target.join("link")).unwrap(), Path::new("shared"));
+    }
+
+    #[test]
+    fn copies_an_included_symlink_to_a_file_as_the_content_of_its_target() {
+        let (_dir, repo) = repo();
+        write(&repo, ".gitignore", ".env\n.env.local\n");
+        write(&repo, ".worktreeinclude", ".env\n");
+        write(&repo, ".env.local", "local");
+        std::os::unix::fs::symlink(".env.local", repo.join(".env")).unwrap();
+
+        let target = create_worktree(&repo, "x".into()).unwrap();
+
+        assert!(target.join(".env").symlink_metadata().unwrap().is_file());
+        assert_eq!(std::fs::read_to_string(target.join(".env")).unwrap(), "local");
     }
 
     #[test]
