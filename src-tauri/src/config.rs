@@ -68,8 +68,10 @@ fn read_json(path: &Path) -> Result<BTreeMap<String, Value>, String> {
 /// Writes `value` to `path` through a temporary file beside it, so a crash never leaves a half-written file;
 /// creates the directory when missing. A symlinked `path` stays a link: its target is written.
 pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    // A missing file has nothing to resolve.
-    let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    // `canonicalize` fails on a link whose target is missing, so that one is read; a plain missing file stays as given.
+    let path = &std::fs::canonicalize(path)
+        .or_else(|_| std::fs::read_link(path).map(|target| path.with_file_name("").join(target)))
+        .unwrap_or_else(|_| path.to_path_buf());
     let error = |e: std::io::Error| format!("{}: {e}", path.display());
     let text = serde_json::to_string_pretty(value).map_err(|e| format!("{}: {e}", path.display()))?;
     if let Some(dir) = path.parent() {
@@ -161,6 +163,19 @@ mod tests {
         assert!(link.symlink_metadata().unwrap().is_symlink());
         let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
         assert_eq!(read_json(&target), Ok(expected));
+    }
+
+    #[test]
+    fn set_keeps_a_dangling_link_and_creates_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("settings.json");
+        std::os::unix::fs::symlink("dotfiles/settings.json", &link).unwrap();
+
+        change_override(dir.path(), "settings", "editor.fontSize", Some(Value::from(15))).unwrap();
+
+        assert!(link.symlink_metadata().unwrap().is_symlink());
+        let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
+        assert_eq!(read_json(&dir.path().join("dotfiles/settings.json")), Ok(expected));
     }
 
     #[test]
