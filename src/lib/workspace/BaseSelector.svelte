@@ -6,6 +6,11 @@
   let { workspace }: { workspace: Workspace } = $props();
 
   let open = $state(false);
+  // Another folder's commits are another list.
+  $effect(() => {
+    void workspace;
+    open = false;
+  });
   // A pinned commit that fell off the list is shown by hash.
   const shown = $derived(
     workspace.selectedBase
@@ -17,7 +22,14 @@
 </script>
 
 <span class="picker">
-  <button title="Diff base" aria-haspopup="listbox" aria-expanded={open} onclick={() => (open = true)}>{shown}</button>
+  <!-- Not taking the mouse press leaves focus in the editor or terminal, where the popup returns it. -->
+  <button
+    title="Diff base"
+    aria-haspopup="dialog"
+    aria-expanded={open}
+    onmousedown={(event) => event.preventDefault()}
+    onclick={() => (open = true)}>{shown}</button
+  >
   {#if open}
     <BasePicker {workspace} onclose={() => (open = false)} />
   {/if}
