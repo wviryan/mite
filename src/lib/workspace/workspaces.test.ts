@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
-import { filterCommits, Workspace, Workspaces } from "./workspaces.svelte";
+import { filterBranches, filterCommits, Workspace, Workspaces } from "./workspaces.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -180,6 +180,48 @@ test("filters the base commits by subject word or hash prefix; an empty query ke
   expect(subjects("1234")).toEqual(["Add toasts"]);
   expect(subjects("7d6c5b")).toEqual([]);
   expect(subjects("")).toEqual(["Add toasts", "Fix the Gear size"]);
+});
+
+const branch = (name: string, remote: string | null = null) => ({ name, remote, current: false, worktree: false });
+
+test("filters branches by a word of their label; an empty query keeps all in order", () => {
+  const branches = [branch("main"), branch("fix/Gear"), branch("toasts", "origin")];
+  const names = (query: string) => filterBranches(branches, query).map((b) => b.name);
+
+  expect(names("gear")).toEqual(["fix/Gear"]);
+  expect(names("ORIGIN/to")).toEqual(["toasts"]);
+  expect(names("")).toEqual(["main", "fix/Gear", "toasts"]);
+});
+
+test("switching to a remote branch names its remote and rereads the branch label", async () => {
+  const workspace = new Workspace("/a");
+  const info = { branch: "toasts", head: "abc1234" };
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementation(async (command) => (command === "branch_info" ? info : []));
+  workspace.changesStale = false;
+
+  await workspace.switchBranch(branch("toasts", "origin"));
+
+  expect(invoke).toHaveBeenCalledWith("switch_branch", { path: "/a", name: "toasts", remote: "origin" });
+  expect(workspace.branch).toEqual(info);
+  expect(workspace.changesStale).toBe(true);
+});
+
+test("a branch list reply overtaken by a later read is dropped", async () => {
+  const workspace = new Workspace("/a");
+  let replyFirst!: (branches: unknown) => void;
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementationOnce(() => new Promise((resolve) => (replyFirst = resolve)))
+    .mockResolvedValue([branch("new")]);
+
+  const first = workspace.refreshBranches();
+  await workspace.refreshBranches();
+  replyFirst([branch("old")]);
+  await first;
+
+  expect(workspace.branches).toEqual([branch("new")]);
 });
 
 test("stepping tabs walks the editor tabs, then the terminals, and wraps at both ends", () => {

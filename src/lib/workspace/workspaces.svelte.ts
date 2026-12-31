@@ -29,6 +29,20 @@ export function filterCommits(commits: BaseCommit[], query: string): BaseCommit[
   );
 }
 
+/** A local branch, or with `remote` one only on that remote; `worktree` when another worktree has it checked out. */
+export type Branch = { name: string; remote: string | null; current: boolean; worktree: boolean };
+
+/** A branch as git names it, a remote one prefixed by its remote. */
+export function branchLabel({ name, remote }: Branch): string {
+  return remote ? `${remote}/${name}` : name;
+}
+
+/** The branches whose label contains `query`, ignoring case; an empty query keeps all. */
+export function filterBranches(branches: Branch[], query: string): Branch[] {
+  const wanted = query.toLowerCase();
+  return branches.filter((branch) => branchLabel(branch).toLowerCase().includes(wanted));
+}
+
 /** How a file differs from the diff base; untracked files count as added. */
 export type Change = "added" | "modified" | "deleted";
 
@@ -44,6 +58,8 @@ export class Workspace {
   /** Null outside a git repository or before its first commit. */
   branch = $state<BranchInfo | null>(null);
   private branchCalls = 0;
+  branches = $state<Branch[]>([]);
+  private branchesCalls = 0;
   base = $state<BaseChoice>({ kind: "head" });
   commits = $state<BaseCommit[]>([]);
   private commitsCalls = 0;
@@ -88,6 +104,27 @@ export class Workspace {
     const call = ++this.branchCalls;
     const info = await invoke<BranchInfo | null>("branch_info", { path: this.root });
     if (call === this.branchCalls) this.branch = info;
+  }
+
+  /** Rereads the branches git knows of; a reply overtaken by a later call is dropped. */
+  async refreshBranches() {
+    const call = ++this.branchesCalls;
+    const branches = await invoke<Branch[]>("list_branches", { path: this.root });
+    if (call === this.branchesCalls) this.branches = branches;
+  }
+
+  /** Fetches every remote, then rereads the branches. */
+  async fetchBranches() {
+    await invoke("fetch_branches", { path: this.root });
+    await this.refreshBranches();
+  }
+
+  /** Checks out `branch`, a remote one as a new local branch tracking it; git's refusal is thrown. */
+  async switchBranch({ name, remote }: Branch) {
+    await invoke("switch_branch", { path: this.root, name, remote });
+    // A linked worktree's git dir is outside the watcher, so nothing else reports the switch.
+    this.changesStale = true;
+    await Promise.all([this.refreshBranch(), this.refreshBranches()]);
   }
 
   /** The revision the tree colors and gutter marks compare against. */
