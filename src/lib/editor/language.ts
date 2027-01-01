@@ -9,6 +9,12 @@ const svelte = LanguageDescription.of({
   extensions: ["svelte"],
   load: async () => (await import("@replit/codemirror-lang-svelte")).svelte() as LanguageSupport,
 });
+// The list's own Markdown leaves code blocks plain.
+const markdown = LanguageDescription.of({
+  name: "Markdown",
+  extensions: ["md", "markdown", "mkd"],
+  load: async () => (await import("@codemirror/lang-markdown")).markdown({ codeLanguages: languageForFence }),
+});
 // JSON with comments and trailing commas: the JavaScript parser reading one expression.
 const jsonc = LanguageDescription.of({
   name: "JSONC",
@@ -43,7 +49,7 @@ const rebase = LanguageDescription.of({
   filename: /^git-rebase-todo$/,
   load: async () => new LanguageSupport(StreamLanguage.define(gitRebase)),
 });
-const known = [...languages, svelte, jsonc, make, ignore, attributes, commit, rebase];
+const known = [markdown, ...languages, svelte, jsonc, make, ignore, attributes, commit, rebase];
 
 // Names the list misses or gets wrong, matched against the path; these win over extensions.
 const aliases: [RegExp, string][] = [
@@ -70,6 +76,14 @@ const interpreters = new Map([
 ]);
 // The program a `#!` line runs, past its folder and an `env` or `env -S` in front.
 const shebang = /^#![ \t]*(?:\S*\/)?(?:env[ \t]+(?:-S[ \t]+)?)?([^\s/]+)(?:\s|$)/;
+
+/** The language pack for a code block, by the first word of its info string: a name, alias or extension. */
+export function languageForFence(info: string): LanguageDescription | null {
+  const word = info.split(/\s/, 1)[0];
+  return (
+    LanguageDescription.matchLanguageName(known, word, false) ?? LanguageDescription.matchFilename(known, `x.${word}`)
+  );
+}
 
 /** The language pack for a file, by name or extension, else by the `#!` line opening `text`; null when none matches. */
 export function languageFor(path: string, text = ""): LanguageDescription | null {
