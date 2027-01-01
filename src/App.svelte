@@ -3,17 +3,17 @@
   import Editor from "./lib/editor/Editor.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
   import QuickOpen from "./lib/quickopen/QuickOpen.svelte";
-  import { initialRoot } from "./lib/root";
+  import { initialRoot } from "./lib/app/api";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
   import { startSession } from "./lib/session/session.svelte";
   import { fontStack, loadSettings, screen, settings, watchConfig } from "./lib/settings/settings.svelte";
   import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
-  import FolderPicker, { openFolder } from "./lib/workspace/FolderPicker.svelte";
-  import StatusBar from "./lib/workspace/StatusBar.svelte";
+  import FolderPicker, { openFolder } from "./lib/app/FolderPicker.svelte";
+  import StatusBar from "./lib/app/StatusBar.svelte";
   import Toasts from "./lib/app/Toasts.svelte";
-  import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
+  import WorkspaceBar from "./lib/app/WorkspaceBar.svelte";
   import { refreshBranch, workspaces, workspaceStatus } from "./lib/workspace/workspaces.svelte";
   import WorkspaceSync from "./lib/workspace/WorkspaceSync.svelte";
 

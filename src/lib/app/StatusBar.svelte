@@ -3,7 +3,7 @@
   import { runCommand } from "../keys/commands";
   import BaseSelector from "../git/BaseSelector.svelte";
   import BranchSelector from "../git/BranchSelector.svelte";
-  import { workspaces } from "./workspaces.svelte";
+  import { workspaces } from "../workspace/workspaces.svelte";
 
   const workspace = $derived(workspaces.active);
   const chord = $derived(shortcuts.keymap["settings.toggle"]);

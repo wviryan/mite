@@ -1,7 +1,8 @@
 <script module lang="ts">
   import { register } from "../keys/commands";
-  import { createWorktree, listWorktrees, pickFolder, type Worktree } from "../root";
-  import { workspaces, workspaceStatus } from "./workspaces.svelte";
+  import { pickFolder } from "./api";
+  import { createWorktree, listWorktrees, type Worktree } from "../git/api";
+  import { workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
 
   /**
    * `from` is the folder a new worktree is cut from, null while the picker is closed; `choices` are the worktrees it
