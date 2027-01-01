@@ -206,7 +206,10 @@ mod tests {
 
     fn spawn(ptys: &Ptys, command: CommandBuilder) -> (u32, Receiver<InvokeResponseBody>) {
         let (tx, rx) = mpsc::channel();
-        let on_message = move |message| tx.send(message).unwrap();
+        // A test may stop listening while the shell is still ending.
+        let on_message = move |message| {
+            let _ = tx.send(message);
+        };
         let id = ptys.spawn(command, 80, 24, on_message).unwrap();
         (id, rx)
     }
@@ -228,6 +231,22 @@ mod tests {
                 }
                 Err(RecvTimeoutError::Disconnected) => return (String::from_utf8_lossy(&out).into(), exit),
                 Err(RecvTimeoutError::Timeout) => panic!("output never ended: {:?}", String::from_utf8_lossy(&out)),
+            }
+        }
+    }
+
+    /// Reads output until it holds `reply`. Doesn't wait for the end: a process another test spawned can keep the pty
+    /// open.
+    fn wait_for_output(rx: &Receiver<InvokeResponseBody>, reply: &str) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut out = Vec::new();
+        while !String::from_utf8_lossy(&out).contains(reply) {
+            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(InvokeResponseBody::Raw(data)) => out.extend(data),
+                end => panic!(
+                    "no {reply:?} from the shell ({end:?}): {:?}",
+                    String::from_utf8_lossy(&out)
+                ),
             }
         }
     }
@@ -259,7 +278,7 @@ mod tests {
 
         ptys.write(id, b"abc\r").unwrap();
 
-        assert!(output_until_end(&rx).0.contains("got-abc"));
+        wait_for_output(&rx, "got-abc");
     }
 
     #[test]
@@ -283,7 +302,7 @@ mod tests {
         ptys.resize(id, 100, 30).unwrap();
         ptys.write(id, b"\r").unwrap();
 
-        assert!(output_until_end(&rx).0.contains("30 100"));
+        wait_for_output(&rx, "30 100");
     }
 
     #[test]
