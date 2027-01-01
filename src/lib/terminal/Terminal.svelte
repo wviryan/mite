@@ -127,7 +127,7 @@
         background: color("--bg"),
         foreground: color("--code-text"),
         cursor: color("--accent"),
-        selectionBackground: color("--selection"),
+        selectionBackground: color("--text-selection"),
       },
     });
     terminal.loadAddon(fit);
