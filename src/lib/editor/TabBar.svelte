@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Workspace } from "../workspace/workspaces.svelte";
   import { iconFor } from "../icons/icons";
+  import { baseName } from "../workspace/paths";
   import { closeTab } from "./files.svelte";
   import { isDirty } from "./tabs.svelte";
 
@@ -9,7 +10,7 @@
 
 <div class="tabs">
   {#each workspace.tabs.list as tab (tab.path)}
-    {const name = $derived(tab.path.split("/").pop()!)}
+    {const name = $derived(baseName(tab.path))}
     <div class={["tab", { active: tab.path === workspace.tabs.activePath }]} title={tab.path}>
       <button
         class={["name", { deleted: tab.deleted, preview: tab.preview }]}

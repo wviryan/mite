@@ -18,6 +18,7 @@ import { languageFor } from "./language";
 import { editorSetup } from "./setup";
 import { darkTheme, fromSettings, highlighting, readOnly, settingsExtensions } from "./theme";
 import { isDirty, lineEnding, type Tab } from "./tabs.svelte";
+import { baseName, relativeTo } from "../workspace/paths";
 import { type Unsaved, unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
 /** The last failed open or save, shown under the editor until the next one succeeds. */
@@ -53,7 +54,7 @@ const inFolder = (workspace: Workspace, path: string) => path.startsWith(`${work
 
 /** `path` as dialogs and quick open name it: from the folder, or whole when it lies outside. */
 export const nameIn = (workspace: Workspace, path: string) =>
-  inFolder(workspace, path) ? path.slice(workspace.root.length + 1) : path;
+  inFolder(workspace, path) ? relativeTo(path, workspace.root) : path;
 
 /** Opening a file above this asks first: the editor gets slow enough to seem frozen. */
 const LARGE_FILE = 10 * 1024 * 1024;
@@ -88,7 +89,7 @@ async function confirmSize(workspace: Workspace, path: string): Promise<boolean>
 
 async function committedText(workspace: Workspace, path: string): Promise<string> {
   const text = await readBaseText(workspace.root, path, workspace.git.baseRev);
-  if (text === null) throw `No committed version of ${path.slice(workspace.root.length + 1)}`;
+  if (text === null) throw `No committed version of ${nameIn(workspace, path)}`;
   return text;
 }
 
@@ -145,8 +146,7 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
       continue;
     }
     if (tabs.reload(path, text) !== "conflict") continue;
-    const name = path.slice(workspace.root.length + 1);
-    if (await askReload(name)) tabs.replace(path, text);
+    if (await askReload(nameIn(workspace, path))) tabs.replace(path, text);
     // Keeping the edits notes the disk text, so only the next change on disk asks again.
     else tabs.markSaved(path, tab.state.toText(text));
   }
@@ -203,7 +203,7 @@ export async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
   // Tabs from several folders are named with their folder, so equal relative paths stay apart.
   const severalFolders = new Set(unsaved.map(({ workspace }) => workspace)).size > 1;
   const names = unsaved.map(({ workspace, tab }) => {
-    const folder = workspace.root.slice(workspace.root.lastIndexOf("/") + 1);
+    const folder = baseName(workspace.root);
     const relative = nameIn(workspace, tab.path);
     return severalFolders && inFolder(workspace, tab.path) ? `${folder}/${relative}` : relative;
   });

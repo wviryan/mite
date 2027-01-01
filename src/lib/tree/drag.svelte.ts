@@ -1,3 +1,4 @@
+import { baseName } from "../workspace/paths";
 import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
 import type { Entry } from "./entry";
 import { edgeStep } from "./scroll";
@@ -25,8 +26,7 @@ type Drag = {
 export const drag = $state<{ current: Drag | null }>({ current: null });
 
 /** The label that follows the pointer: the dragged row's name, or how many there are. */
-export const dragLabel = ({ paths }: Drag) =>
-  paths.length === 1 ? paths[0].slice(paths[0].lastIndexOf("/") + 1) : `${paths.length} items`;
+export const dragLabel = ({ paths }: Drag) => (paths.length === 1 ? baseName(paths[0]) : `${paths.length} items`);
 
 /** The drop target under the point; a folder dragged onto its own row has none. */
 function targetAt(x: number, y: number, paths: string[]): string | null {

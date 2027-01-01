@@ -3,6 +3,7 @@ import { loadKeymap, recording, shortcuts } from "../keys/bindings.svelte";
 import { register } from "../keys/commands";
 import { defaultKeymap } from "../keys/keymap";
 import { unwatchFolder, watchFolder } from "../workspace/api";
+import { parentOf } from "../workspace/paths";
 import * as api from "./api";
 
 export type Setting = keyof typeof defaults;
@@ -143,7 +144,7 @@ export async function watchConfig() {
     for (const target of found) {
       if (targets.has(target)) continue;
       // Only the target's own folder, which may be as large as the home folder.
-      targets.set(target, await reloadOnChange(target.slice(0, target.lastIndexOf("/")), [target], true));
+      targets.set(target, await reloadOnChange(parentOf(target), [target], true));
     }
   };
   // One run at a time, so a burst of changes never watches a target twice.

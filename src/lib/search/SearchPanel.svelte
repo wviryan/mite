@@ -11,6 +11,7 @@
 <script lang="ts">
   import { openFile } from "../editor/files.svelte";
   import { type FileMatches, segments } from "./search.svelte";
+  import { baseName, parentOf, relativeTo } from "../workspace/paths";
 
   let { workspace }: { workspace: Workspace } = $props();
 
@@ -39,12 +40,11 @@
   }
 
   function header(file: FileMatches) {
-    const relative = file.path.slice(workspace.root.length + 1);
-    const slash = relative.lastIndexOf("/");
+    const relative = relativeTo(file.path, workspace.root);
     return {
       relative,
-      name: relative.slice(slash + 1),
-      folder: relative.slice(0, Math.max(slash, 0)),
+      name: baseName(relative),
+      folder: parentOf(relative),
       matches: file.lines.reduce((count, line) => count + line.ranges.length, 0),
     };
   }

@@ -5,6 +5,7 @@
   import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
   import { listFiles } from "./api";
   import { rank } from "./fuzzy";
+  import { baseName, parentOf } from "../workspace/paths";
   import { offered, pathOf } from "./names";
 
   type Search = { workspace: Workspace; query: string; selected: number };
@@ -88,12 +89,11 @@
       />
       <ul class="popup-list" role="listbox" bind:this={list}>
         {#each matches as file, i (file)}
-          {const slash = $derived(file.lastIndexOf("/"))}
-          {const name = $derived(file.slice(slash + 1))}
+          {const name = $derived(baseName(file))}
           <li role="option" aria-selected={i === search.selected} title={file} onclick={() => pick(file)}>
             <img src={iconFor(name, false)} alt="" />
             <span>{name}</span>
-            <span class="folder">{slash === 0 ? "/" : file.slice(0, Math.max(slash, 0))}</span>
+            <span class="folder">{parentOf(file) || (file.startsWith("/") ? "/" : "")}</span>
           </li>
         {/each}
       </ul>

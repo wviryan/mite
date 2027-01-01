@@ -1,7 +1,7 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import { createDir, createFile, renamePath, trashPaths } from "./api";
-import { renamedPath } from "../workspace/paths";
+import { baseName, parentOf, relativeTo, renamedPath } from "../workspace/paths";
 import type { Entry } from "./entry";
 
 /** One line of the tree: a file or folder, or, in the folder `entry`, the name being typed for a new one or the
@@ -33,7 +33,7 @@ export class Tree {
 
   constructor(private readonly workspace: Workspace) {
     const path = workspace.root;
-    this.root = { name: path.split("/").pop() || path, path, is_dir: true, ignored: false };
+    this.root = { name: baseName(path) || path, path, is_dir: true, ignored: false };
     this.open = new SvelteSet([path]);
   }
 
@@ -121,7 +121,7 @@ export class Tree {
   async moveInto(paths: string[], dir: string) {
     const moving = outermost(paths.filter((path) => path !== this.root.path));
     for (const from of moving.filter((path) => parentOf(path) !== dir)) {
-      const to = childPath(dir, from.slice(from.lastIndexOf("/") + 1));
+      const to = childPath(dir, baseName(from));
       await renamePath(from, to);
       this.workspace.renamed(from, to);
     }
@@ -147,8 +147,8 @@ export class Tree {
 
   /** The selected rows' paths, one per line; `relative` ones start at the root, which itself is ".". */
   selectedPaths(relative: boolean): string {
-    const prefix = `${this.root.path}/`;
-    const shown = (path: string) => (!relative ? path : path === this.root.path ? "." : path.slice(prefix.length));
+    const shown = (path: string) =>
+      !relative ? path : path === this.root.path ? "." : relativeTo(path, this.root.path);
     return this.selectedRows()
       .map((row) => shown(row.path))
       .join("\n");
@@ -228,8 +228,6 @@ export class Tree {
     return rows;
   }
 }
-
-const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 /** The folder a drop on `row` moves into: a folder row itself, else the folder holding the file. */
 export const dropDir = (row: Entry) => (row.is_dir ? row.path : parentOf(row.path));

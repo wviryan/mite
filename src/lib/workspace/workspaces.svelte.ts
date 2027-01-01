@@ -6,6 +6,7 @@ import type { Entry } from "../tree/entry";
 import { Tree } from "../tree/tree.svelte";
 import { Search } from "../search/search.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
+import { parentOf } from "./paths";
 
 /** One open folder with its own editor tabs, terminals, search and sidebar state. */
 export class Workspace {
@@ -78,7 +79,7 @@ export class Workspace {
     for (const path of paths) {
       if (path === this.root) this.rescans++;
       else {
-        const dir = path.slice(0, path.lastIndexOf("/"));
+        const dir = parentOf(path);
         this.dirVersions.set(dir, (this.dirVersions.get(dir) ?? 0) + 1);
       }
     }

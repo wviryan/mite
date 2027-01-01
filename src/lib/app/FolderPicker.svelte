@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { baseName } from "../workspace/paths";
   import { close, openNew, openOther, openWorktree, picker } from "./folders.svelte";
 
   let list = $state<HTMLElement>();
@@ -54,7 +55,7 @@
       {:else}
         {#each picker.choices as worktree (worktree.path)}
           <button onclick={() => openWorktree(worktree.path)} title={worktree.path}>
-            <span class="name">{worktree.path.split("/").pop()}</span>
+            <span class="name">{baseName(worktree.path)}</span>
             <span class="branch">{worktree.branch ?? "detached"}</span>
             <span class="path">{worktree.path}</span>
           </button>

@@ -3,6 +3,7 @@ import { Menu, type MenuItemOptions, type PredefinedMenuItemOptions } from "@tau
 import type { Workspace } from "../workspace/workspaces.svelte";
 import { copyText, revealPath } from "./api";
 import type { Entry } from "./entry";
+import { dropDir } from "./tree.svelte";
 
 type Item = MenuItemOptions | PredefinedMenuItemOptions;
 
@@ -23,7 +24,7 @@ export async function openMenu(workspace: Workspace, row: Entry | null) {
   if (row) {
     const picked = tree.selectedRows();
     const root = tree.root.path;
-    const dir = row.is_dir ? row.path : row.path.slice(0, row.path.lastIndexOf("/"));
+    const dir = dropDir(row);
     items.push(
       {
         text: "Rename",
