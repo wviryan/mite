@@ -1,5 +1,9 @@
-import { expect, test } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { expect, test, vi } from "vitest";
 import { baseLabel, filterBranches, filterCommits } from "./git";
+import { GitState } from "./git.svelte";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 test("names a base commit by its subject, HEAD marked as such", () => {
   const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "Fix tabs" };
@@ -41,4 +45,131 @@ test("filters branches by a word of their label; an empty query keeps all in ord
   expect(names("gear")).toEqual(["fix/Gear"]);
   expect(names("ORIGIN/to")).toEqual(["toasts"]);
   expect(names("")).toEqual(["main", "fix/Gear", "toasts"]);
+});
+
+test("calls made while git status runs share one rerun", async () => {
+  vi.mocked(invoke).mockClear().mockResolvedValue({ "/a/x": "added" });
+  const git = new GitState("/a");
+
+  await Promise.all([git.refreshChanges(), git.refreshChanges(), git.refreshChanges()]);
+
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(git.changes.get("/a/x")).toBe("added");
+});
+
+test("calls made while the branch is read share one rerun, whose reply the label ends with", async () => {
+  let reply!: (info: unknown) => void;
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementationOnce(() => new Promise((resolve) => (reply = resolve)))
+    .mockResolvedValue({ branch: "new", head: "bbb2222" });
+  const git = new GitState("/a");
+
+  const calls = [git.refreshBranch(), git.refreshBranch(), git.refreshBranch()];
+  reply({ branch: "old", head: "aaa1111" });
+  await Promise.all(calls);
+
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(git.branch).toEqual({ branch: "new", head: "bbb2222" });
+});
+
+test("a call made during a branch read that fails still rereads the label", async () => {
+  vi.mocked(invoke).mockReset().mockRejectedValueOnce("locked").mockResolvedValue({ branch: "new", head: "bbb2222" });
+  const git = new GitState("/a");
+
+  await Promise.all([git.refreshBranch(), git.refreshBranch()]);
+
+  expect(git.branch).toEqual({ branch: "new", head: "bbb2222" });
+});
+test("a folder holds changes when a changed file lies anywhere under it", () => {
+  const git = new GitState("/a");
+
+  git.changes = new Map([["/a/sub/deep/f", "modified"]]);
+
+  expect(["/a", "/a/sub", "/a/sub/deep"].map((dir) => git.changedUnder(dir))).toEqual([true, true, true]);
+  expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => git.changedUnder(dir))).toEqual([false, false, false]);
+});
+test("the diff base is HEAD or the picked commit", async () => {
+  const git = new GitState("/a");
+  expect(git.baseRev).toBe("HEAD");
+
+  git.base = { kind: "commit", hash: "h1" };
+  expect(git.baseRev).toBe("h1");
+  git.base = { kind: "head" };
+  expect(git.baseRev).toBe("HEAD");
+});
+
+test("reads the changes against the chosen base", async () => {
+  const git = new GitState("/a");
+  git.base = { kind: "commit", hash: "h1" };
+  vi.mocked(invoke).mockReset().mockResolvedValue({});
+
+  await git.refreshChanges();
+
+  expect(invoke).toHaveBeenCalledWith("changes", { path: "/a", base: "h1" });
+});
+
+test("picking a listed commit sets the base by its kind and selects it", () => {
+  const git = new GitState("/a");
+  const [head, commit] = (["head", "commit"] as const).map((kind) => ({
+    hash: kind,
+    short: kind,
+    subject: kind,
+    kind,
+  }));
+  git.commits = [head, commit];
+
+  git.chooseBase(commit);
+  expect(git.base).toEqual({ kind: "commit", hash: "commit" });
+  expect(git.selectedBase).toEqual(commit);
+  git.chooseBase(head);
+  expect(git.base).toEqual({ kind: "head" });
+
+  // A pinned commit no longer listed has no entry.
+  expect(git.selectedBase).toEqual(head);
+  git.base = { kind: "commit", hash: "gone" };
+  expect(git.selectedBase).toBeUndefined();
+});
+
+test("switching to a remote branch names its remote and rereads the branch label", async () => {
+  const git = new GitState("/a");
+  const info = { branch: "toasts", head: "abc1234" };
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementation(async (command) => (command === "branch_info" ? info : []));
+  git.changesStale = false;
+
+  await git.switchBranch(branch("toasts", "origin"));
+
+  expect(invoke).toHaveBeenCalledWith("switch_branch", { path: "/a", name: "toasts", remote: "origin" });
+  expect(git.branch).toEqual(info);
+  expect(git.changesStale).toBe(true);
+});
+test("a branch list reply overtaken by a later read is dropped", async () => {
+  const git = new GitState("/a");
+  let replyFirst!: (branches: unknown) => void;
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementationOnce(() => new Promise((resolve) => (replyFirst = resolve)))
+    .mockResolvedValue([branch("new")]);
+
+  const first = git.refreshBranches();
+  await git.refreshBranches();
+  replyFirst([branch("old")]);
+  await first;
+
+  expect(git.branches).toEqual([branch("new")]);
+});
+test("only the workspace being fetched counts as fetching, until the fetch ends even in failure", async () => {
+  const git = new GitState("/a");
+  const other = new GitState("/b");
+  let failFetch!: (error: string) => void;
+  vi.mocked(invoke).mockImplementationOnce(() => new Promise((_, reject) => (failFetch = reject)));
+
+  const fetch = git.fetchBranches();
+  expect([git.fetching, other.fetching]).toEqual([true, false]);
+
+  failFetch("no route");
+  await expect(fetch).rejects.toBe("no route");
+  expect(git.fetching).toBe(false);
 });
