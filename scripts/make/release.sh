@@ -24,4 +24,4 @@ cargo update -w --offline --manifest-path src-tauri/Cargo.toml
 git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
 git commit -q -m "chore: release v$version"
 
-echo "Next: push release/v$version, open a PR and merge it."
+echo "Next: push release/v$version, open a PR and merge it, then run make tag on main."
