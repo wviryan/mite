@@ -13,7 +13,7 @@
 </script>
 
 <div class="toasts">
-  {#each sources as { status, label }}
+  {#each sources as { status, label } (status)}
     {#if status.error}
       <div class="toast" role="alert">
         <svg

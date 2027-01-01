@@ -90,8 +90,10 @@ export class Workspace {
   commits = $state<BaseCommit[]>([]);
   private commitsCalls = 0;
   /** Committed-text reads per file: a reply overtaken by a later one is dropped. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   readonly baseCalls = new Map<string, number>();
   /** The files under the root changed since the diff base; empty outside a git repository or before its first commit. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
   changes = $state<Map<string, Change>>(new Map());
   /** Set when `changes` may be outdated; the folder's tree rereads them once the folder is focused. */
   changesStale = $state(true);
@@ -187,6 +189,7 @@ export class Workspace {
   /** Rereads the changed files from git, one run at a time. */
   readonly refreshChanges = sharedRuns(async () => {
     const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: this.baseRev });
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
     this.changes = new Map(Object.entries(changes ?? {}));
   });
 

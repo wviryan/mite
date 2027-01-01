@@ -20,6 +20,7 @@
 </script>
 
 <article {@attach page} tabindex="-1">
+  <!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown escapes the file's HTML -->
   {@html html}
 </article>
 

@@ -35,8 +35,8 @@
   const head = $derived(workspace.branch?.head);
   const baseRev = $derived(workspace.baseRev);
   $effect(() => {
-    head;
-    baseRev;
+    void head;
+    void baseRev;
     untrack(() => void refreshBases(workspace));
   });
 

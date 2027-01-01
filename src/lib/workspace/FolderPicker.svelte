@@ -91,7 +91,6 @@
 
 {#if picker.from}
   <div class="popup-backdrop centered" role="presentation" onclick={close}>
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="popup picker"
       role="listbox"

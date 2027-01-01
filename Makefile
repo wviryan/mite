@@ -31,6 +31,7 @@ lint: lint-front lint-back
 
 lint-front:
 	npx prettier --check .
+	npx eslint .
 
 lint-back:
 	cargo fmt --manifest-path src-tauri/Cargo.toml --check

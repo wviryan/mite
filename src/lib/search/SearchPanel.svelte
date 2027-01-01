@@ -123,7 +123,7 @@
         {#if shown}
           {#each file.lines as { line, text, ranges } (line)}
             <button class="line" onclick={() => open(file.path, line)}>
-              {#each segments(text, ranges) as part}
+              {#each segments(text, ranges) as part, i (i)}
                 {#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
               {/each}
             </button>

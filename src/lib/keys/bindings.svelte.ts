@@ -18,6 +18,7 @@ import {
  */
 export const shortcuts = $state({
   keymap: defaultKeymap as Keymap,
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
   passToTerminal: new Set<string>(),
   overridden: [] as string[],
 });

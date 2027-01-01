@@ -75,7 +75,7 @@
 
   // A tree hidden and shown again may have lost its scroll position without an event.
   $effect(() => {
-    height;
+    void height;
     scrollTop = nav.scrollTop;
   });
 
@@ -98,6 +98,8 @@
   );
 
   const canvas = document.createElement("canvas").getContext("2d")!;
+  // `nav` is only there once mounted, and isn't state: a $derived can't read its font.
+  // eslint-disable-next-line svelte/prefer-writable-derived
   let font = $state("");
   $effect(() => {
     font = getComputedStyle(nav).font;
@@ -128,13 +130,13 @@
   const head = $derived(workspace.branch?.head);
   const baseRev = $derived(workspace.baseRev);
   $effect(() => {
-    head;
+    void head;
     untrack(() => workspace.refreshCommits()).catch(
       (error) => (folderStatus.error = `Commits of ${workspace.root}: ${error}`),
     );
   });
   $effect(() => {
-    baseRev;
+    void baseRev;
     workspace.changesStale = true;
   });
 

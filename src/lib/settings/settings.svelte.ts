@@ -123,6 +123,7 @@ export function endRecording() {
 export async function watchConfig() {
   const path = await invoke<string>("config_dir");
   // Watcher ids by link target: a symlinked file is edited at its target, usually outside the config dir.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   const targets = new Map<string, number>();
   const watchTargets = async () => {
     const found = await invoke<string[]>("config_targets");

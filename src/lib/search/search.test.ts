@@ -3,7 +3,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { Tabs } from "../editor/tabs.svelte";
 import { type FileMatches, Search, segments } from "./search.svelte";
 
-type Call = { command: string; args: any; resolve: (value: unknown) => void; reject: (error: unknown) => void };
+type Args = { id: number; onMatch: { onmessage: (matches: FileMatches[]) => void } };
+type Call = { command: string; args: Args; resolve: (value: unknown) => void; reject: (error: unknown) => void };
 const calls: Call[] = [];
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -11,7 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     onmessage = (_: unknown) => {};
   },
   invoke: (command: string, args: unknown) =>
-    new Promise((resolve, reject) => calls.push({ command, args, resolve, reject })),
+    new Promise((resolve, reject) => calls.push({ command, args: args as Args, resolve, reject })),
 }));
 
 beforeEach(() => void (calls.length = 0));
