@@ -138,7 +138,7 @@ fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::branch_info;
+    use crate::git::branches::branch_info;
     use crate::git::tests::{commit, run};
 
     fn worktree(path: &Path, branch: Option<&str>) -> Worktree {

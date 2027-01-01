@@ -11,7 +11,7 @@ mod shell;
 mod walk;
 mod watch;
 
-use git::worktrees;
+use git::{branches, worktrees};
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -69,13 +69,13 @@ pub fn run() {
             search::replace_in_text,
             search::replace_in_files,
             worktrees::list_worktrees,
-            git::branch_info,
+            branches::branch_info,
             git::changes,
             git::base_text,
             git::base_commits,
-            git::list_branches,
-            git::fetch_branches,
-            git::switch_branch,
+            branches::list_branches,
+            branches::fetch_branches,
+            branches::switch_branch,
             worktrees::create_worktree,
             pty::pty_spawn,
             pty::pty_write,
@@ -98,7 +98,7 @@ mod tests {
     use tauri::test::{INVOKE_KEY, mock_builder, mock_context, noop_assets};
     use tauri::webview::InvokeRequest;
 
-    use crate::git::worktrees;
+    use crate::git::{branches, worktrees};
 
     use super::*;
 
@@ -128,13 +128,13 @@ mod tests {
             shell::open_url,
             shell::copy_text,
             worktrees::list_worktrees,
-            git::branch_info,
+            branches::branch_info,
             git::changes,
             git::base_text,
             git::base_commits,
-            git::list_branches,
-            git::fetch_branches,
-            git::switch_branch,
+            branches::list_branches,
+            branches::fetch_branches,
+            branches::switch_branch,
             worktrees::create_worktree,
         ];
         let app = builder.build(mock_context(noop_assets())).unwrap();
