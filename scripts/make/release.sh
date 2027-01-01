@@ -17,11 +17,22 @@ git fetch -q
 ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || die "tag v$version already exists"
 [[ $(node -p "require('./package.json').version") != "$version" ]] || die "the version is already $version"
 
+files=(package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock)
+# A failed step leaves main as it was, so the same command can be run again.
+undo() {
+  git checkout -q HEAD -- "${files[@]}"
+  git switch -q main
+  git branch -q -d "release/v$version"
+  echo "release: failed, nothing changed" >&2
+}
+
 git switch -c "release/v$version"
+trap undo EXIT
 npm version "$version" --no-git-tag-version >/dev/null
 sed -i '' "1,/^version = /s/^version = .*/version = \"$version\"/" src-tauri/Cargo.toml
 cargo update -w --offline --manifest-path src-tauri/Cargo.toml
-git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+git add "${files[@]}"
 git commit -q -m "chore: release v$version"
+trap - EXIT
 
 echo "Next: push release/v$version, open a PR and merge it, then run make tag on main."
