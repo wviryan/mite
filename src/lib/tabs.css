@@ -53,7 +53,7 @@
   color: var(--text);
 }
 
-/* × shows on the hovered and the active tab; an unsaved file's ● always. */
-.tabs .tab:not(.active, :hover) .close:not(.dirty, :focus-visible) {
+/* × shows on the hovered and the active tab; the ● of an unsaved file or a rung terminal always. */
+.tabs .tab:not(.active, :hover) .close:not(.dirty, .rang, :focus-visible) {
   opacity: 0;
 }

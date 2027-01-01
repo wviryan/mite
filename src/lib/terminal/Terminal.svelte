@@ -7,7 +7,19 @@
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
-  let { cwd, active, onexit }: { cwd: string; active: boolean; onexit: () => void } = $props();
+  let {
+    cwd,
+    active,
+    onexit,
+    ontitle,
+    onring,
+  }: {
+    cwd: string;
+    active: boolean;
+    onexit: () => void;
+    ontitle: (title: string) => void;
+    onring: () => void;
+  } = $props();
 
   let host: HTMLDivElement;
   let term: Terminal | undefined;
@@ -56,6 +68,17 @@
     });
   }
 
+  /** Reports the title the program sets (OSC 0/2) and its calls for attention (BEL, OSC 9). */
+  function reportSignals(term: Terminal) {
+    term.onTitleChange((title) => ontitle(title));
+    term.onBell(() => onring());
+    term.parser.registerOscHandler(9, (data) => {
+      // `9;4` is a progress report, not a notification.
+      if (!data.startsWith("4;")) onring();
+      return true;
+    });
+  }
+
   // One login shell per terminal, killed when the tab closes. `onexit` is called when the shell exits with 0;
   // any other code is written to the terminal, which stays open.
   $effect(() => {
@@ -95,6 +118,7 @@
       else terminal.write(`\r\n[process exited ${message.exit}]\r\n`);
     };
     shiftEnterAsNewline(terminal, send);
+    reportSignals(terminal);
     terminal.onData(send);
     terminal.onResize(({ cols, rows }) => running() && invoke("pty_resize", { id, cols, rows }));
 

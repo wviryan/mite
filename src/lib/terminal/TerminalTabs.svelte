@@ -22,6 +22,10 @@
   const terminals = $derived(workspace.terminals);
   // Only the focused folder's shown terminal takes keyboard focus.
   const visible = $derived(workspaces.activeRoot === workspace.root && terminals.shown && !screen.shown);
+
+  $effect(() => {
+    if (visible) terminals.seen();
+  });
 </script>
 
 <!-- Hidden while the editor or the settings show; it stays mounted so the shells keep running. -->
@@ -29,9 +33,11 @@
   <section class={{ hidden: !terminals.shown || screen.shown }}>
     <div class="tabs">
       {#each terminals.list as tab (tab.key)}
-        <div class={["tab", { active: tab.key === terminals.activeKey }]}>
+        <div class={["tab", { active: tab.key === terminals.activeKey }]} title={tab.title}>
           <button class="name" onclick={() => terminals.focus(tab.key)}>{tab.title}</button>
-          <button class="close" aria-label="Close" onclick={() => terminals.close(tab.key)}>×</button>
+          <button class={["close", { rang: tab.rang }]} aria-label="Close" onclick={() => terminals.close(tab.key)}>
+            {tab.rang ? "●" : "×"}
+          </button>
         </div>
       {/each}
     </div>
@@ -41,6 +47,8 @@
         cwd={tab.cwd ?? workspace.root}
         active={visible && tab.key === terminals.activeKey}
         onexit={() => terminals.close(tab.key)}
+        ontitle={(title) => terminals.rename(tab.key, title)}
+        onring={() => terminals.ring(tab.key)}
       />
     {/each}
   </section>
@@ -55,5 +63,17 @@
 
   .hidden {
     display: none;
+  }
+
+  /* Programs set long titles. */
+  .name {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rang {
+    color: var(--accent);
   }
 </style>
