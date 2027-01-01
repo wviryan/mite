@@ -1,5 +1,6 @@
-import { LanguageDescription, LanguageSupport, type LRLanguage } from "@codemirror/language";
+import { LanguageDescription, LanguageSupport, StreamLanguage, type LRLanguage } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
+import { makefile } from "./makefile";
 
 // Svelte isn't in CodeMirror's list.
 const svelte = LanguageDescription.of({
@@ -15,7 +16,13 @@ const jsonc = LanguageDescription.of({
     return new LanguageSupport((js.language as LRLanguage).configure({ top: "SingleExpression" }));
   },
 });
-const known = [...languages, svelte, jsonc];
+const make = LanguageDescription.of({
+  name: "Makefile",
+  extensions: ["mk", "mak"],
+  filename: /^(GNU)?[Mm]akefile(\..+)?$/,
+  load: async () => new LanguageSupport(StreamLanguage.define(makefile)),
+});
+const known = [...languages, svelte, jsonc, make];
 
 // Names the list misses or gets wrong, matched against the path; these win over extensions.
 const aliases: [RegExp, string][] = [
