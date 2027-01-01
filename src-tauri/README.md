@@ -6,7 +6,7 @@ meet it yet: follow it in new code.
 ## Layout
 
 - One module per area, `snake_case.rs`. Over about 400 non-test lines, or with more than one concern, it becomes
-  `area.rs` plus `area/*.rs` (no `mod.rs`). **(pending:** `git.rs` is to be split**)**
+  `area.rs` plus `area/*.rs` (no `mod.rs`).
 - Commands are registered in the `invoke_handler` in `src/lib.rs`.
 
 ## Commands
@@ -31,7 +31,7 @@ meet it yet: follow it in new code.
 ## Tests
 
 - Inline `#[cfg(test)] mod tests`, test names are sentences, files in `tempfile` folders.
-- Shared fixtures: `fs::tests::{folder, repo}` and `git::tests::{commit, run}`.
+- Shared fixtures: `fs::tests::{folder, repo}` and `git::tests::{branches, commit, run}`.
 
 ## Format and lint
 

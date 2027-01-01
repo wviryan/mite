@@ -11,7 +11,7 @@ mod shell;
 mod walk;
 mod watch;
 
-use git::{branches, worktrees};
+use git::{branches, changes, worktrees};
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -70,9 +70,9 @@ pub fn run() {
             search::replace_in_files,
             worktrees::list_worktrees,
             branches::branch_info,
-            git::changes,
-            git::base_text,
-            git::base_commits,
+            changes::changes,
+            changes::base_text,
+            changes::base_commits,
             branches::list_branches,
             branches::fetch_branches,
             branches::switch_branch,
@@ -98,7 +98,7 @@ mod tests {
     use tauri::test::{INVOKE_KEY, mock_builder, mock_context, noop_assets};
     use tauri::webview::InvokeRequest;
 
-    use crate::git::{branches, worktrees};
+    use crate::git::{branches, changes, worktrees};
 
     use super::*;
 
@@ -129,9 +129,9 @@ mod tests {
             shell::copy_text,
             worktrees::list_worktrees,
             branches::branch_info,
-            git::changes,
-            git::base_text,
-            git::base_commits,
+            changes::changes,
+            changes::base_text,
+            changes::base_commits,
             branches::list_branches,
             branches::fetch_branches,
             branches::switch_branch,
