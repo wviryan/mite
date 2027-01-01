@@ -1,10 +1,17 @@
 <script lang="ts">
   import { on } from "svelte/events";
   import { renderMarkdown } from "./markdown";
+  import { colorFences } from "./markdownCode";
 
   let { text, element = $bindable() }: { text: string; element?: HTMLElement } = $props();
 
   const html = $derived(renderMarkdown(text));
+
+  // New HTML brings plain code blocks.
+  $effect(() => {
+    void html;
+    if (element) colorFences(element);
+  });
 
   // Following a link would replace the app with the page it points to.
   function page(node: HTMLElement) {
