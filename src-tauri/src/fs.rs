@@ -9,7 +9,7 @@ use trash::TrashContext;
 use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
 use crate::error::Error;
-use crate::git::{git, inside_work_tree};
+use crate::git::{failure, git, inside_work_tree, stdout};
 
 #[derive(Serialize)]
 pub struct Entry {
@@ -23,8 +23,8 @@ pub struct Entry {
 #[tauri::command(async)]
 pub fn list_dir(path: &Path) -> Result<Vec<Entry>, Error> {
     let mut entries = Vec::new();
-    for found in std::fs::read_dir(path)? {
-        let found = found?;
+    for found in std::fs::read_dir(path).map_err(|e| Error::path(path, e))? {
+        let found = found.map_err(|e| Error::path(path, e))?;
         let name = found.file_name().to_string_lossy().into_owned();
         if name == ".git" {
             continue;
@@ -75,18 +75,15 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
     match out.status.code() {
         Some(0) | Some(1) => {}
         _ if !inside_work_tree(dir)? => return Ok(HashSet::new()),
-        _ => return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned())),
+        _ => return Err(failure(&out)),
     }
     let mut ignored: HashSet<String> = String::from_utf8_lossy(&out.stdout)
         .split_terminator('\0')
         .map(String::from)
         .collect();
     if !ignored.is_empty() {
-        let tracked = git(dir, &["ls-files", "-z", "--", "."], "")?;
-        if !tracked.status.success() {
-            return Err(Error::Git(String::from_utf8_lossy(&tracked.stderr).into_owned()));
-        }
-        for file in String::from_utf8_lossy(&tracked.stdout).split_terminator('\0') {
+        let tracked = stdout(dir, &["ls-files", "-z", "--", "."])?;
+        for file in tracked.split_terminator('\0') {
             ignored.remove(file);
             for (end, _) in file.match_indices('/') {
                 ignored.remove(&file[..end]);
@@ -98,19 +95,13 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
 
 #[tauri::command(async)]
 pub fn read_file(path: &Path) -> Result<String, Error> {
-    std::fs::read_to_string(path).map_err(|e| Error::Path {
-        path: path.to_path_buf(),
-        source: e.into(),
-    })
+    std::fs::read_to_string(path).map_err(|e| Error::path(path, e))
 }
 
 /// The length of `path` in bytes.
 #[tauri::command(async)]
 pub fn read_file_size(path: &Path) -> Result<u64, Error> {
-    let metadata = std::fs::metadata(path).map_err(|e| Error::Path {
-        path: path.to_path_buf(),
-        source: e.into(),
-    })?;
+    let metadata = std::fs::metadata(path).map_err(|e| Error::path(path, e))?;
     Ok(metadata.len())
 }
 
@@ -122,7 +113,7 @@ pub fn check_path_exists(path: &Path) -> bool {
 
 #[tauri::command(async)]
 pub fn write_file(path: &Path, contents: &str) -> Result<(), Error> {
-    Ok(std::fs::write(path, contents)?)
+    std::fs::write(path, contents).map_err(|e| Error::path(path, e))
 }
 
 /// The `paths` that are folders, for picking what a drop can open.
@@ -194,7 +185,7 @@ pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), Error> {
     let mut trash = TrashContext::new();
     // The default method drives Finder, which needs the user to grant mite automation access.
     trash.set_delete_method(DeleteMethod::NsFileManager);
-    trash.delete_all(paths).map_err(|e| Error::Message(e.to_string()))
+    trash.delete_all(paths).map_err(Error::message)
 }
 
 /// Whether `path` is a file, or a link to one.
@@ -321,6 +312,16 @@ pub(crate) mod tests {
         let error = read_file(&path).unwrap_err().to_string();
 
         assert!(error.starts_with(&format!("{}: ", path.display())), "{error}");
+    }
+
+    #[test]
+    fn list_and_write_errors_name_the_path() {
+        let dir = folder(&[]);
+        let path = dir.path().join("gone/file");
+        let named = |error: Error| error.to_string().starts_with(&format!("{}: ", path.display()));
+
+        assert!(named(list_dir(&path).err().unwrap()));
+        assert!(named(write_file(&path, "").unwrap_err()));
     }
 
     #[test]

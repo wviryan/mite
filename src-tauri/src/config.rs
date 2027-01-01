@@ -42,10 +42,7 @@ pub fn list_config_targets<R: Runtime>(app: AppHandle<R>) -> Result<Vec<String>,
 #[tauri::command(async)]
 pub fn read_config_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, Error> {
     let dir = app_dir(&app)?;
-    std::fs::create_dir_all(&dir).map_err(|e| Error::Path {
-        path: dir.clone(),
-        source: e.into(),
-    })?;
+    std::fs::create_dir_all(&dir).map_err(|e| Error::path(&dir, e))?;
     Ok(dir.to_string_lossy().into_owned())
 }
 
@@ -82,16 +79,10 @@ fn read_json(path: &Path) -> Result<BTreeMap<String, Value>, Error> {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(e) => {
-            return Err(Error::Path {
-                path: path.to_path_buf(),
-                source: e.into(),
-            });
+            return Err(Error::path(path, e));
         }
     };
-    serde_json::from_str(&text).map_err(|e| Error::Path {
-        path: path.to_path_buf(),
-        source: e.into(),
-    })
+    serde_json::from_str(&text).map_err(|e| Error::path(path, e))
 }
 
 /// Writes `value` to `path` through a temporary file beside it, so a crash never leaves a half-written file;
@@ -101,14 +92,8 @@ pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Erro
     let path = &std::fs::canonicalize(path)
         .or_else(|_| std::fs::read_link(path).map(|target| path.with_file_name("").join(target)))
         .unwrap_or_else(|_| path.to_path_buf());
-    let error = |e: std::io::Error| Error::Path {
-        path: path.clone(),
-        source: e.into(),
-    };
-    let text = serde_json::to_string_pretty(value).map_err(|e| Error::Path {
-        path: path.clone(),
-        source: e.into(),
-    })?;
+    let error = |e: std::io::Error| Error::path(path, e);
+    let text = serde_json::to_string_pretty(value).map_err(|e| Error::path(path, e))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(error)?;
     }

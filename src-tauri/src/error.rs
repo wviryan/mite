@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::fmt::Display;
+use std::path::{Path, PathBuf};
 
 use serde::{Serialize, Serializer};
 
@@ -21,6 +22,19 @@ pub enum Error {
     /// A fixed or prefixed text, or a foreign error with no variant of its own.
     #[error("{0}")]
     Message(String),
+}
+
+impl Error {
+    pub fn path(path: &Path, source: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Self {
+        Self::Path {
+            path: path.to_path_buf(),
+            source: source.into(),
+        }
+    }
+
+    pub fn message(e: impl Display) -> Self {
+        Self::Message(e.to_string())
+    }
 }
 
 impl Serialize for Error {

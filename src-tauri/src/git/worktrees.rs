@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use ignore::gitignore::GitignoreBuilder;
 use serde::Serialize;
 
-use super::{git, inside_work_tree, output};
+use super::{git, inside_work_tree, output, stdout, succeed};
 use crate::error::Error;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -25,11 +25,8 @@ pub fn list_worktrees(path: &Path) -> Result<Vec<Worktree>, Error> {
     if !inside_work_tree(path)? {
         return Ok(Vec::new());
     }
-    let out = git(path, &["worktree", "list", "--porcelain", "-z"], "")?;
-    if !out.status.success() {
-        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned()));
-    }
-    Ok(parse_worktrees(&String::from_utf8_lossy(&out.stdout)))
+    let out = stdout(path, &["worktree", "list", "--porcelain", "-z"])?;
+    Ok(parse_worktrees(&out))
 }
 
 /// Parses `git worktree list --porcelain -z`: NUL-ended lines, each worktree ended by an empty one.
@@ -87,12 +84,9 @@ pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, Error> {
     let target_arg = target
         .to_str()
         .ok_or_else(|| Error::Message("the worktree path is not UTF-8".into()))?;
-    run(path, &["worktree", "add", "-q", "-b", &branch, target_arg, "HEAD"])?;
+    succeed(path, &["worktree", "add", "-q", "-b", &branch, target_arg, "HEAD"])?;
     copy_included(main, &target)?;
-    target.canonicalize().map_err(|e| Error::Path {
-        path: target,
-        source: e.into(),
-    })
+    target.canonicalize().map_err(|e| Error::path(&target, e))
 }
 
 /// Copies the files of `main` that git ignores and its `.worktreeinclude` (gitignore syntax) lists to the same place
@@ -104,15 +98,12 @@ fn copy_included(main: &Path, target: &Path) -> Result<(), Error> {
     }
     let mut builder = GitignoreBuilder::new(main);
     if let Some(e) = builder.add(list) {
-        return Err(Error::Message(e.to_string()));
+        return Err(Error::message(e));
     }
-    let included = builder.build().map_err(|e| Error::Message(e.to_string()))?;
-    let ignored = run(main, &["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])?;
+    let included = builder.build().map_err(Error::message)?;
+    let ignored = stdout(main, &["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])?;
     // A name ending in / is a repository nested in an ignored folder, not a file.
-    for file in String::from_utf8_lossy(&ignored)
-        .split_terminator('\0')
-        .filter(|f| !f.ends_with('/'))
-    {
+    for file in ignored.split_terminator('\0').filter(|f| !f.ends_with('/')) {
         let to = target.join(file);
         if !included.matched_path_or_any_parents(file, false).is_ignore() || to.symlink_metadata().is_ok() {
             continue;
@@ -135,15 +126,6 @@ fn copy_or_link(from: &Path, to: &Path) -> std::io::Result<()> {
     } else {
         std::fs::copy(from, to).map(drop)
     }
-}
-
-/// Runs a git command in `dir` and returns its stdout, failing with what it wrote to stderr.
-fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
-    let out = git(dir, args, "")?;
-    if !out.status.success() {
-        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned()));
-    }
-    Ok(out.stdout)
 }
 
 #[cfg(test)]

@@ -161,10 +161,7 @@ fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a st
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
 #[tauri::command(async)]
 pub fn read_base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, Error> {
-    let file = file.strip_prefix(path).map_err(|e| Error::Path {
-        path: file.to_path_buf(),
-        source: e.into(),
-    })?;
+    let file = file.strip_prefix(path).map_err(|e| Error::path(file, e))?;
     let out = git(path, &["cat-file", "blob", &format!("{base}:./{}", file.display())], "")?;
     Ok(out
         .status

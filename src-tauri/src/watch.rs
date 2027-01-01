@@ -32,10 +32,7 @@ impl Watchers {
         shallow: bool,
         mut on_change: impl FnMut(Vec<String>) + Send + 'static,
     ) -> Result<u32, Error> {
-        let resolved = root.canonicalize().map_err(|e| Error::Path {
-            path: root.to_path_buf(),
-            source: e.into(),
-        })?;
+        let resolved = root.canonicalize().map_err(|e| Error::path(root, e))?;
         let given = root.to_path_buf();
         let spell = move |path: &Path| match path.strip_prefix(&resolved) {
             Ok(rel) if rel.as_os_str().is_empty() => given.clone(),
@@ -63,17 +60,13 @@ impl Watchers {
             Ok(_) => on_change(vec![root_spelled.clone()]),
             Err(e) => eprintln!("watching {root_spelled}: {e}"),
         };
-        let mut debouncer =
-            new_debouncer(Duration::from_millis(200), handler).map_err(|e| Error::Message(e.to_string()))?;
+        let mut debouncer = new_debouncer(Duration::from_millis(200), handler).map_err(Error::message)?;
         let mode = if shallow {
             RecursiveMode::NonRecursive
         } else {
             RecursiveMode::Recursive
         };
-        debouncer
-            .watcher()
-            .watch(root, mode)
-            .map_err(|e| Error::Message(e.to_string()))?;
+        debouncer.watcher().watch(root, mode).map_err(Error::message)?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.watchers.lock().unwrap().insert(id, (debouncer, kept));
         Ok(id)

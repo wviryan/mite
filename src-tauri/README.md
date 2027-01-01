@@ -23,8 +23,8 @@
 
 ## Errors
 
-- Commands return `crate::error::Error`, serialized as its message. Use `?`; wrap a foreign error that has no `From` in
-  `Error::Path` (it concerns a file) or `Error::Message`.
+- Commands return `crate::error::Error`, serialized as its message. Use `?`; wrap a foreign error that has no `From`, or
+  any error about one file, with `Error::path` (it concerns a file) or `Error::message`.
 - Outside tests, `unwrap` only on a mutex lock; `expect` only for what can't happen, with a message saying why.
 
 ## Tests

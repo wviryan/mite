@@ -51,16 +51,10 @@ fn read_session(path: &Path) -> Result<Option<Session>, Error> {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
-            return Err(Error::Path {
-                path: path.to_path_buf(),
-                source: e.into(),
-            });
+            return Err(Error::path(path, e));
         }
     };
-    let mut session: Session = serde_json::from_str(&text).map_err(|e| Error::Path {
-        path: path.to_path_buf(),
-        source: e.into(),
-    })?;
+    let mut session: Session = serde_json::from_str(&text).map_err(|e| Error::path(path, e))?;
     drop_missing(&mut session);
     Ok(Some(session))
 }

@@ -70,18 +70,12 @@ impl Ptys {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(|e| Error::Message(e.to_string()))?;
-        let child = pair
-            .slave
-            .spawn_command(command)
-            .map_err(|e| Error::Message(e.to_string()))?;
+            .map_err(Error::message)?;
+        let child = pair.slave.spawn_command(command).map_err(Error::message)?;
         // The output only ends once every handle on the slave side is closed, ours included.
         drop(pair.slave);
-        let mut reader = pair
-            .master
-            .try_clone_reader()
-            .map_err(|e| Error::Message(e.to_string()))?;
-        let mut writer = pair.master.take_writer().map_err(|e| Error::Message(e.to_string()))?;
+        let mut reader = pair.master.try_clone_reader().map_err(Error::message)?;
+        let mut writer = pair.master.take_writer().map_err(Error::message)?;
         // A write blocks while the shell isn't reading, so it can't happen on the caller's thread.
         let (input, queued) = channel::<Vec<u8>>();
         std::thread::spawn(move || {
@@ -138,7 +132,7 @@ impl Ptys {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(|e| Error::Message(e.to_string()))
+            .map_err(Error::message)
     }
 
     /// Kills the shell; its output ends, so the reader thread stops. Unknown ids are already gone.

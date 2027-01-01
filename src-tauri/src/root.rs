@@ -21,15 +21,10 @@ pub async fn pick_folder<R: Runtime>(app: AppHandle<R>) -> Result<Option<PathBuf
     app.dialog()
         .file()
         .blocking_pick_folder()
-        .map(|folder| {
-            folder
-                .into_path()
-                .map_err(|e| Error::Message(e.to_string()))
-                .and_then(canonical)
-        })
+        .map(|folder| folder.into_path().map_err(Error::message).and_then(canonical))
         .transpose()
 }
 
 fn canonical(path: PathBuf) -> Result<PathBuf, Error> {
-    path.canonicalize().map_err(|e| Error::Path { path, source: e.into() })
+    path.canonicalize().map_err(|e| Error::path(&path, e))
 }

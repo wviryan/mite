@@ -65,7 +65,7 @@ fn matcher(query: &str, options: &SearchOptions) -> Result<RegexMatcher, Error> 
         .word(options.word)
         .crlf(true)
         .build(query)
-        .map_err(|e| Error::Message(e.to_string()))
+        .map_err(Error::message)
 }
 
 /// Collects one file's matching lines, up to `room` matches.
@@ -318,7 +318,7 @@ fn replace(
     // The search skips a byte order mark, so `^` has to match after it here too.
     let body = contents.strip_prefix(BOM).unwrap_or(contents);
     out.extend_from_slice(&contents[..contents.len() - body.len()]);
-    let mut captures = matcher.new_captures().map_err(|e| Error::Message(e.to_string()))?;
+    let mut captures = matcher.new_captures().map_err(Error::message)?;
     for line in body.split_inclusive(|&byte| byte == b'\n') {
         let end = line
             .iter()
@@ -342,7 +342,7 @@ fn replace(
                 count += 1;
                 true
             })
-            .map_err(|e| Error::Message(e.to_string()))?;
+            .map_err(Error::message)?;
         out.extend_from_slice(&line[copied..]);
     }
     Ok((out, count))
@@ -352,7 +352,7 @@ fn replace(
 #[tauri::command(async)]
 pub fn replace_in_text(text: &str, query: &str, options: SearchOptions, replacement: &str) -> Result<Replaced, Error> {
     let (out, count) = replace(text.as_bytes(), &matcher(query, &options)?, &options, replacement)?;
-    let text = String::from_utf8(out).map_err(|e| Error::Message(e.to_string()))?;
+    let text = String::from_utf8(out).map_err(Error::message)?;
     Ok(Replaced { text, count })
 }
 
@@ -372,10 +372,7 @@ pub fn replace_in_files(
         if path.is_symlink() {
             continue;
         }
-        let failed = |e: std::io::Error| Error::Path {
-            path: path.clone(),
-            source: e.into(),
-        };
+        let failed = |e: std::io::Error| Error::path(&path, e);
         let contents = std::fs::read(&path).map_err(failed)?;
         if contents.contains(&0) {
             continue;

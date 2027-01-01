@@ -8,23 +8,29 @@ pub(crate) mod branches;
 pub(crate) mod changes;
 pub(crate) mod worktrees;
 
-/// Runs a git command for its effect; a failure is what git wrote to stderr.
+/// Runs a git command for its effect.
 fn succeed(dir: &Path, args: &[&str]) -> Result<(), Error> {
-    let out = git(dir, args, "")?;
-    if !out.status.success() {
-        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).trim().to_owned()));
-    }
-    Ok(())
+    stdout(dir, args).map(drop)
 }
 
 /// Stdout of a git command that lists files. No optional locks: it must not rewrite the index under a running
 /// git command or wake the watcher.
 fn list(dir: &Path, args: &[&str]) -> Result<String, Error> {
-    let out = git(dir, &[&["--no-optional-locks"], args].concat(), "")?;
+    stdout(dir, &[&["--no-optional-locks"], args].concat())
+}
+
+/// Stdout of a git command, failing with what it wrote to stderr.
+pub(crate) fn stdout(dir: &Path, args: &[&str]) -> Result<String, Error> {
+    let out = git(dir, args, "")?;
     if !out.status.success() {
-        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned()));
+        return Err(failure(&out));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The error of a git run that failed: what it wrote to stderr.
+pub(crate) fn failure(out: &Output) -> Error {
+    Error::Git(String::from_utf8_lossy(&out.stderr).trim().to_owned())
 }
 
 /// Trimmed stdout of a git command that succeeded with output; none when it failed or printed nothing.
@@ -85,6 +91,15 @@ pub(crate) mod tests {
         let out = git(dir.path(), &["check-ignore", "--stdin", "-z"], &paths).unwrap();
 
         assert!(!out.status.success());
+    }
+
+    #[test]
+    fn a_failed_listing_reports_what_git_said_without_the_trailing_newline() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let error = list(dir.path(), &["ls-files"]).unwrap_err().to_string();
+
+        assert!(error.starts_with("fatal:") && !error.ends_with('\n'), "{error:?}");
     }
 
     pub(crate) fn commit(dir: &Path, message: &str) {
