@@ -39,6 +39,10 @@ test.each([
   ["/x/.worktreeinclude", "Git Ignore"],
   ["/x/.git/info/exclude", "Git Ignore"],
   ["/x/.gitattributes", "Git Attributes"],
+  ["/x/.git/COMMIT_EDITMSG", "Git Commit"],
+  ["/x/.git/MERGE_MSG", "Git Commit"],
+  ["/x/.git/TAG_EDITMSG", "Git Commit"],
+  ["/x/.git/rebase-merge/git-rebase-todo", "Git Rebase"],
 ])("%s is %s", (path, name) => {
   expect(languageFor(path)?.name).toBe(name);
 });

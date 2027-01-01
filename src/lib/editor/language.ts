@@ -1,6 +1,6 @@
 import { LanguageDescription, LanguageSupport, StreamLanguage, type LRLanguage } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { gitAttributes, gitIgnore } from "./gitFiles";
+import { gitAttributes, gitCommit, gitIgnore, gitRebase } from "./gitFiles";
 import { makefile } from "./makefile";
 
 // Svelte isn't in CodeMirror's list.
@@ -33,7 +33,17 @@ const attributes = LanguageDescription.of({
   filename: /^\.gitattributes$/,
   load: async () => new LanguageSupport(StreamLanguage.define(gitAttributes)),
 });
-const known = [...languages, svelte, jsonc, make, ignore, attributes];
+const commit = LanguageDescription.of({
+  name: "Git Commit",
+  filename: /^(COMMIT_EDITMSG|MERGE_MSG|TAG_EDITMSG)$/,
+  load: async () => new LanguageSupport(StreamLanguage.define(gitCommit)),
+});
+const rebase = LanguageDescription.of({
+  name: "Git Rebase",
+  filename: /^git-rebase-todo$/,
+  load: async () => new LanguageSupport(StreamLanguage.define(gitRebase)),
+});
+const known = [...languages, svelte, jsonc, make, ignore, attributes, commit, rebase];
 
 // Names the list misses or gets wrong, matched against the path; these win over extensions.
 const aliases: [RegExp, string][] = [

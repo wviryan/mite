@@ -51,3 +51,52 @@ export const gitAttributes: StreamParser<{ attributes: boolean }> = {
     return "propertyName";
   },
 };
+
+const scissors = /^# -+ >8 -+$/;
+
+/** Commit, merge and tag messages: the subject line and what git leaves out of the message. */
+export const gitCommit: StreamParser<{ first: boolean; cut: boolean }> = {
+  name: "gitcommit",
+  startState: () => ({ first: true, cut: false }),
+  blankLine(state) {
+    state.first = false;
+  },
+  token(stream, state) {
+    const first = state.first;
+    state.first = false;
+    state.cut ||= scissors.test(stream.string);
+    const comment = state.cut || stream.peek() === "#";
+    stream.skipToEnd();
+    if (comment) return "comment";
+    return first ? "heading" : null;
+  },
+};
+
+const rebaseCommand =
+  /^(pick|reword|edit|squash|fixup|exec|drop|break|label|reset|merge|update-ref|[presfxdbltmu])(?=\s|$)/;
+
+/** The to-do list of an interactive rebase: a command per line, most followed by a commit hash. */
+export const gitRebase: StreamParser<{ hash: boolean }> = {
+  name: "gitrebase",
+  startState: () => ({ hash: false }),
+  token(stream, state) {
+    if (stream.sol()) {
+      state.hash = false;
+      if (stream.peek() === "#") {
+        stream.skipToEnd();
+        return "comment";
+      }
+      if (stream.match(rebaseCommand)) {
+        state.hash = true;
+        return "keyword";
+      }
+    }
+    // `fixup -C` and `merge -C` put an option before the hash.
+    if (stream.eatSpace() || stream.match(/^-[Cc](?=\s)/)) return null;
+    const hash = state.hash && stream.match(/^[0-9a-f]{4,}(?=\s|$)/);
+    state.hash = false;
+    if (hash) return "atom";
+    stream.skipToEnd();
+    return null;
+  },
+};
