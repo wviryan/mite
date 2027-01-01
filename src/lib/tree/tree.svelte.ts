@@ -1,6 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { Workspace } from "../workspace/workspaces.svelte";
+import { createDir, createFile, renamePath, trashPaths } from "./api";
 import { type Entry, renamedPath } from "./entry";
 
 /** One line of the tree: a file or folder, or, in the folder `entry`, the name being typed for a new one or the
@@ -71,7 +71,7 @@ export class TreeState {
     if (from === null || !name) return;
     const to = childPath(parentOf(from), name);
     if (to === from) return;
-    await invoke("rename_path", { from, to });
+    await renamePath(from, to);
     this.workspace.renamed(from, to);
   }
 
@@ -94,7 +94,7 @@ export class TreeState {
     this.creating = null;
     if (!creating || !name) return;
     const path = childPath(creating.dir, name);
-    await invoke(creating.kind === "file" ? "create_file" : "create_dir", { path });
+    await (creating.kind === "file" ? createFile : createDir)(path);
     this.select(path);
     if (creating.kind === "file") return path;
   }
@@ -106,7 +106,7 @@ export class TreeState {
       .map((row) => row.path);
     const paths = outermost(picked);
     if (!paths.length) return;
-    await invoke("trash_paths", { paths });
+    await trashPaths(paths);
     this.selected.clear();
   }
 
@@ -116,7 +116,7 @@ export class TreeState {
     const moving = outermost(paths.filter((path) => path !== this.root.path));
     for (const from of moving.filter((path) => parentOf(path) !== dir)) {
       const to = childPath(dir, from.slice(from.lastIndexOf("/") + 1));
-      await invoke("rename_path", { from, to });
+      await renamePath(from, to);
       this.workspace.renamed(from, to);
     }
   }

@@ -1,7 +1,7 @@
-import { invoke } from "@tauri-apps/api/core";
 import { workspaceStatus } from "../workspace/workspaces.svelte";
 import { Menu, type MenuItemOptions, type PredefinedMenuItemOptions } from "@tauri-apps/api/menu";
 import type { Workspace } from "../workspace/workspaces.svelte";
+import { copyText, revealPath } from "./api";
 import type { Entry } from "./entry";
 
 type Item = MenuItemOptions | PredefinedMenuItemOptions;
@@ -32,9 +32,9 @@ export async function openMenu(workspace: Workspace, row: Entry | null) {
       },
       { text: "Trash", enabled: picked.some((pick) => pick.path !== root), action: run(() => tree.trash()) },
       { item: "Separator" },
-      { text: "Reveal in Finder", action: run(() => invoke("reveal_path", { path: row.path })) },
-      { text: "Copy Path", action: run(() => invoke("copy_text", { text: tree.selectedPaths(false) })) },
-      { text: "Copy Relative Path", action: run(() => invoke("copy_text", { text: tree.selectedPaths(true) })) },
+      { text: "Reveal in Finder", action: run(() => revealPath(row.path)) },
+      { text: "Copy Path", action: run(() => copyText(tree.selectedPaths(false))) },
+      { text: "Copy Relative Path", action: run(() => copyText(tree.selectedPaths(true))) },
       { text: "Open in Terminal", action: run(() => workspace.terminals.add(dir)) },
     );
   }

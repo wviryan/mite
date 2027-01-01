@@ -1,6 +1,7 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
 import { SvelteSet } from "svelte/reactivity";
 import type { Tabs } from "../editor/tabs.svelte";
+import { askReplace, cancelSearch, replaceInFiles, replaceInText, search } from "./api";
 
 /** A file's matching lines; `ranges` are the matches' byte offsets in `text`. */
 export type FileMatches = { path: string; lines: { line: number; text: string; ranges: [number, number][] }[] };
@@ -9,7 +10,7 @@ export type Summary = { matches: number; truncated: boolean };
 /** Rust keys running searches by id, so ids are unique across folders. */
 let lastId = 0;
 
-type Options = { case: boolean; regex: boolean; word: boolean };
+export type Options = { case: boolean; regex: boolean; word: boolean };
 
 /** The search of one folder: its query, options, replacement and the results so far. */
 export class Search {
@@ -38,7 +39,7 @@ export class Search {
 
   /** Cancels the previous search and starts one for the current query, filling `results` as files match. */
   async run() {
-    if (this.id) void invoke("cancel_search", { id: this.id });
+    if (this.id) void cancelSearch(this.id);
     const id = (this.id = ++lastId);
     this.results = [];
     this.folded.clear();
@@ -53,7 +54,7 @@ export class Search {
     const options = { ...this.options };
     this.ran = { query, options };
     try {
-      const summary = await invoke<Summary>("search", { id, path, query, options, onMatch });
+      const summary = await search(id, path, query, options, onMatch);
       if (this.id === id) this.summary = summary;
     } catch (error) {
       if (this.id === id) this.error = String(error);
@@ -75,7 +76,7 @@ export class Search {
   private async confirmAndReplace(tabs: Tabs, matches: number) {
     const { replacement, ran } = this;
     const paths = this.results.map((file) => file.path);
-    if (!(await invoke<boolean>("ask_replace", { matches, files: paths.length }))) return;
+    if (!(await askReplace(matches, paths.length))) return;
     let failure = "";
     try {
       const closed: string[] = [];
@@ -86,14 +87,10 @@ export class Search {
           continue;
         }
         const text = tab.state.doc.toString();
-        const replaced = await invoke<{ text: string; count: number }>("replace_in_text", {
-          text,
-          ...ran,
-          replacement,
-        });
+        const replaced = await replaceInText(text, ran.query, ran.options, replacement);
         if (replaced.count) tabs.edit(path, replaced.text);
       }
-      if (closed.length) await invoke("replace_in_files", { paths: closed, ...ran, replacement });
+      if (closed.length) await replaceInFiles(closed, ran.query, ran.options, replacement);
     } catch (error) {
       failure = String(error);
     }

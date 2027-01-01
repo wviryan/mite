@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { reloadChanged } from "../editor/files.svelte";
+  import { keepWatched, unwatch, watch } from "./api";
   import { refreshBranch, type Workspace, workspaces, workspaceStatus } from "./workspaces.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -31,7 +32,7 @@
 
   // The watcher skips build output, except what is on screen here.
   $effect(() => {
-    if (watchId !== undefined) invoke("keep_watched", { id: watchId, paths: workspace.shownPaths });
+    if (watchId !== undefined) keepWatched(watchId, workspace.shownPaths);
   });
 
   // Watches the folder while this component is mounted, i.e. while the folder is open; changes refresh the tree,
@@ -49,16 +50,16 @@
     let id: number | undefined;
     let closed = false;
     watchId = undefined;
-    invoke<number>("watch", { path: watched.root, onChange })
+    watch(watched.root, onChange)
       .then((started) => {
         id = started;
-        if (closed) invoke("unwatch", { id });
+        if (closed) unwatch(id);
         else watchId = id;
       })
       .catch((error) => (workspaceStatus.error = `Watching ${watched.root}: ${error}`));
     return () => {
       closed = true;
-      if (id !== undefined) invoke("unwatch", { id });
+      if (id !== undefined) unwatch(id);
     };
   });
 </script>

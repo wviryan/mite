@@ -1,9 +1,9 @@
 <script module lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { openFile } from "../editor/files.svelte";
   import { iconFor } from "../icons/icons";
   import { register } from "../keys/commands";
   import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
+  import { listFiles } from "./api";
   import { rank } from "./fuzzy";
 
   type Search = { workspace: Workspace; query: string; selected: number };
@@ -25,7 +25,7 @@
     search = { workspace, query: "", selected: 0 };
     const opened = search;
     try {
-      const listed = await invoke<string[]>("list_files", { path: workspace.root });
+      const listed = await listFiles(workspace.root);
       if (search === opened) files = [...new Set([...tabs, ...listed.map(relative)])];
     } catch (error) {
       workspaceStatus.error = String(error);
