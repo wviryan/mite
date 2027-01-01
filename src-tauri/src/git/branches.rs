@@ -99,9 +99,7 @@ fn parse_branch(line: &str) -> Option<Branch> {
 /// Async, as a fetch can take seconds and a sync command would block the main thread.
 #[tauri::command]
 pub async fn fetch_branches(path: PathBuf) -> Result<(), Error> {
-    tauri::async_runtime::spawn_blocking(move || fetch(&path))
-        .await
-        .map_err(|e| Error::Message(e.to_string()))?
+    tauri::async_runtime::spawn_blocking(move || fetch(&path)).await?
 }
 
 fn fetch(path: &Path) -> Result<(), Error> {

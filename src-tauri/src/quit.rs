@@ -1,6 +1,8 @@
 use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Emitter, Runtime, WebviewWindow};
 
+use crate::error::Error;
+
 /// Id of mite's own Quit menu item.
 const QUIT_ITEM: &str = "quit";
 /// Event asking the frontend to quit once unsaved edits are saved or discarded.
@@ -52,6 +54,7 @@ pub fn request<R: Runtime, E: Emitter<R>>(emitter: &E) {
 
 /// Closes the window without asking again; its `Destroyed` event kills the shells and mite exits.
 #[tauri::command]
-pub fn quit<R: Runtime>(window: WebviewWindow<R>) -> tauri::Result<()> {
-    window.destroy()
+pub fn quit<R: Runtime>(window: WebviewWindow<R>) -> Result<(), Error> {
+    window.destroy()?;
+    Ok(())
 }

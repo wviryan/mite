@@ -5,42 +5,47 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use crate::error::Error;
+
 /// The user's shortcut overrides (command id -> chord or `{ chord, passToTerminal }`) from
 /// `<app config dir>/keybindings.json`; the frontend checks them and merges them over its defaults.
 #[tauri::command]
-pub fn load_keymap(app: AppHandle) -> Result<BTreeMap<String, Value>, String> {
+pub fn load_keymap(app: AppHandle) -> Result<BTreeMap<String, Value>, Error> {
     read_json(&app_dir(&app)?.join("keybindings.json"))
 }
 
 /// The user's setting overrides from `<app config dir>/settings.json`; the frontend checks them.
 #[tauri::command]
-pub fn load_settings(app: AppHandle) -> Result<BTreeMap<String, Value>, String> {
+pub fn load_settings(app: AppHandle) -> Result<BTreeMap<String, Value>, Error> {
     read_json(&app_dir(&app)?.join("settings.json"))
 }
 
 /// Sets `key` in `settings.json` or `keybindings.json`, keeping the other keys.
 #[tauri::command]
-pub fn set_override(app: AppHandle, file: &str, key: &str, value: Value) -> Result<(), String> {
+pub fn set_override(app: AppHandle, file: &str, key: &str, value: Value) -> Result<(), Error> {
     change_override(&app_dir(&app)?, file, key, Some(value))
 }
 
 /// Removes `key` from `settings.json` or `keybindings.json`, so its default applies again.
 #[tauri::command]
-pub fn reset_override(app: AppHandle, file: &str, key: &str) -> Result<(), String> {
+pub fn reset_override(app: AppHandle, file: &str, key: &str) -> Result<(), Error> {
     change_override(&app_dir(&app)?, file, key, None)
 }
 
 /// Where the symlinked ones of `settings.json` and `keybindings.json` point, so edits there can be watched too.
 #[tauri::command]
-pub fn config_targets(app: AppHandle) -> Result<Vec<String>, String> {
+pub fn config_targets(app: AppHandle) -> Result<Vec<String>, Error> {
     Ok(link_targets(&app_dir(&app)?))
 }
 
 /// The app config dir, created when missing so it can be watched.
 #[tauri::command]
-pub fn config_dir(app: AppHandle) -> Result<String, String> {
+pub fn config_dir(app: AppHandle) -> Result<String, Error> {
     let dir = app_dir(&app)?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| Error::Path {
+        path: dir.clone(),
+        source: e.into(),
+    })?;
     Ok(dir.to_string_lossy().into_owned())
 }
 
@@ -54,13 +59,13 @@ fn link_targets(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-fn app_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_config_dir().map_err(|e| e.to_string())
+fn app_dir(app: &AppHandle) -> Result<PathBuf, Error> {
+    Ok(app.path().app_config_dir()?)
 }
 
-fn change_override(dir: &Path, file: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+fn change_override(dir: &Path, file: &str, key: &str, value: Option<Value>) -> Result<(), Error> {
     if !matches!(file, "settings" | "keybindings") {
-        return Err(format!("unknown config file: {file}"));
+        return Err(Error::Message(format!("unknown config file: {file}")));
     }
     let path = dir.join(format!("{file}.json"));
     let mut overrides = read_json(&path)?;
@@ -72,24 +77,38 @@ fn change_override(dir: &Path, file: &str, key: &str, value: Option<Value>) -> R
 }
 
 /// No file means no overrides; unreadable or malformed JSON is an error naming the file.
-fn read_json(path: &Path) -> Result<BTreeMap<String, Value>, String> {
+fn read_json(path: &Path) -> Result<BTreeMap<String, Value>, Error> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+        Err(e) => {
+            return Err(Error::Path {
+                path: path.to_path_buf(),
+                source: e.into(),
+            });
+        }
     };
-    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+    serde_json::from_str(&text).map_err(|e| Error::Path {
+        path: path.to_path_buf(),
+        source: e.into(),
+    })
 }
 
 /// Writes `value` to `path` through a temporary file beside it, so a crash never leaves a half-written file;
 /// creates the directory when missing. A symlinked `path` stays a link: its target is written.
-pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Error> {
     // `canonicalize` fails on a link whose target is missing, so that one is read; a plain missing file stays as given.
     let path = &std::fs::canonicalize(path)
         .or_else(|_| std::fs::read_link(path).map(|target| path.with_file_name("").join(target)))
         .unwrap_or_else(|_| path.to_path_buf());
-    let error = |e: std::io::Error| format!("{}: {e}", path.display());
-    let text = serde_json::to_string_pretty(value).map_err(|e| format!("{}: {e}", path.display()))?;
+    let error = |e: std::io::Error| Error::Path {
+        path: path.clone(),
+        source: e.into(),
+    };
+    let text = serde_json::to_string_pretty(value).map_err(|e| Error::Path {
+        path: path.clone(),
+        source: e.into(),
+    })?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(error)?;
     }
@@ -106,7 +125,10 @@ mod tests {
     fn missing_file_means_no_overrides() {
         let dir = tempfile::tempdir().unwrap();
 
-        assert_eq!(read_json(&dir.path().join("keybindings.json")), Ok(BTreeMap::new()));
+        assert_eq!(
+            read_json(&dir.path().join("keybindings.json")).unwrap(),
+            BTreeMap::new()
+        );
     }
 
     #[test]
@@ -116,7 +138,7 @@ mod tests {
         std::fs::write(&path, r#"{ "file.save": "Ctrl+S" }"#).unwrap();
 
         let expected = BTreeMap::from([("file.save".to_string(), Value::from("Ctrl+S"))]);
-        assert_eq!(read_json(&path), Ok(expected));
+        assert_eq!(read_json(&path).unwrap(), expected);
     }
 
     #[test]
@@ -125,7 +147,7 @@ mod tests {
         let path = dir.path().join("keybindings.json");
         std::fs::write(&path, "{ not json").unwrap();
 
-        assert!(read_json(&path).unwrap_err().contains("keybindings.json"));
+        assert!(read_json(&path).unwrap_err().to_string().contains("keybindings.json"));
     }
 
     #[test]
@@ -140,7 +162,7 @@ mod tests {
             ("editor.fontSize".to_string(), Value::from(15)),
             ("editor.tabWidth".to_string(), Value::from(4)),
         ]);
-        assert_eq!(read_json(&path), Ok(expected));
+        assert_eq!(read_json(&path).unwrap(), expected);
     }
 
     #[test]
@@ -152,7 +174,7 @@ mod tests {
         change_override(dir.path(), "keybindings", "file.save", None).unwrap();
 
         let expected = BTreeMap::from([("file.close".to_string(), Value::from(""))]);
-        assert_eq!(read_json(&path), Ok(expected));
+        assert_eq!(read_json(&path).unwrap(), expected);
     }
 
     #[test]
@@ -162,7 +184,7 @@ mod tests {
         change_override(dir.path(), "settings", "editor.fontSize", Some(Value::from(15))).unwrap();
 
         let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
-        assert_eq!(read_json(&dir.path().join("settings.json")), Ok(expected));
+        assert_eq!(read_json(&dir.path().join("settings.json")).unwrap(), expected);
     }
 
     #[test]
@@ -178,7 +200,7 @@ mod tests {
 
         assert!(link.symlink_metadata().unwrap().is_symlink());
         let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
-        assert_eq!(read_json(&target), Ok(expected));
+        assert_eq!(read_json(&target).unwrap(), expected);
     }
 
     #[test]
@@ -191,7 +213,7 @@ mod tests {
 
         assert!(link.symlink_metadata().unwrap().is_symlink());
         let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
-        assert_eq!(read_json(&dir.path().join("dotfiles/settings.json")), Ok(expected));
+        assert_eq!(read_json(&dir.path().join("dotfiles/settings.json")).unwrap(), expected);
     }
 
     #[test]
@@ -202,7 +224,7 @@ mod tests {
 
         let result = change_override(dir.path(), "settings", "editor.fontSize", Some(Value::from(15)));
 
-        assert!(result.unwrap_err().contains("settings.json"));
+        assert!(result.unwrap_err().to_string().contains("settings.json"));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
     }
 

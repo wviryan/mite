@@ -13,6 +13,8 @@ pub enum Error {
         path: PathBuf,
         source: Box<dyn std::error::Error + Send + Sync>,
     },
+    #[error(transparent)]
+    Tauri(#[from] tauri::Error),
     /// What git wrote to stderr.
     #[error("{0}")]
     Git(String),
