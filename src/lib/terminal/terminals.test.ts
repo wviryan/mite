@@ -46,3 +46,29 @@ test("a terminal tab opened in a folder keeps that folder; one opened without st
   terminals.add();
   expect(terminals.list.find((t) => t.key === terminals.activeKey)?.cwd).toBeUndefined();
 });
+
+test("a tab takes the program's title and falls back to Terminal N when it is cleared", () => {
+  const terminals = new Terminals();
+  terminals.add();
+  const [{ key, title }] = terminals.list;
+
+  terminals.rename(key, "claude");
+  expect(terminals.list[0].title).toBe("claude");
+  terminals.rename(key, "");
+  expect(terminals.list[0].title).toBe(title);
+});
+
+test("a ring marks its tab until that tab is seen", () => {
+  const terminals = new Terminals();
+  terminals.add();
+  terminals.add();
+  const [first] = terminals.list.map((t) => t.key);
+
+  terminals.ring(first);
+  terminals.seen();
+  expect(terminals.list.map((t) => t.rang)).toEqual([true, false]);
+
+  terminals.focus(first);
+  terminals.seen();
+  expect(terminals.list[0].rang).toBe(false);
+});

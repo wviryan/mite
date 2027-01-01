@@ -1,5 +1,7 @@
-/** A terminal tab; its shell lives in the Terminal component mounted for it, keyed by `key`, and starts in `cwd` (default: the workspace root). */
-export type TerminalTab = { key: number; title: string; cwd?: string };
+const defaultTitle = (key: number) => `Terminal ${key}`;
+
+/** A terminal tab; its shell lives in the Terminal component mounted for it, keyed by `key`, and starts in `cwd` (default: the workspace root). `rang` marks a bell not seen yet. */
+export type TerminalTab = { key: number; title: string; rang: boolean; cwd?: string };
 
 /** Open terminal tabs, the focused one, and whether they fill the main area in place of the editor. */
 export class Terminals {
@@ -11,7 +13,7 @@ export class Terminals {
   /** Adds a terminal tab, starting in `cwd` if given, focuses it and shows the terminals. */
   add(cwd?: string) {
     const key = this.next++;
-    this.list.push({ key, title: `Terminal ${key}`, cwd });
+    this.list.push({ key, title: defaultTitle(key), rang: false, cwd });
     this.activeKey = key;
     this.shown = true;
   }
@@ -27,6 +29,23 @@ export class Terminals {
     this.activeKey = key;
   }
 
+  /** Names a tab as its program asks; an empty title brings back the default one. */
+  rename(key: number, title: string) {
+    const tab = this.find(key);
+    if (tab) tab.title = title || defaultTitle(key);
+  }
+
+  ring(key: number) {
+    const tab = this.find(key);
+    if (tab) tab.rang = true;
+  }
+
+  /** Clears the active tab's mark; for when it is on screen. */
+  seen() {
+    const tab = this.activeKey === null ? undefined : this.find(this.activeKey);
+    if (tab?.rang) tab.rang = false;
+  }
+
   /** Closes a tab; closing the active one focuses its right neighbour, else its left one. */
   close(key: number) {
     const index = this.list.findIndex((tab) => tab.key === key);
@@ -34,5 +53,9 @@ export class Terminals {
     this.list.splice(index, 1);
     if (!this.list.length) this.shown = false;
     if (this.activeKey === key) this.activeKey = (this.list[index] ?? this.list[index - 1])?.key ?? null;
+  }
+
+  private find(key: number) {
+    return this.list.find((tab) => tab.key === key);
   }
 }
