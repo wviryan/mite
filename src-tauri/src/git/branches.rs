@@ -15,7 +15,7 @@ pub struct BranchInfo {
 /// The checked-out branch of the work tree at `path` (none when detached) and its short commit hash.
 /// Outside a git work tree, or before the first commit, there is none.
 #[tauri::command(async)]
-pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, Error> {
+pub fn read_branch(path: &Path) -> Result<Option<BranchInfo>, Error> {
     if !inside_work_tree(path)? {
         return Ok(None);
     }
@@ -206,7 +206,7 @@ mod tests {
     }
 
     fn current_branch(dir: &Path) -> Option<String> {
-        branch_info(dir).unwrap().unwrap().branch
+        read_branch(dir).unwrap().unwrap().branch
     }
 
     #[test]
@@ -301,7 +301,7 @@ mod tests {
         let dir = branches();
         run(dir.path(), &["switch", "-q", "--detach", "main"]);
 
-        let info = branch_info(dir.path()).unwrap().unwrap();
+        let info = read_branch(dir.path()).unwrap().unwrap();
 
         assert_eq!(info.branch, None);
         assert!(!info.head.is_empty());
@@ -311,6 +311,6 @@ mod tests {
     fn no_branch_info_outside_a_git_repository() {
         let dir = tempfile::tempdir().unwrap();
 
-        assert_eq!(branch_info(dir.path()).unwrap(), None);
+        assert_eq!(read_branch(dir.path()).unwrap(), None);
     }
 }

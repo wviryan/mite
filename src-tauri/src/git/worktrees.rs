@@ -149,7 +149,7 @@ fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::branches::branch_info;
+    use crate::git::branches::read_branch;
     use crate::git::tests::{commit, run};
 
     fn worktree(path: &Path, branch: Option<&str>) -> Worktree {
@@ -209,7 +209,7 @@ mod tests {
     }
 
     fn branch_of(worktree: &Path) -> Option<String> {
-        let info = serde_json::to_value(branch_info(worktree).unwrap().unwrap()).unwrap();
+        let info = serde_json::to_value(read_branch(worktree).unwrap().unwrap()).unwrap();
         info["branch"].as_str().map(String::from)
     }
 

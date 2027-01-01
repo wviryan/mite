@@ -7,9 +7,9 @@ import {
   askOverwrite,
   askReload,
   askUnsaved,
-  baseText,
-  fileSize,
-  pathExists,
+  readBaseText,
+  readFileSize,
+  checkPathExists,
   readFile,
   writeFile,
 } from "./api";
@@ -80,14 +80,14 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
 
 /** Whether `path` may be read: it is small enough, or the user opens it anyway. */
 async function confirmSize(workspace: Workspace, path: string): Promise<boolean> {
-  const size = await fileSize(path);
+  const size = await readFileSize(path);
   if (size <= LARGE_FILE) return true;
   const name = nameIn(workspace, path);
   return askLarge(name, Math.round(size / 1024 / 1024));
 }
 
 async function committedText(workspace: Workspace, path: string): Promise<string> {
-  const text = await baseText(workspace.root, path, workspace.git.baseRev);
+  const text = await readBaseText(workspace.root, path, workspace.git.baseRev);
   if (text === null) throw `No committed version of ${path.slice(workspace.root.length + 1)}`;
   return text;
 }
@@ -104,7 +104,7 @@ async function loadBase(workspace: Workspace, path: string) {
   const call = (workspace.git.baseCalls.get(path) ?? 0) + 1;
   workspace.git.baseCalls.set(path, call);
   try {
-    const base = await baseText(workspace.root, path, workspace.git.baseRev);
+    const base = await readBaseText(workspace.root, path, workspace.git.baseRev);
     if (call === workspace.git.baseCalls.get(path)) workspace.tabs.setBase(path, base);
   } catch (error) {
     editorStatus.error = String(error);
@@ -138,7 +138,7 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
       // Stale before anything is awaited, so a save meanwhile asks first.
       tabs.markStale(path);
       // An edited tab keeps its text and counts as unsaved; a clean one closes if its file is deleted.
-      const exists = await pathExists(path);
+      const exists = await checkPathExists(path);
       if (isDirty(tab)) tabs.markGone(path);
       else if (exists) failure ??= `${path.slice(workspace.root.length + 1)}: ${error}`;
       else tabs.close(path);

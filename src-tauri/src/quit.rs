@@ -45,7 +45,7 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     }
 }
 
-/// Asks the frontend to quit; it calls `quit` unless the user cancels.
+/// Asks the frontend to quit; it calls `quit_app` unless the user cancels.
 pub fn request<R: Runtime, E: Emitter<R>>(emitter: &E) {
     if let Err(error) = emitter.emit(QUIT_REQUESTED, ()) {
         eprintln!("quit request not delivered: {error}");
@@ -54,7 +54,7 @@ pub fn request<R: Runtime, E: Emitter<R>>(emitter: &E) {
 
 /// Closes the window without asking again; its `Destroyed` event kills the shells and mite exits.
 #[tauri::command]
-pub fn quit<R: Runtime>(window: WebviewWindow<R>) -> Result<(), Error> {
+pub fn quit_app<R: Runtime>(window: WebviewWindow<R>) -> Result<(), Error> {
     window.destroy()?;
     Ok(())
 }

@@ -45,7 +45,7 @@ test("while the settings show, closing hides them and keeps the tab; opening a f
 test("marks an opened file against its committed text, and again after that text changes", async () => {
   const workspace = new Workspace("/a");
   let committed = "one\n";
-  vi.mocked(invoke).mockImplementation(async (command) => (command === "base_text" ? committed : "one\ntwo\n"));
+  vi.mocked(invoke).mockImplementation(async (command) => (command === "read_base_text" ? committed : "one\ntwo\n"));
   const marks = () => markedLines(workspace.tabs.active!.state);
 
   await openFile(workspace, "/a/x");
@@ -60,9 +60,9 @@ test("a file over 10 MB opens only after the question is accepted", async () => 
   const workspace = new Workspace("/a");
   let accept = false;
   vi.mocked(invoke).mockImplementation(async (command) => {
-    if (command === "file_size") return 10 * 1024 * 1024 + 1;
+    if (command === "read_file_size") return 10 * 1024 * 1024 + 1;
     if (command === "ask_large") return accept;
-    return command === "base_text" ? null : "big\n";
+    return command === "read_base_text" ? null : "big\n";
   });
 
   await openFile(workspace, "/a/log");
@@ -81,7 +81,7 @@ test("opens a deleted file at its committed text, read-only and never written, u
   const commands: string[] = [];
   vi.mocked(invoke).mockImplementation(async (command) => {
     commands.push(command);
-    return command === "base_text" ? "committed\n" : "restored\n";
+    return command === "read_base_text" ? "committed\n" : "restored\n";
   });
 
   await openFile(workspace, "/d/x");
@@ -91,7 +91,7 @@ test("opens a deleted file at its committed text, read-only and never written, u
   expect(tab.state.readOnly).toBe(true);
   runCommand("file.save");
   await refreshBases(workspace);
-  expect(commands).toEqual(["base_text"]);
+  expect(commands).toEqual(["read_base_text"]);
 
   workspace.git.changes = new Map();
   await openFile(workspace, "/d/x");
@@ -102,7 +102,7 @@ test("opens a deleted file at its committed text, read-only and never written, u
 test("an open tab takes tab width and indent from the settings and follows a change", async () => {
   workspaces.open("/s");
   const workspace = workspaces.active!;
-  vi.mocked(invoke).mockImplementation(async (command) => (command === "base_text" ? null : "text\n"));
+  vi.mocked(invoke).mockImplementation(async (command) => (command === "read_base_text" ? null : "text\n"));
   const indent = () => {
     const { state } = workspace.tabs.active!;
     return [state.tabSize, state.facet(indentUnit)];
@@ -118,7 +118,7 @@ test("an open tab takes tab width and indent from the settings and follows a cha
 
 test("previewed files share one tab, and opening a previewed file without preview keeps it", async () => {
   const workspace = new Workspace("/a");
-  vi.mocked(invoke).mockImplementation(async (command) => (command === "base_text" ? null : "text\n"));
+  vi.mocked(invoke).mockImplementation(async (command) => (command === "read_base_text" ? null : "text\n"));
   const paths = () => workspace.tabs.list.map((tab) => tab.path);
 
   await openFile(workspace, "/a/x", undefined, true);
@@ -152,7 +152,7 @@ test("a file gone from disk closes its clean tab; an edited one stays as unsaved
 test("a failed reread of a clean file shows its error and still rereads the other tabs", async () => {
   const workspace = new Workspace("/a");
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "path_exists") return true;
+    if (command === "check_path_exists") return true;
     const { path } = args as { path: string };
     if (path === "/a/y") return "changed\n";
     throw "cannot read";
@@ -223,7 +223,7 @@ test("a save while a failed reread is still being handled asks first", async () 
   vi.mocked(invoke).mockImplementation((command) => {
     commands.push(command);
     if (command === "read_file") return Promise.reject("cannot read");
-    if (command === "path_exists") return new Promise<boolean>((resolve) => (answerExists = resolve));
+    if (command === "check_path_exists") return new Promise<boolean>((resolve) => (answerExists = resolve));
     return Promise.resolve(false);
   });
 
@@ -308,7 +308,7 @@ test("gutter marks ignore a committed text that arrives after a newer one", asyn
   let late = (_: string) => {};
   let calls = 0;
   vi.mocked(invoke).mockImplementation((command) => {
-    if (command !== "base_text") return Promise.resolve("one\ntwo\n");
+    if (command !== "read_base_text") return Promise.resolve("one\ntwo\n");
     return ++calls === 1 ? new Promise<string>((resolve) => (late = resolve)) : Promise.resolve("one\ntwo\n");
   });
 
@@ -377,7 +377,7 @@ test("a reload rereads a file whose read failed while it was being saved", async
       await Promise.resolve();
       throw "stream did not contain valid UTF-8";
     }
-    return command === "path_exists" ? true : null;
+    return command === "check_path_exists" ? true : null;
   });
 
   reloadChanged(workspace, ["/u/x"]);

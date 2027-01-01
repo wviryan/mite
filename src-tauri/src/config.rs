@@ -34,13 +34,13 @@ pub fn reset_override<R: Runtime>(app: AppHandle<R>, file: &str, key: &str) -> R
 
 /// Where the symlinked ones of `settings.json` and `keybindings.json` point, so edits there can be watched too.
 #[tauri::command]
-pub fn config_targets<R: Runtime>(app: AppHandle<R>) -> Result<Vec<String>, Error> {
+pub fn list_config_targets<R: Runtime>(app: AppHandle<R>) -> Result<Vec<String>, Error> {
     Ok(link_targets(&app_dir(&app)?))
 }
 
 /// The app config dir, created when missing so it can be watched.
 #[tauri::command]
-pub fn config_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, Error> {
+pub fn read_config_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, Error> {
     let dir = app_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| Error::Path {
         path: dir.clone(),

@@ -9,7 +9,7 @@ export const setOverride = (file: "settings" | "keybindings", key: string, value
 export const resetOverride = (file: "settings" | "keybindings", key: string): Promise<void> =>
   invoke<void>("reset_override", { file, key });
 
-export const configDir = (): Promise<string> => invoke<string>("config_dir");
+export const readConfigDir = (): Promise<string> => invoke<string>("read_config_dir");
 
 /** The files that symlinked config files point to. */
-export const configTargets = (): Promise<string[]> => invoke<string[]>("config_targets");
+export const listConfigTargets = (): Promise<string[]> => invoke<string[]>("list_config_targets");

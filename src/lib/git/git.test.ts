@@ -106,7 +106,7 @@ test("reads the changes against the chosen base", async () => {
 
   await git.refreshChanges();
 
-  expect(invoke).toHaveBeenCalledWith("changes", { path: "/a", base: "h1" });
+  expect(invoke).toHaveBeenCalledWith("list_changes", { path: "/a", base: "h1" });
 });
 
 test("picking a listed commit sets the base by its kind and selects it", () => {
@@ -136,7 +136,7 @@ test("switching to a remote branch names its remote and rereads the branch label
   const info = { branch: "toasts", head: "abc1234" };
   vi.mocked(invoke)
     .mockReset()
-    .mockImplementation(async (command) => (command === "branch_info" ? info : []));
+    .mockImplementation(async (command) => (command === "read_branch" ? info : []));
   git.changesStale = false;
 
   await git.switchBranch(branch("toasts", "origin"));

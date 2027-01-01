@@ -24,7 +24,7 @@ pub struct BaseCommit {
 /// The commits the folder at `path` can compare against: the last 50, newest first, so HEAD leads.
 /// Outside a git work tree, or before the first commit, the list is empty.
 #[tauri::command(async)]
-pub fn base_commits(path: &Path) -> Result<Vec<BaseCommit>, Error> {
+pub fn list_base_commits(path: &Path) -> Result<Vec<BaseCommit>, Error> {
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", "HEAD"])?.is_none() {
         return Ok(Vec::new());
     }
@@ -65,7 +65,7 @@ pub enum Change {
 /// How the files under `path` differ from the commit `base`, untracked ones counting as added; keys are spelled
 /// under `path`. Outside a git work tree, or when `base` names no commit, there is none.
 #[tauri::command(async)]
-pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, Error> {
+pub fn list_changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, Error> {
     let commit = format!("{base}^{{commit}}");
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", &commit])?.is_none() {
         return Ok(None);
@@ -152,7 +152,7 @@ fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a st
 
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
 #[tauri::command(async)]
-pub fn base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, Error> {
+pub fn read_base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, Error> {
     let file = file.strip_prefix(path).map_err(|e| Error::Path {
         path: file.to_path_buf(),
         source: e.into(),
@@ -181,7 +181,7 @@ mod tests {
             &["config", "core.fsmonitor", &format!("touch '{}'; false", ran.display())],
         );
 
-        changes(dir.path(), "HEAD".into()).unwrap();
+        list_changes(dir.path(), "HEAD".into()).unwrap();
 
         assert!(!ran.exists());
     }
@@ -212,7 +212,7 @@ mod tests {
         std::fs::write(repo.join("sub/untracked"), "").unwrap();
 
         assert_eq!(
-            changes(repo, "HEAD".into()).unwrap().unwrap(),
+            list_changes(repo, "HEAD".into()).unwrap().unwrap(),
             HashMap::from([
                 (repo.join("edited"), Change::Modified),
                 (repo.join("sub/with space"), Change::Modified),
@@ -222,7 +222,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            changes(&repo.join("sub"), "HEAD".into()).unwrap().unwrap(),
+            list_changes(&repo.join("sub"), "HEAD".into()).unwrap().unwrap(),
             HashMap::from([
                 (repo.join("sub/with space"), Change::Modified),
                 (repo.join("sub/untracked"), Change::Added),
@@ -245,7 +245,7 @@ mod tests {
         }
         let index = std::fs::read(repo.join(".git/index")).unwrap();
 
-        let found = changes(repo, "HEAD".into()).unwrap().unwrap();
+        let found = list_changes(repo, "HEAD".into()).unwrap().unwrap();
 
         assert_eq!(found, HashMap::from([(repo.join("photo"), Change::Modified)]));
         assert!(
@@ -257,10 +257,10 @@ mod tests {
     #[test]
     fn no_changes_to_report_without_a_commit_to_compare_with() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(changes(dir.path(), "HEAD".into()).unwrap(), None);
+        assert_eq!(list_changes(dir.path(), "HEAD".into()).unwrap(), None);
 
         run(dir.path(), &["init", "-q"]);
-        assert_eq!(changes(dir.path(), "HEAD".into()).unwrap(), None);
+        assert_eq!(list_changes(dir.path(), "HEAD".into()).unwrap(), None);
     }
 
     #[test]
@@ -271,12 +271,15 @@ mod tests {
         std::fs::write(sub.join("untracked"), "new\n").unwrap();
 
         assert_eq!(
-            base_text(&sub, &sub.join("with space"), "HEAD".into())
+            read_base_text(&sub, &sub.join("with space"), "HEAD".into())
                 .unwrap()
                 .as_deref(),
             Some("old\n")
         );
-        assert_eq!(base_text(&sub, &sub.join("untracked"), "HEAD".into()).unwrap(), None);
+        assert_eq!(
+            read_base_text(&sub, &sub.join("untracked"), "HEAD".into()).unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -290,16 +293,16 @@ mod tests {
         commit(repo, "two");
 
         assert_eq!(
-            changes(repo, "HEAD~1".into()).unwrap().unwrap(),
+            list_changes(repo, "HEAD~1".into()).unwrap().unwrap(),
             HashMap::from([
                 (repo.join("edited"), Change::Modified),
                 (repo.join("added"), Change::Added),
                 (repo.join("removed"), Change::Deleted),
             ])
         );
-        let old = base_text(repo, &repo.join("edited"), "HEAD~1".into()).unwrap();
+        let old = read_base_text(repo, &repo.join("edited"), "HEAD~1".into()).unwrap();
         assert_eq!(old.as_deref(), Some("old\n"));
-        assert_eq!(changes(repo, "no-such-commit".into()).unwrap(), None);
+        assert_eq!(list_changes(repo, "no-such-commit".into()).unwrap(), None);
     }
 
     #[test]
@@ -310,7 +313,7 @@ mod tests {
         run(repo, &["rm", "-q", "--cached", "kept", "edited"]);
 
         assert_eq!(
-            changes(repo, "HEAD".into()).unwrap().unwrap(),
+            list_changes(repo, "HEAD".into()).unwrap().unwrap(),
             HashMap::from([
                 (repo.join(".gitignore"), Change::Added),
                 (repo.join("kept"), Change::Modified),
@@ -320,7 +323,7 @@ mod tests {
     }
 
     fn picks(dir: &Path) -> Vec<(BaseKind, String)> {
-        let commits = base_commits(dir).unwrap();
+        let commits = list_base_commits(dir).unwrap();
         commits.into_iter().map(|c| (c.kind, c.subject)).collect()
     }
 
@@ -335,7 +338,7 @@ mod tests {
         .map(|(kind, subject)| (kind, subject.to_owned()));
 
         assert_eq!(picks(dir.path()), history);
-        let head = &base_commits(dir.path()).unwrap()[0];
+        let head = &list_base_commits(dir.path()).unwrap()[0];
         assert!(head.hash.starts_with(&head.short) && head.hash.len() > head.short.len());
     }
 

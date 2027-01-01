@@ -1,7 +1,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { SvelteSet } from "svelte/reactivity";
 import type { Tabs } from "../editor/tabs.svelte";
-import { askReplace, cancelSearch, replaceInFiles, replaceInText, search } from "./api";
+import { askReplace, cancelSearch, replaceInFiles, replaceInText, searchFiles } from "./api";
 
 /** A file's matching lines; `ranges` are the matches' byte offsets in `text`. */
 export type FileMatches = { path: string; lines: { line: number; text: string; ranges: [number, number][] }[] };
@@ -54,7 +54,7 @@ export class Search {
     const options = { ...this.options };
     this.ran = { query, options };
     try {
-      const summary = await search(id, path, query, options, onMatch);
+      const summary = await searchFiles(id, path, query, options, onMatch);
       if (this.id === id) this.summary = summary;
     } catch (error) {
       if (this.id === id) this.error = String(error);

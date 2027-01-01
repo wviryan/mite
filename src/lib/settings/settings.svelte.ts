@@ -2,7 +2,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { loadKeymap, recording, shortcuts } from "../keys/bindings.svelte";
 import { register } from "../keys/commands";
 import { defaultKeymap } from "../keys/keymap";
-import { unwatch, watch } from "../workspace/api";
+import { unwatchFolder, watchFolder } from "../workspace/api";
 import * as api from "./api";
 
 export type Setting = keyof typeof defaults;
@@ -123,16 +123,16 @@ export function endRecording() {
 
 /** Reloads settings and shortcuts when their files change, so hand edits apply without a restart. */
 export async function watchConfig() {
-  const path = await api.configDir();
+  const path = await api.readConfigDir();
   // Watcher ids by link target: a symlinked file is edited at its target, usually outside the config dir.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   const targets = new Map<string, number>();
   const watchTargets = async () => {
-    const found = await api.configTargets();
+    const found = await api.listConfigTargets();
     for (const [target, id] of targets) {
       if (found.includes(target)) continue;
       targets.delete(target);
-      await unwatch(id);
+      await unwatchFolder(id);
     }
     for (const target of found) {
       if (targets.has(target)) continue;
@@ -160,5 +160,5 @@ async function reloadOnChange(path: string, files: string[], shallow: boolean, a
     if (recording.active) missedChange = true;
     else reload();
   };
-  return watch(path, onChange, shallow);
+  return watchFolder(path, onChange, shallow);
 }

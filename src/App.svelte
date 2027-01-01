@@ -3,7 +3,7 @@
   import Editor from "./lib/editor/Editor.svelte";
   import TabBar from "./lib/editor/TabBar.svelte";
   import QuickOpen from "./lib/quickopen/QuickOpen.svelte";
-  import { initialRoot } from "./lib/app/api";
+  import { readInitialRoot } from "./lib/app/api";
   import "./lib/app/lifecycle";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
   import { startSession } from "./lib/session/session.svelte";
@@ -36,7 +36,7 @@
   // The command line's folder opens after the session, so it ends up focused.
   startSession()
     .catch((error) => (workspaceStatus.error = String(error)))
-    .then(() => initialRoot)
+    .then(() => readInitialRoot)
     .then(
       (root) => root && workspaces.open(root),
       (error) => (workspaceStatus.error = String(error)),

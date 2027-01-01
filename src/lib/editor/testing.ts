@@ -17,7 +17,7 @@ export async function failReread(name: string, typed?: string) {
     if (command === "write_file") disk.written.push((args as { contents: string }).contents);
     if (command === "ask_overwrite") return disk.answer;
     if (command === "ask_unsaved") return "save";
-    return command === "read_file" ? "newer" : command === "path_exists";
+    return command === "read_file" ? "newer" : command === "check_path_exists";
   });
   reloadChanged(workspace, [path]);
   await new Promise((resolve) => setTimeout(resolve));

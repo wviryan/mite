@@ -37,8 +37,8 @@ test("quitting waits for a write that is still running", async () => {
   runCommand("file.save");
   listeners.get("quit-requested")!();
   await new Promise((resolve) => setTimeout(resolve));
-  expect(commands).not.toContain("quit");
+  expect(commands).not.toContain("quit_app");
 
   finishWrite();
-  await vi.waitFor(() => expect(commands).toContain("quit"));
+  await vi.waitFor(() => expect(commands).toContain("quit_app"));
 });

@@ -83,13 +83,13 @@ pub fn read_file(path: &Path) -> Result<String, Error> {
 
 /// The length of `path` in bytes.
 #[tauri::command(async)]
-pub fn file_size(path: &Path) -> Result<u64, Error> {
+pub fn read_file_size(path: &Path) -> Result<u64, Error> {
     Ok(std::fs::metadata(path)?.len())
 }
 
 /// Whether something is at `path`; a path that can't be checked counts as there.
 #[tauri::command(async)]
-pub fn path_exists(path: &Path) -> bool {
+pub fn check_path_exists(path: &Path) -> bool {
     path.try_exists().unwrap_or(true)
 }
 
@@ -100,7 +100,7 @@ pub fn write_file(path: &Path, contents: &str) -> Result<(), Error> {
 
 /// The `paths` that are folders, for picking what a drop can open.
 #[tauri::command(async)]
-pub fn folders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+pub fn filter_folders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.retain(|path| path.is_dir());
     paths
 }
@@ -172,7 +172,7 @@ pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), Error> {
 
 /// Whether `path` is a file, or a link to one.
 #[tauri::command(async)]
-pub fn is_file(path: &Path) -> bool {
+pub fn check_is_file(path: &Path) -> bool {
     path.is_file()
 }
 
@@ -268,8 +268,8 @@ pub(crate) mod tests {
     fn file_size_is_the_byte_count() {
         let dir = folder(&[("a", "h\u{e9}llo")]);
 
-        assert_eq!(file_size(&dir.path().join("a")).unwrap(), 6);
-        assert!(file_size(&dir.path().join("missing")).is_err());
+        assert_eq!(read_file_size(&dir.path().join("a")).unwrap(), 6);
+        assert!(read_file_size(&dir.path().join("missing")).is_err());
     }
 
     #[test]
@@ -278,10 +278,10 @@ pub(crate) mod tests {
         let locked = dir.path().join("locked");
         let mode = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
 
-        assert!(!path_exists(&dir.path().join("gone")));
-        assert!(path_exists(&locked.join("x")));
+        assert!(!check_path_exists(&dir.path().join("gone")));
+        assert!(check_path_exists(&locked.join("x")));
         mode(0o000);
-        let hidden = path_exists(&locked.join("x"));
+        let hidden = check_path_exists(&locked.join("x"));
         mode(0o755);
         assert!(hidden);
     }
@@ -290,16 +290,16 @@ pub(crate) mod tests {
     fn is_file_is_true_only_for_a_file() {
         let dir = folder(&[("sub/x", "")]);
 
-        assert!(is_file(&dir.path().join("sub/x")));
-        assert!(!is_file(&dir.path().join("sub")));
-        assert!(!is_file(&dir.path().join("gone")));
+        assert!(check_is_file(&dir.path().join("sub/x")));
+        assert!(!check_is_file(&dir.path().join("sub")));
+        assert!(!check_is_file(&dir.path().join("gone")));
     }
 
     #[test]
     fn folders_keeps_only_the_directories() {
         let dir = folder(&[("a.txt", ""), ("sub/x", "")]);
 
-        let kept = folders(vec![
+        let kept = filter_folders(vec![
             dir.path().join("a.txt"),
             dir.path().join("sub"),
             dir.path().join("gone"),

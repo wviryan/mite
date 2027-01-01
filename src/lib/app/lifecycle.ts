@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { confirmClose, writesDone } from "../editor/files.svelte";
 import { saveNow } from "../session/session.svelte";
 import { unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
-import { quit as quitApp } from "./api";
+import { quitApp } from "./api";
 
 void listen("quit-requested", () => void quit());
 

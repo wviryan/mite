@@ -1,13 +1,13 @@
 import { type Channel, invoke } from "@tauri-apps/api/core";
 import type { FileMatches, Options, Summary } from "./search.svelte";
 
-export const search = (
+export const searchFiles = (
   id: number,
   path: string,
   query: string,
   options: Options,
   onMatch: Channel<FileMatches[]>,
-): Promise<Summary> => invoke<Summary>("search", { id, path, query, options, onMatch });
+): Promise<Summary> => invoke<Summary>("search_files", { id, path, query, options, onMatch });
 
 export const cancelSearch = (id: number): Promise<void> => invoke<void>("cancel_search", { id });
 

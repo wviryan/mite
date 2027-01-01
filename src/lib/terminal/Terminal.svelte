@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
-  import { isFile, openUrl, ptyKill, ptyResize, ptySpawn, ptyWrite } from "./api";
+  import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty } from "./api";
   import { Find } from "./find.svelte";
   import FindBar from "./FindBar.svelte";
   import { keySequence } from "./keys";
@@ -83,7 +83,7 @@
         const { text, cells } = wrappedText((index) => buffer.getLine(index), row - 1);
         const links = findPathLinks(text).map(async ({ start, end, path, line, column }) => {
           const file = resolvePath(cwd, path);
-          if (!(await isFile(file))) return;
+          if (!(await checkIsFile(file))) return;
           const from = cells[start];
           const to = cells[end - 1];
           return {
@@ -154,7 +154,7 @@
     // The backend forgets an exited shell, so nothing more is sent to it.
     let exited = false;
     const running = () => id !== undefined && !exited;
-    const send = (data: string) => running() && ptyWrite(id!, data);
+    const send = (data: string) => running() && writePty(id!, data);
     // Output and, after it, the exit code share one channel, which delivers in the order sent.
     const onData = new Channel<ArrayBuffer | { exit: number }>();
     onData.onmessage = (message) => {
@@ -166,12 +166,12 @@
     sendOwnKeys(terminal, send);
     reportSignals(terminal);
     terminal.onData(send);
-    terminal.onResize(({ cols, rows }) => running() && ptyResize(id!, cols, rows));
+    terminal.onResize(({ cols, rows }) => running() && resizePty(id!, cols, rows));
 
-    ptySpawn(cwd, terminal.cols, terminal.rows, onData)
+    spawnPty(cwd, terminal.cols, terminal.rows, onData)
       .then((spawned) => {
         id = spawned;
-        if (closed) ptyKill(id);
+        if (closed) killPty(id);
       })
       .catch((error) => terminal.write(`\r\n${error}\r\n`));
 
@@ -182,7 +182,7 @@
     return () => {
       closed = true;
       resizes.disconnect();
-      if (id !== undefined) ptyKill(id);
+      if (id !== undefined) killPty(id);
       terminal.dispose();
     };
   });

@@ -66,7 +66,7 @@ test("replace all edits open tabs, rewrites only the closed files and searches a
   await answer("ask_replace", true);
   await answer("replace_in_text", { text: "new", count: 1 });
   await answer("replace_in_files", { files: 1, matches: 1 });
-  await answer("search", { matches: 0, truncated: false });
+  await answer("search_files", { matches: 0, truncated: false });
   await replaced;
 
   const args = (command: string) => calls.find((call) => call.command === command)!.args;
@@ -83,7 +83,7 @@ test("a cancelled replace all changes nothing", async () => {
   await answer("ask_replace", false);
   await replaced;
 
-  expect(calls.map((call) => call.command)).toEqual(["search", "ask_replace"]);
+  expect(calls.map((call) => call.command)).toEqual(["search_files", "ask_replace"]);
 });
 
 test("replace all asks once while its dialog is open", async () => {
@@ -94,7 +94,7 @@ test("replace all asks once while its dialog is open", async () => {
   await answer("ask_replace", false);
   await first;
 
-  expect(calls.map((call) => call.command)).toEqual(["search", "ask_replace"]);
+  expect(calls.map((call) => call.command)).toEqual(["search_files", "ask_replace"]);
 });
 
 test("replace all is refused when the search stopped at the match limit", async () => {
@@ -103,7 +103,7 @@ test("replace all is refused when the search stopped at the match limit", async 
 
   void search.replaceAll(new Tabs());
 
-  expect(calls.map((call) => call.command)).toEqual(["search"]);
+  expect(calls.map((call) => call.command)).toEqual(["search_files"]);
 });
 
 test("a failed replace stays shown after the search reruns", async () => {
@@ -113,7 +113,7 @@ test("a failed replace stays shown after the search reruns", async () => {
   await answer("ask_replace", true);
   await vi.waitFor(() => expect(calls.at(-1)?.command).toBe("replace_in_files"));
   calls.at(-1)!.reject("/a/closed: denied");
-  await answer("search", { matches: 2, truncated: false });
+  await answer("search_files", { matches: 2, truncated: false });
   await replaced;
 
   expect(search.error).toBe("/a/closed: denied");

@@ -6,13 +6,13 @@ export const writeFile = (path: string, contents: string): Promise<void> =>
   invoke<void>("write_file", { path, contents });
 
 /** The size of the file in bytes. */
-export const fileSize = (path: string): Promise<number> => invoke<number>("file_size", { path });
+export const readFileSize = (path: string): Promise<number> => invoke<number>("read_file_size", { path });
 
-export const pathExists = (path: string): Promise<boolean> => invoke<boolean>("path_exists", { path });
+export const checkPathExists = (path: string): Promise<boolean> => invoke<boolean>("check_path_exists", { path });
 
 /** The text of `file` at revision `base` of the repository holding `path`; null when it has none there. */
-export const baseText = (path: string, file: string, base: string): Promise<string | null> =>
-  invoke<string | null>("base_text", { path, file, base });
+export const readBaseText = (path: string, file: string, base: string): Promise<string | null> =>
+  invoke<string | null>("read_base_text", { path, file, base });
 
 /** Whether to open a large file anyway. */
 export const askLarge = (name: string, megabytes: number): Promise<boolean> =>

@@ -11,10 +11,12 @@ meet it yet: follow it in new code.
 
 ## Commands
 
-- Names are `verb_noun`, verb first. **(pending)**
+- Names are `verb_noun`, verb first (`watch_folder`, not `watch`). Verbs: ask, cancel, check, copy, create, fetch,
+  filter, keep, kill, list, load, open, pick, quit, read, rename, replace, reset, resize, reveal, save, search, set,
+  spawn, switch, trash, unwatch, watch, write.
 - Anything that touches the disk, git or a process is async (`#[tauri::command(async)]` or `async fn`), so the window
   never stalls. A test in `lib.rs` fails on a sync command that its `SYNC_EXCEPTIONS` doesn't name.
-  **(pending:** the commands in `config.rs`, `session.rs`, `pty.rs` and `watch.rs`, and `initial_root`, are still sync.
+  **(pending:** the commands in `config.rs`, `session.rs`, `pty.rs` and `watch.rs`, and `read_initial_root`, are still sync.
   Terminal writes must stay in order when they move.**)**
 - Take a single path as `&Path`; own it only when it moves into a thread.
 - Managed state is a `Default` struct with a plural name (`Ptys`, `Watchers`, `Searches`), registered in `lib.rs`.

@@ -1,4 +1,4 @@
-import { baseCommits, branchInfo, changes, fetchBranches, listBranches, switchBranch } from "./api";
+import { fetchBranches, listBaseCommits, listBranches, listChanges, readBranch, switchBranch } from "./api";
 import type { BaseChoice, BaseCommit, Branch, BranchInfo, Change } from "./git";
 
 /** `read` run one at a time: calls made during a run share one rerun after it. */
@@ -50,7 +50,7 @@ export class GitState {
 
   /** Rereads the branch label from git, one run at a time. */
   readonly refreshBranch = sharedRuns(async () => {
-    this.branch = await branchInfo(this.root);
+    this.branch = await readBranch(this.root);
   });
 
   /** Rereads the branches git knows of; a reply overtaken by a later call is dropped. */
@@ -98,13 +98,13 @@ export class GitState {
   /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
   async refreshCommits() {
     const call = ++this.commitsCalls;
-    const commits = await baseCommits(this.root);
+    const commits = await listBaseCommits(this.root);
     if (call === this.commitsCalls) this.commits = commits;
   }
 
   /** Rereads the changed files from git, one run at a time. */
   readonly refreshChanges = sharedRuns(async () => {
-    const changed = await changes(this.root, this.baseRev);
+    const changed = await listChanges(this.root, this.baseRev);
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
     this.changes = new Map(Object.entries(changed ?? {}));
   });

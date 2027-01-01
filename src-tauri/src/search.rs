@@ -229,7 +229,7 @@ fn find(
 /// Searches the folder `path`; `on_match` gets each file's matches as they are found. Runs off the main
 /// thread, so `cancel_search` with the same `id` can stop it.
 #[tauri::command(async)]
-pub fn search(
+pub fn search_files(
     searches: State<Searches>,
     id: u32,
     path: &Path,

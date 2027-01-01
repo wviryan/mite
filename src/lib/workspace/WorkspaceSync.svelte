@@ -2,7 +2,7 @@
   import { Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { reloadChanged } from "../editor/files.svelte";
-  import { keepWatched, unwatch, watch } from "./api";
+  import { keepWatched, unwatchFolder, watchFolder } from "./api";
   import { refreshBranch, type Workspace, workspaces, workspaceStatus } from "./workspaces.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -50,16 +50,16 @@
     let id: number | undefined;
     let closed = false;
     watchId = undefined;
-    watch(watched.root, onChange)
+    watchFolder(watched.root, onChange)
       .then((started) => {
         id = started;
-        if (closed) unwatch(id);
+        if (closed) unwatchFolder(id);
         else watchId = id;
       })
       .catch((error) => (workspaceStatus.error = `Watching ${watched.root}: ${error}`));
     return () => {
       closed = true;
-      if (id !== undefined) unwatch(id);
+      if (id !== undefined) unwatchFolder(id);
     };
   });
 </script>

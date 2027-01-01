@@ -7,7 +7,7 @@ use crate::error::Error;
 
 /// The folder given as the first CLI argument, opened at startup; `None` without one.
 #[tauri::command]
-pub fn initial_root() -> Result<Option<PathBuf>, Error> {
+pub fn read_initial_root() -> Result<Option<PathBuf>, Error> {
     std::env::args_os()
         .nth(1)
         .map(|arg| canonical(PathBuf::from(arg)))

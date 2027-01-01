@@ -170,24 +170,24 @@ fn login_shell(cwd: Option<&Path>) -> CommandBuilder {
 /// The user's login shell in `cwd` (no folder open: the home folder). `on_data` gets output as raw bytes, then the exit
 /// code; one channel keeps them in order.
 #[tauri::command]
-pub fn pty_spawn(ptys: State<Ptys>, cwd: Option<&Path>, cols: u16, rows: u16, on_data: Channel) -> Result<u32, Error> {
+pub fn spawn_pty(ptys: State<Ptys>, cwd: Option<&Path>, cols: u16, rows: u16, on_data: Channel) -> Result<u32, Error> {
     ptys.spawn(login_shell(cwd), cols, rows, move |message| {
         let _ = on_data.send(message);
     })
 }
 
 #[tauri::command]
-pub fn pty_write(ptys: State<Ptys>, id: u32, data: String) -> Result<(), Error> {
+pub fn write_pty(ptys: State<Ptys>, id: u32, data: String) -> Result<(), Error> {
     ptys.write(id, data.as_bytes())
 }
 
 #[tauri::command]
-pub fn pty_resize(ptys: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), Error> {
+pub fn resize_pty(ptys: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), Error> {
     ptys.resize(id, cols, rows)
 }
 
 #[tauri::command]
-pub fn pty_kill(ptys: State<Ptys>, id: u32) {
+pub fn kill_pty(ptys: State<Ptys>, id: u32) {
     ptys.kill(id)
 }
 
