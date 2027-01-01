@@ -226,9 +226,11 @@
     display: flex;
     align-items: baseline;
     gap: 6px;
-    width: 100%;
-    padding: 4px 8px 2px;
+    width: calc(100% - 8px);
+    margin: 4px 4px 2px;
+    padding: 2px 6px;
     border: 0;
+    background: var(--panel);
     text-align: left;
     white-space: nowrap;
   }
