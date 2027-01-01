@@ -109,6 +109,17 @@ test("lists the deleted files and folders of a folder once each, unless the name
   ]);
 });
 
+test("lists the deleted files of a folder spelled decomposed on disk, whose names git composes", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockReset().mockResolvedValue({ "/a/n\u00e9/gone": "deleted", "/a/n\u00e9/caf\u00e9": "deleted" });
+  await workspace.git.refreshChanges();
+  const listed = [{ name: "cafe\u0301", path: "/a/ne\u0301/cafe\u0301", is_dir: false, ignored: false }];
+
+  expect(workspace.deletedIn("/a/ne\u0301", listed)).toEqual([
+    { name: "gone", path: "/a/ne\u0301/gone", is_dir: false, ignored: false, deleted: true },
+  ]);
+});
+
 test("picking a branch another worktree holds focuses that worktree's folder instead of switching", async () => {
   const workspaces = new Workspaces();
   workspaces.open("/a");

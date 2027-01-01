@@ -42,7 +42,7 @@ export async function openFile(workspace: Workspace, path: string, line?: number
   screen.shown = false;
   const { tabs } = workspace;
   // The file is back since its committed text was opened: the tab gives way to the file itself.
-  const deleted = workspace.git.changes.get(path) === "deleted";
+  const deleted = workspace.git.changeOf(path) === "deleted";
   if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
   if (!tabs.focus(path)) await load(workspace, path, deleted, preview, ++tabs.picks);
   else if (!preview) tabs.keep(path);

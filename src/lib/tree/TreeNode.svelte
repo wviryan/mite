@@ -35,7 +35,7 @@
   const change = $derived(
     entry.deleted
       ? "deleted"
-      : (workspace.git.changes.get(entry.path) ??
+      : (workspace.git.changeOf(entry.path) ??
           (entry.is_dir && workspace.git.changedUnder(entry.path) ? "modified" : undefined)),
   );
 

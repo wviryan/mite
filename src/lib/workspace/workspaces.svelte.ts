@@ -1,6 +1,6 @@
 import { SvelteMap } from "svelte/reactivity";
 import type { Branch } from "../git/git";
-import { GitState } from "../git/git.svelte";
+import { composed, GitState } from "../git/git.svelte";
 import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
 import type { Entry } from "../tree/entry";
 import { Tree } from "../tree/tree.svelte";
@@ -55,11 +55,12 @@ export class Workspace {
 
   /** The deleted files and folders directly in `dir` that `listed`, its listing on disk, doesn't name. */
   deletedIn(dir: string, listed: Entry[]): Entry[] {
-    const onDisk = new Set(listed.map((entry) => entry.name));
+    const onDisk = new Set(listed.map((entry) => composed(entry.name)));
+    const prefix = composed(`${dir}/`);
     const deleted = new Map<string, Entry>();
     for (const [path, change] of this.git.changes) {
-      if (change !== "deleted" || !path.startsWith(`${dir}/`)) continue;
-      const [name, ...below] = path.slice(dir.length + 1).split("/");
+      if (change !== "deleted" || !path.startsWith(prefix)) continue;
+      const [name, ...below] = path.slice(prefix.length).split("/");
       if (onDisk.has(name)) continue;
       deleted.set(name, { name, path: `${dir}/${name}`, is_dir: below.length > 0, ignored: false, deleted: true });
     }

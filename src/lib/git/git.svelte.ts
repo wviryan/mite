@@ -27,6 +27,10 @@ export function sharedRuns(read: () => Promise<void>): () => Promise<void> {
   };
 }
 
+/** `path` composed (NFC). git lists names so, while a folder listing keeps the disk's spelling, which may be
+ *  decomposed: paths from both are matched in this form. */
+export const composed = (path: string) => path.normalize("NFC");
+
 /** The git state of one open folder: branch, diff base and the files changed since it. */
 export class GitState {
   /** Null outside a git repository or before its first commit. */
@@ -40,7 +44,8 @@ export class GitState {
   /** Committed-text reads per file: a reply overtaken by a later one is dropped. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   readonly baseCalls = new Map<string, number>();
-  /** The files under the root changed since the diff base; empty outside a git repository or before its first commit. */
+  /** The files under the root changed since the diff base, paths `composed`; empty outside a git repository or before
+   *  its first commit. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
   changes = $state<Map<string, Change>>(new Map());
   /** Set when `changes` may be outdated; WorkspaceSync rereads them once the folder is focused. */
@@ -106,11 +111,17 @@ export class GitState {
   readonly refreshChanges = sharedRuns(async () => {
     const changed = await listChanges(this.root, this.baseRev);
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
-    this.changes = new Map(Object.entries(changed ?? {}));
+    this.changes = new Map(Object.entries(changed ?? {}).map(([path, change]) => [composed(path), change]));
   });
+
+  /** How the file or folder at `path` differs from the base, as git lists it. */
+  changeOf(path: string): Change | undefined {
+    return this.changes.get(composed(path));
+  }
 
   /** Whether any changed file lies under the folder `dir`. */
   changedUnder(dir: string): boolean {
-    return [...this.changes.keys()].some((path) => path.startsWith(`${dir}/`));
+    const prefix = composed(`${dir}/`);
+    return [...this.changes.keys()].some((path) => path.startsWith(prefix));
   }
 }

@@ -89,6 +89,16 @@ test("a folder holds changes when a changed file lies anywhere under it", () => 
   expect(["/a", "/a/sub", "/a/sub/deep"].map((dir) => git.changedUnder(dir))).toEqual([true, true, true]);
   expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => git.changedUnder(dir))).toEqual([false, false, false]);
 });
+test("git's composed names match paths spelled decomposed on disk", async () => {
+  const git = new GitState("/a");
+  vi.mocked(invoke).mockReset().mockResolvedValue({ "/a/n\u00e9/caf\u00e9": "added" });
+
+  await git.refreshChanges();
+
+  expect(git.changeOf("/a/ne\u0301/cafe\u0301")).toBe("added");
+  expect(git.changedUnder("/a/ne\u0301")).toBe(true);
+});
+
 test("the diff base is HEAD or the picked commit", async () => {
   const git = new GitState("/a");
   expect(git.baseRev).toBe("HEAD");
