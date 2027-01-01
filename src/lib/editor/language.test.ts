@@ -11,3 +11,34 @@ test("picks the language from the file name", () => {
 test("an unknown extension has no language", () => {
   expect(languageFor("/notes.xyz")).toBeNull();
 });
+
+test.each([
+  ["/x/Dockerfile", "Dockerfile"],
+  ["/x/Dockerfile.dev", "Dockerfile"],
+  ["/x/CMakeLists.txt", "CMake"],
+  ["/x/.gitconfig", "Properties files"],
+  ["/x/.git/config", "Properties files"],
+  ["/x/.editorconfig", "Properties files"],
+  ["/x/.zshrc", "Shell"],
+  ["/x/.env.example", "Shell"],
+  ["/x/completions.zsh", "Shell"],
+  ["/x/.mailmap", "Shell"],
+  ["/x/Cargo.lock", "TOML"],
+  ["/x/rust-toolchain", "TOML"],
+  ["/x/.prettierrc", "JSON"],
+  ["/x/Info.plist", "XML"],
+  ["/x/mite.entitlements", "XML"],
+  ["/x/tsconfig.app.json", "JSONC"],
+  ["/x/.vscode/settings.json", "JSONC"],
+  ["/x/package.json", "JSON"],
+])("%s is %s", (path, name) => {
+  expect(languageFor(path)?.name).toBe(name);
+});
+
+test("JSONC takes comments and trailing commas without parse errors", async () => {
+  const support = await languageFor("/x/tsconfig.json")!.load();
+  const tree = support.language.parser.parse('// a\n{ "b": [1,], /* c */ }\n');
+  const errors: number[] = [];
+  tree.iterate({ enter: (node) => void (node.type.isError && errors.push(node.from)) });
+  expect(errors).toEqual([]);
+});

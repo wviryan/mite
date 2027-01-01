@@ -1,4 +1,4 @@
-import { LanguageDescription, LanguageSupport } from "@codemirror/language";
+import { LanguageDescription, LanguageSupport, type LRLanguage } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 
 // Svelte isn't in CodeMirror's list.
@@ -7,9 +7,32 @@ const svelte = LanguageDescription.of({
   extensions: ["svelte"],
   load: async () => (await import("@replit/codemirror-lang-svelte")).svelte() as LanguageSupport,
 });
-const known = [...languages, svelte];
+// JSON with comments and trailing commas: the JavaScript parser reading one expression.
+const jsonc = LanguageDescription.of({
+  name: "JSONC",
+  load: async () => {
+    const js = await LanguageDescription.matchLanguageName(languages, "JavaScript", false)!.load();
+    return new LanguageSupport((js.language as LRLanguage).configure({ top: "SingleExpression" }));
+  },
+});
+const known = [...languages, svelte, jsonc];
+
+// Names the list misses or gets wrong, matched against the path; these win over extensions.
+const aliases: [RegExp, string][] = [
+  [/(\/(\.gitconfig|\.gitmodules|\.editorconfig|\.npmrc)|\/\.git\/config)$/, "Properties files"],
+  [/\/(\.env(\.[^/]*)?|\.zshrc|\.zprofile|\.zshenv|\.bashrc|\.bash_profile|\.profile)$/, "Shell"],
+  [/(\.zsh|\/\.mailmap|\/\.git-blame-ignore-revs)$/, "Shell"],
+  [/\/(Cargo\.lock|uv\.lock|poetry\.lock|rust-toolchain)$/, "TOML"],
+  [/\/Dockerfile\.[^/]*$/, "Dockerfile"],
+  [/\/(\.prettierrc|\.babelrc|\.eslintrc)$/, "JSON"],
+  [/\.(plist|entitlements)$/, "XML"],
+  [/(\/[tj]sconfig[^/]*\.json|\.jsonc|\/\.vscode\/[^/]*\.json)$/, "JSONC"],
+];
 
 /** The language pack for a file, by name or extension; null when none matches. */
 export function languageFor(path: string): LanguageDescription | null {
-  return LanguageDescription.matchFilename(known, path);
+  const alias = aliases.find(([pattern]) => pattern.test(path));
+  if (alias) return LanguageDescription.matchLanguageName(known, alias[1], false);
+  // The list's filename rules are anchored, so they only match a bare name.
+  return LanguageDescription.matchFilename(known, path.slice(path.lastIndexOf("/") + 1));
 }
