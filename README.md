@@ -181,3 +181,9 @@ The files in `~/Library/Application Support/dev.mite.app/` can also be edited by
 | `terminal.clear`     | Cmd+K           |
 | `terminal.find`      | Cmd+F           |
 | `settings.toggle`    | Cmd+,           |
+
+## Roadmap
+
+- **Language servers (LSP):** errors in the editor, go to definition, completion and rename.
+- **Format on save** with the project's own formatters, such as Prettier and rustfmt.
+- **Split editor:** two files side by side.
