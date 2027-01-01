@@ -18,8 +18,9 @@ npm run tauri dev
 mite.app/Contents/MacOS/mite /path/to/project
 ```
 
-The `Makefile` has the development commands (`make` typechecks, lints and tests). In a new git worktree run
-`make setup` first to start from the main checkout's build caches. `make bench` times the hot paths and compares them
+The `Makefile` has the development commands as `make <verb> [web|rust]`: `make` lints and tests, `make test rust` runs
+only the Rust tests, `make help` lists them all. In a new git worktree run `make setup` first to start from the main
+checkout's build caches. `make bench` times the hot paths and compares them
 with this machine's baseline; `MITE_BENCH_REPO=<clone>` runs the Rust ones on a real repository. The reference
 repository is rust-lang/rust (about 66k files): `git clone --depth 1 https://github.com/rust-lang/rust ~/src/rust`,
 then `MITE_BENCH_REPO=~/src/rust make bench`. There, no-match search and the file listing are only reported, and

@@ -12,15 +12,16 @@ Personal macOS editor/IDE: Tauri 2 (Rust backend) + Svelte 5 + TypeScript, plain
 
 ## Commands
 
-Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cmd>`). The `Makefile` wraps them:
+Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cmd>`). The `Makefile` wraps them as
+`make <verb> [web|rust]`: web is the Svelte/TS frontend, rust is `src-tauri`, no area means both. A new target follows
+the same form and gets a `##` line, which `make help` prints.
 
+- List the verbs and areas: `make help`
 - New worktree: `make setup` first; it clones the main checkout's node_modules and Rust build cache (copy-on-write)
-- Typecheck, lint and all tests: `make`
-- Lint: `make lint` (Prettier, ESLint, Rust format check and clippy)
-- Frontend tests: `make test-front` (`npm test`)
-- Backend tests: `make test-back` (`cargo test --manifest-path src-tauri/Cargo.toml`)
-- Typecheck: `make check` (`npm run check`)
-- Benchmarks: `make bench` (report in `.local/bench/report.md`); `make bench-baseline` also resets the baseline
+- Lint and all tests, web and rust side by side: `make`
+- Format, lint and types: `make lint` (Prettier, ESLint, svelte-check; rustfmt check and clippy)
+- Tests: `make test` (`npm test`; `cargo test --manifest-path src-tauri/Cargo.toml`)
+- Benchmarks: `make bench` (report in `.local/bench/report.md`); `make bench baseline` also resets the baseline
   - Real-repo run: `MITE_BENCH_REPO=~/src/rust make bench` on a shallow rust-lang/rust clone (setup in the README)
 - Dev app: `make dev` (`npm run tauri dev`); app bundle: `make build`
 - Dev app smoke run (macOS): the helpers in `scripts/smoke/`, usage at the top of each

@@ -30,7 +30,7 @@ export default defineConfig(
     // A leading underscore marks a parameter that is only there for its type.
     rules: { "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }] },
   },
-  { files: ["*.config.js", "scripts/bench/*.js"], languageOptions: { globals: globals.node } },
+  { files: ["*.config.js", "scripts/bench/*.js", "scripts/make/*.js"], languageOptions: { globals: globals.node } },
   {
     files: ["**/*.svelte", "**/*.svelte.ts"],
     languageOptions: { parserOptions: { parser: ts.parser, extraFileExtensions: [".svelte"], svelteConfig } },

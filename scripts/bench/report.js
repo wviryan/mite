@@ -1,12 +1,15 @@
 // Merges both sides' results into .local/bench/report.md, compared with this machine's baseline.json, which is
-// written when missing or with --baseline. Fails when a bench is over its limit.
+// which gets
+// the benches it lacks, and all of this run's with --baseline. A run of one area only reports that one. Fails when a bench is over its limit.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-const read = (file) => JSON.parse(readFileSync(`.local/bench/${file}`, "utf8"));
+const read = (file) => {
+  const path = `.local/bench/${file}`;
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : [];
+};
 
 const results = [...read("rust.json"), ...read("frontend.json")];
-const baselineFile = ".local/bench/baseline.json";
-const baseline = existsSync(baselineFile) ? read("baseline.json") : [];
+const baseline = read("baseline.json");
 const over = results.filter((result) => result.limit_ms !== null && result.median_ms > result.limit_ms);
 
 const ms = (value) => value.toFixed(value < 10 ? 2 : 0);
@@ -21,9 +24,9 @@ const report = ["| bench | median ms | limit ms | baseline ms | change |", "| --
 writeFileSync(".local/bench/report.md", `${report.join("\n")}\n`);
 console.log(report.join("\n"));
 
-if (!existsSync(baselineFile) || process.argv.includes("--baseline")) {
-  writeFileSync(baselineFile, JSON.stringify(results, null, 2));
-}
+const [winning, other] = process.argv.includes("--baseline") ? [results, baseline] : [baseline, results];
+const added = other.filter((result) => !winning.some((kept) => kept.name === result.name));
+writeFileSync(".local/bench/baseline.json", JSON.stringify([...winning, ...added], null, 2));
 if (over.length) {
   console.error(`Over the limit: ${over.map((result) => result.name).join(", ")}`);
   process.exitCode = 1;

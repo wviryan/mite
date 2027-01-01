@@ -1,57 +1,113 @@
-# Shortcuts for building and testing; in a fresh worktree `make setup` first, so nothing is built from scratch.
+# make <verb> [web|rust]: no area means both; `make help` prints the `##` lines, which are also the step headers.
+# In a fresh worktree `make setup` first, so nothing is built from scratch.
 
 # The main checkout, whose node_modules and Rust build cache a worktree starts from.
 MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
+CARGO_TOML := --manifest-path src-tauri/Cargo.toml
 
-.PHONY: all setup test test-front test-back check lint lint-front lint-back dev build \
-	bench bench-baseline bench-run
+VERBS := all setup lint test dev build bench help
+SELECTED := $(filter web rust,$(MAKECMDGOALS))
+AREAS := $(or $(SELECTED),web rust)
+# The one area asked for, else `app`: dev and build treat both as the whole app.
+APP := $(or $(if $(word 2,$(SELECTED)),,$(SELECTED)),app)
+empty :=
+space := $(empty) $(empty)
+comma := ,
+in-order = $(subst $(space),$(comma),$(strip $(1)))
+# Runs its lanes side by side; the steps of a comma-separated lane run in order.
+LANES := node scripts/make/lanes.js
 
-all: check lint test
+.PHONY: $(VERBS) web rust baseline setup.web setup.rust lint.web lint.rust test.web test.rust dev.app dev.web \
+	dev.rust build.app build.web build.rust bench.web bench.rust bench.report bench.baseline
+
+all: ## lint and test both areas, side by side (bare make)
+	@$(LANES) lint.web,test.web lint.rust,test.rust
+
+setup: ## get a new worktree ready
+	@$(LANES) $(AREAS:%=setup.%)
 
 # Copy-on-write clones (APFS, no extra disk) of the main checkout's caches where this worktree has none, so cargo
 # only compiles mite itself; then npm brings node_modules in line with this worktree's lockfile.
-setup:
-	@if [ "$(MAIN)" != "$(CURDIR)" ]; then \
-	  [ -d node_modules ] || cp -c -Rp "$(MAIN)/node_modules" .; \
-	  [ -d src-tauri/target/debug ] || { mkdir -p src-tauri/target && cp -c -Rp "$(MAIN)/src-tauri/target/debug" src-tauri/target/; }; \
-	fi
+setup.web: ## clone the main checkout's node_modules, then npm install
+	if [ "$(MAIN)" != "$(CURDIR)" ] && [ ! -d node_modules ]; then cp -c -Rp "$(MAIN)/node_modules" .; fi
 	npm install
 
-test: test-front test-back
+setup.rust: ## clone the main checkout's Rust build cache
+	if [ "$(MAIN)" != "$(CURDIR)" ] && [ ! -d src-tauri/target/debug ]; then \
+	  mkdir -p src-tauri/target && cp -c -Rp "$(MAIN)/src-tauri/target/debug" src-tauri/target/; \
+	fi
 
-test-front:
-	npm test
+lint: ## check format, lint and types
+	@$(LANES) $(AREAS:%=lint.%)
 
-test-back:
-	cargo test --manifest-path src-tauri/Cargo.toml
-
-check:
-	npm run check
-
-# Timings: not part of `all`, and only comparable on one machine. MITE_BENCH_REPO=<clone> times Rust on a real one.
-bench: bench-run
-	node scripts/bench/report.js
-
-bench-baseline: bench-run
-	node scripts/bench/report.js --baseline
-
-bench-run:
-	rm -f .local/bench/rust.json .local/bench/frontend.json
-	cargo test --release --manifest-path src-tauri/Cargo.toml -- --ignored bench_ --test-threads=1
-	npx vitest bench --run --no-file-parallelism --reporter=default --reporter=./scripts/bench/reporter.js
-
-lint: lint-front lint-back
-
-lint-front:
+lint.web: ## Prettier, ESLint and svelte-check
 	npx prettier --check .
 	npx eslint .
+	npm run check
 
-lint-back:
-	cargo fmt --manifest-path src-tauri/Cargo.toml --check
-	cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+lint.rust: ## rustfmt check and clippy
+	cargo fmt $(CARGO_TOML) --check
+	cargo clippy $(CARGO_TOML) --all-targets -- -D warnings
 
-dev:
+test: ## run the tests
+	@$(LANES) $(AREAS:%=test.%)
+
+test.web: ## vitest
+	npm test
+
+test.rust: ## cargo test
+	cargo test $(CARGO_TOML)
+
+dev: ## run the app with live reload
+	@$(LANES) dev.$(APP)
+
+dev.app: ## tauri dev
 	npm run tauri dev
 
-build:
+dev.web: ## the Vite server alone
+	npm run dev
+
+dev.rust: ## the app binary alone, against a running `make dev web`
+	cargo run $(CARGO_TOML)
+
+build: ## build the app bundle
+	@$(LANES) build.$(APP)
+
+build.app: ## tauri build
 	npm run tauri build
+
+build.web: ## vite build into dist/
+	npm run build
+
+build.rust: ## cargo debug build
+	cargo build $(CARGO_TOML)
+
+# Timings: not part of `all`, and only comparable on one machine. MITE_BENCH_REPO=<clone> times Rust on a real one.
+# The areas run one after the other, so they don't skew each other.
+bench: ## time the hot paths and compare with this machine's baseline
+	@rm -f .local/bench/rust.json .local/bench/frontend.json
+	@$(LANES) $(call in-order,$(AREAS:%=bench.%) bench.$(if $(filter baseline,$(MAKECMDGOALS)),baseline,report))
+
+bench.web: ## vitest bench
+	npx vitest bench --run --no-file-parallelism --reporter=default --reporter=./scripts/bench/reporter.js
+
+bench.rust: ## the ignored bench_ tests, in release
+	cargo test --release $(CARGO_TOML) -- --ignored bench_ --test-threads=1
+
+bench.report: ## compare with the baseline
+	node scripts/bench/report.js
+
+bench.baseline: ## compare, then save as the baseline
+	node scripts/bench/report.js --baseline
+
+help: ## list the verbs and areas
+	@echo "make <verb> [web|rust]   no area means both"
+	@awk -F ':.*## ' '/^[a-z]+([.](web|rust))?:.*## /{sub(/[.]/, " ", $$1); printf "  %-12s %s\n", $$1, $$2}' Makefile
+
+web: ## area: the Svelte and TypeScript frontend
+rust: ## area: the Rust backend in src-tauri
+baseline: ## with bench: save this run as the baseline
+
+# Area words do nothing by themselves; without a verb they show the help.
+web rust baseline: $(if $(filter $(VERBS),$(MAKECMDGOALS)),,help)
+	@:
