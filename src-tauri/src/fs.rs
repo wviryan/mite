@@ -87,7 +87,11 @@ pub fn read_file(path: &Path) -> Result<String, Error> {
 /// The length of `path` in bytes.
 #[tauri::command(async)]
 pub fn read_file_size(path: &Path) -> Result<u64, Error> {
-    Ok(std::fs::metadata(path)?.len())
+    let metadata = std::fs::metadata(path).map_err(|e| Error::Path {
+        path: path.to_path_buf(),
+        source: e.into(),
+    })?;
+    Ok(metadata.len())
 }
 
 /// Whether something is at `path`; a path that can't be checked counts as there.
@@ -282,7 +286,9 @@ pub(crate) mod tests {
         let dir = folder(&[("a", "h\u{e9}llo")]);
 
         assert_eq!(read_file_size(&dir.path().join("a")).unwrap(), 6);
-        assert!(read_file_size(&dir.path().join("missing")).is_err());
+        let missing = dir.path().join("missing");
+        let error = read_file_size(&missing).unwrap_err().to_string();
+        assert!(error.starts_with(&format!("{}: ", missing.display())), "{error}");
     }
 
     #[test]
