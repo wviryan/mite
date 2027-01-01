@@ -25,7 +25,6 @@ meet it yet: follow it in new code.
 ## Errors
 
 - Commands return `crate::error::Error`, serialized as its message, and use `?` instead of `map_err(to_string)`.
-  **(pending:** errors are `String` today**)**
 - Outside tests, `unwrap` only on a mutex lock; `expect` only for what can't happen, with a message saying why.
 
 ## Tests

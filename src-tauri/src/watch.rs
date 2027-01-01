@@ -10,6 +10,8 @@ use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, Debouncer,
 use tauri::State;
 use tauri::ipc::Channel;
 
+use crate::error::Error;
+
 /// Paths a watcher reports even inside ignored folders.
 type Kept = Arc<Mutex<Vec<PathBuf>>>;
 
@@ -29,8 +31,11 @@ impl Watchers {
         root: &Path,
         shallow: bool,
         mut on_change: impl FnMut(Vec<String>) + Send + 'static,
-    ) -> Result<u32, String> {
-        let resolved = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
+    ) -> Result<u32, Error> {
+        let resolved = root.canonicalize().map_err(|e| Error::Path {
+            path: root.to_path_buf(),
+            source: e.into(),
+        })?;
         let given = root.to_path_buf();
         let spell = move |path: &Path| match path.strip_prefix(&resolved) {
             Ok(rel) if rel.as_os_str().is_empty() => given.clone(),
@@ -58,13 +63,17 @@ impl Watchers {
             Ok(_) => on_change(vec![root_spelled.clone()]),
             Err(e) => eprintln!("watching {root_spelled}: {e}"),
         };
-        let mut debouncer = new_debouncer(Duration::from_millis(200), handler).map_err(|e| e.to_string())?;
+        let mut debouncer =
+            new_debouncer(Duration::from_millis(200), handler).map_err(|e| Error::Message(e.to_string()))?;
         let mode = if shallow {
             RecursiveMode::NonRecursive
         } else {
             RecursiveMode::Recursive
         };
-        debouncer.watcher().watch(root, mode).map_err(|e| e.to_string())?;
+        debouncer
+            .watcher()
+            .watch(root, mode)
+            .map_err(|e| Error::Message(e.to_string()))?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.watchers.lock().unwrap().insert(id, (debouncer, kept));
         Ok(id)
@@ -136,7 +145,7 @@ pub fn watch(
     path: &Path,
     shallow: Option<bool>,
     on_change: Channel<Vec<String>>,
-) -> Result<u32, String> {
+) -> Result<u32, Error> {
     watchers.start(path, shallow.unwrap_or(false), move |paths| {
         let _ = on_change.send(paths);
     })

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
+use crate::error::Error;
 use crate::walk::walker;
 
 /// A search stops after this many matches.
@@ -53,14 +54,14 @@ pub struct SearchSummary {
     truncated: bool,
 }
 
-fn matcher(query: &str, options: &SearchOptions) -> Result<RegexMatcher, String> {
+fn matcher(query: &str, options: &SearchOptions) -> Result<RegexMatcher, Error> {
     RegexMatcherBuilder::new()
         .fixed_strings(!options.regex)
         .case_insensitive(!options.case)
         .word(options.word)
         .crlf(true)
         .build(query)
-        .map_err(|e| e.to_string())
+        .map_err(|e| Error::Message(e.to_string()))
 }
 
 /// Collects one file's matching lines, up to `room` matches.
@@ -166,7 +167,7 @@ fn find(
     options: &SearchOptions,
     cancelled: &AtomicBool,
     mut on_file: impl FnMut(FileMatches),
-) -> Result<SearchSummary, String> {
+) -> Result<SearchSummary, Error> {
     let mut summary = SearchSummary {
         matches: 0,
         truncated: false,
@@ -235,7 +236,7 @@ pub fn search(
     query: &str,
     options: SearchOptions,
     on_match: Channel<Vec<FileMatches>>,
-) -> Result<SearchSummary, String> {
+) -> Result<SearchSummary, Error> {
     let cancelled = Arc::new(AtomicBool::new(false));
     searches.0.lock().unwrap().insert(id, cancelled.clone());
     let summary = find(path, query, &options, &cancelled, |file| {
@@ -274,13 +275,13 @@ fn replace(
     matcher: &RegexMatcher,
     options: &SearchOptions,
     replacement: &str,
-) -> Result<(Vec<u8>, usize), String> {
+) -> Result<(Vec<u8>, usize), Error> {
     let mut out = Vec::with_capacity(contents.len());
     let mut count = 0;
     // The search skips a byte order mark, so `^` has to match after it here too.
     let body = contents.strip_prefix(BOM).unwrap_or(contents);
     out.extend_from_slice(&contents[..contents.len() - body.len()]);
-    let mut captures = matcher.new_captures().map_err(|e| e.to_string())?;
+    let mut captures = matcher.new_captures().map_err(|e| Error::Message(e.to_string()))?;
     for line in body.split_inclusive(|&byte| byte == b'\n') {
         let end = line
             .iter()
@@ -304,7 +305,7 @@ fn replace(
                 count += 1;
                 true
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Error::Message(e.to_string()))?;
         out.extend_from_slice(&line[copied..]);
     }
     Ok((out, count))
@@ -312,9 +313,9 @@ fn replace(
 
 /// Replaces every match in `text`, an open tab's contents.
 #[tauri::command(async)]
-pub fn replace_in_text(text: &str, query: &str, options: SearchOptions, replacement: &str) -> Result<Replaced, String> {
+pub fn replace_in_text(text: &str, query: &str, options: SearchOptions, replacement: &str) -> Result<Replaced, Error> {
     let (out, count) = replace(text.as_bytes(), &matcher(query, &options)?, &options, replacement)?;
-    let text = String::from_utf8(out).map_err(|e| e.to_string())?;
+    let text = String::from_utf8(out).map_err(|e| Error::Message(e.to_string()))?;
     Ok(Replaced { text, count })
 }
 
@@ -327,14 +328,17 @@ pub fn replace_in_files(
     query: &str,
     options: SearchOptions,
     replacement: &str,
-) -> Result<ReplaceSummary, String> {
+) -> Result<ReplaceSummary, Error> {
     let matcher = matcher(query, &options)?;
     let mut summary = ReplaceSummary { files: 0, matches: 0 };
     for path in paths {
         if path.is_symlink() {
             continue;
         }
-        let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+        let failed = |e: std::io::Error| Error::Path {
+            path: path.clone(),
+            source: e.into(),
+        };
         let contents = std::fs::read(&path).map_err(failed)?;
         if contents.contains(&0) {
             continue;

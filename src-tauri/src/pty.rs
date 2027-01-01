@@ -10,6 +10,8 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
+use crate::error::Error;
+
 /// Shell sessions by id, each a pty whose output a reader thread forwards until the shell exits.
 #[derive(Default)]
 pub struct Ptys {
@@ -60,7 +62,7 @@ impl Ptys {
         cols: u16,
         rows: u16,
         mut on_message: impl FnMut(InvokeResponseBody) + Send + 'static,
-    ) -> Result<u32, String> {
+    ) -> Result<u32, Error> {
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows,
@@ -68,12 +70,18 @@ impl Ptys {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(|e| e.to_string())?;
-        let child = pair.slave.spawn_command(command).map_err(|e| e.to_string())?;
+            .map_err(|e| Error::Message(e.to_string()))?;
+        let child = pair
+            .slave
+            .spawn_command(command)
+            .map_err(|e| Error::Message(e.to_string()))?;
         // The output only ends once every handle on the slave side is closed, ours included.
         drop(pair.slave);
-        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let mut reader = pair
+            .master
+            .try_clone_reader()
+            .map_err(|e| Error::Message(e.to_string()))?;
+        let mut writer = pair.master.take_writer().map_err(|e| Error::Message(e.to_string()))?;
         // A write blocks while the shell isn't reading, so it can't happen on the caller's thread.
         let (input, queued) = channel::<Vec<u8>>();
         std::thread::spawn(move || {
@@ -104,16 +112,24 @@ impl Ptys {
     }
 
     /// Queues `data` for the shell; it doesn't wait for the shell to read it.
-    fn write(&self, id: u32, data: &[u8]) -> Result<(), String> {
+    fn write(&self, id: u32, data: &[u8]) -> Result<(), Error> {
         let sessions = self.sessions.lock().unwrap();
-        let input = sessions.get(&id).ok_or_else(|| format!("no shell {id}"))?.input.clone();
+        let input = sessions
+            .get(&id)
+            .ok_or_else(|| Error::Message(format!("no shell {id}")))?
+            .input
+            .clone();
         drop(sessions);
-        input.send(data.to_vec()).map_err(|_| format!("shell {id} has ended"))
+        input
+            .send(data.to_vec())
+            .map_err(|_| Error::Message(format!("shell {id} has ended")))
     }
 
-    fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), String> {
+    fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), Error> {
         let sessions = self.sessions.lock().unwrap();
-        let session = sessions.get(&id).ok_or_else(|| format!("no shell {id}"))?;
+        let session = sessions
+            .get(&id)
+            .ok_or_else(|| Error::Message(format!("no shell {id}")))?;
         session
             .master
             .resize(PtySize {
@@ -122,7 +138,7 @@ impl Ptys {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| Error::Message(e.to_string()))
     }
 
     /// Kills the shell; its output ends, so the reader thread stops. Unknown ids are already gone.
@@ -154,19 +170,19 @@ fn login_shell(cwd: Option<&Path>) -> CommandBuilder {
 /// The user's login shell in `cwd` (no folder open: the home folder). `on_data` gets output as raw bytes, then the exit
 /// code; one channel keeps them in order.
 #[tauri::command]
-pub fn pty_spawn(ptys: State<Ptys>, cwd: Option<&Path>, cols: u16, rows: u16, on_data: Channel) -> Result<u32, String> {
+pub fn pty_spawn(ptys: State<Ptys>, cwd: Option<&Path>, cols: u16, rows: u16, on_data: Channel) -> Result<u32, Error> {
     ptys.spawn(login_shell(cwd), cols, rows, move |message| {
         let _ = on_data.send(message);
     })
 }
 
 #[tauri::command]
-pub fn pty_write(ptys: State<Ptys>, id: u32, data: String) -> Result<(), String> {
+pub fn pty_write(ptys: State<Ptys>, id: u32, data: String) -> Result<(), Error> {
     ptys.write(id, data.as_bytes())
 }
 
 #[tauri::command]
-pub fn pty_resize(ptys: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), String> {
+pub fn pty_resize(ptys: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), Error> {
     ptys.resize(id, cols, rows)
 }
 
@@ -256,7 +272,7 @@ mod tests {
         // Far more than the pty's input buffer holds.
         std::thread::spawn(move || done.send(writer.write(id, &b"x\n".repeat(1 << 19))));
 
-        assert_eq!(written.recv_timeout(Duration::from_secs(5)), Ok(Ok(())));
+        written.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
     }
 
     #[test]
