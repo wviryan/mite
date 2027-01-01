@@ -17,7 +17,7 @@ helpers below them:
 
 - One exception: the `workspace` model holds each feature's state, so it imports the features' logic files
   (`*.svelte.ts`, `*.ts`), never their components.
-- **(pending)** `app`, `ui` and `git` exist and hold their files; no core file imports a feature or app.
+- **(pending)** No core file imports a feature or app.
 - **(pending)** ESLint enforces the layers.
 
 ## Files

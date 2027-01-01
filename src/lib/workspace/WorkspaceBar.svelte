@@ -6,7 +6,7 @@
   import { register } from "../keys/commands";
   import { drag } from "../tree/drag.svelte";
   import { workspaces, workspaceStatus } from "./workspaces.svelte";
-  import BranchLabel from "./BranchLabel.svelte";
+  import BranchLabel from "../git/BranchLabel.svelte";
 
   // Closing unmounts the folder's terminals, which kills their shells; unsaved edits ask first.
   register("workspace.close", () => void (workspaces.active && closeWorkspace(workspaces.active)));

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BranchInfo } from "./workspaces.svelte";
+  import type { BranchInfo } from "./git";
 
   // A detached HEAD shows its commit.
   let { info }: { info: BranchInfo } = $props();

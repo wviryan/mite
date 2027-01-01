@@ -1,8 +1,8 @@
 <script lang="ts">
   import { shortcuts } from "../keys/bindings.svelte";
   import { runCommand } from "../keys/commands";
-  import BaseSelector from "./BaseSelector.svelte";
-  import BranchSelector from "./BranchSelector.svelte";
+  import BaseSelector from "../git/BaseSelector.svelte";
+  import BranchSelector from "../git/BranchSelector.svelte";
   import { workspaces } from "./workspaces.svelte";
 
   const workspace = $derived(workspaces.active);

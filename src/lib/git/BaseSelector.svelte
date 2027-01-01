@@ -1,6 +1,7 @@
 <script lang="ts">
   import FilterPopup from "../ui/FilterPopup.svelte";
-  import { baseLabel, filterCommits, type Workspace } from "./workspaces.svelte";
+  import type { Workspace } from "../workspace/workspaces.svelte";
+  import { baseLabel, filterCommits } from "./git";
 
   // The commit the folder's tree colors and gutter marks compare against.
   let { workspace }: { workspace: Workspace } = $props();

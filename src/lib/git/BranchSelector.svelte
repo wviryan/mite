@@ -1,15 +1,8 @@
 <script lang="ts">
   import BranchLabel from "./BranchLabel.svelte";
   import FilterPopup from "../ui/FilterPopup.svelte";
-  import {
-    branchLabel,
-    filterBranches,
-    workspaces,
-    type Branch,
-    type BranchInfo,
-    type Workspace,
-    workspaceStatus,
-  } from "./workspaces.svelte";
+  import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
+  import { type Branch, type BranchInfo, branchLabel, filterBranches } from "./git";
 
   // The checked-out branch, switched from a list of the folder's branches.
   let { workspace, info }: { workspace: Workspace; info: BranchInfo } = $props();
