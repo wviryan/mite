@@ -8,6 +8,7 @@
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
+  import { keySequence } from "./keys";
   import { findPathLinks, resolvePath, wrappedText } from "./links";
   let {
     cwd,
@@ -88,13 +89,12 @@
     });
   }
 
-  /** Shift+Enter sends ESC+CR, which Claude Code and zsh read as a newline instead of submit. */
-  function shiftEnterAsNewline(term: Terminal, send: (data: string) => void) {
+  function sendOwnKeys(term: Terminal, send: (data: string) => void) {
     term.attachCustomKeyEventHandler((event) => {
-      const shiftEnter = event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
-      if (!shiftEnter) return true;
-      // xterm sees keydown, keypress and keyup; all are kept from it so only one ESC+CR goes out.
-      if (event.type === "keydown") send("\x1b\r");
+      const data = keySequence(event);
+      if (data === undefined) return true;
+      // xterm sees keydown, keypress and keyup; all are kept from it so the sequence goes out only once.
+      if (event.type === "keydown") send(data);
       return false;
     });
   }
@@ -152,7 +152,7 @@
       if (message.exit === 0) onexit();
       else terminal.write(`\r\n[process exited ${message.exit}]\r\n`);
     };
-    shiftEnterAsNewline(terminal, send);
+    sendOwnKeys(terminal, send);
     reportSignals(terminal);
     terminal.onData(send);
     terminal.onResize(({ cols, rows }) => running() && invoke("pty_resize", { id, cols, rows }));
