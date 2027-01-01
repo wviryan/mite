@@ -12,9 +12,7 @@ die() {
 git fetch -q
 [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || die "main differs from origin/main"
 
-version=$(sed -n '/^version = /{s/.*"\(.*\)".*/\1/p;q;}' src-tauri/Cargo.toml)
-[[ $(node -p "require('./package.json').version") == "$version" ]] ||
-  die "package.json and src-tauri/Cargo.toml ($version) have different versions"
+version=$(scripts/make/version.sh)
 ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || die "tag v$version already exists"
 remote_tag=$(git ls-remote --tags origin "refs/tags/v$version")
 [[ -z $remote_tag ]] || die "tag v$version already exists on origin"
