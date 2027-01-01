@@ -1,20 +1,8 @@
-import { StreamLanguage } from "@codemirror/language";
-import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { expect, test } from "vitest";
+import { colors as highlighted } from "./highlightTesting";
 import { makefile } from "./makefile";
 
-/** The coloured pieces of `source` as `[text, token]`, neighbours of one colour joined. */
-function colors(source: string): [string, string][] {
-  const spans: { from: number; to: number; token: string }[] = [];
-  const tree = StreamLanguage.define(makefile).parser.parse(source);
-  highlightTree(tree, classHighlighter, (from, to, classes) => {
-    const token = classes.replaceAll("tok-", "");
-    const last = spans.at(-1);
-    if (last?.to === from && last.token === token) last.to = to;
-    else spans.push({ from, to, token });
-  });
-  return spans.map(({ from, to, token }) => [source.slice(from, to), token]);
-}
+const colors = (source: string) => highlighted(makefile, source);
 
 test("an assignment colours its name, operator, references and comment", () => {
   expect(colors("CC := gcc # the compiler")).toEqual([

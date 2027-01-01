@@ -1,5 +1,6 @@
 import { LanguageDescription, LanguageSupport, StreamLanguage, type LRLanguage } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
+import { gitAttributes, gitIgnore } from "./gitFiles";
 import { makefile } from "./makefile";
 
 // Svelte isn't in CodeMirror's list.
@@ -22,7 +23,17 @@ const make = LanguageDescription.of({
   filename: /^(GNU)?[Mm]akefile(\..+)?$/,
   load: async () => new LanguageSupport(StreamLanguage.define(makefile)),
 });
-const known = [...languages, svelte, jsonc, make];
+const ignore = LanguageDescription.of({
+  name: "Git Ignore",
+  filename: /^\.(gitignore|dockerignore|prettierignore|ignore|rgignore|worktreeinclude)$/,
+  load: async () => new LanguageSupport(StreamLanguage.define(gitIgnore)),
+});
+const attributes = LanguageDescription.of({
+  name: "Git Attributes",
+  filename: /^\.gitattributes$/,
+  load: async () => new LanguageSupport(StreamLanguage.define(gitAttributes)),
+});
+const known = [...languages, svelte, jsonc, make, ignore, attributes];
 
 // Names the list misses or gets wrong, matched against the path; these win over extensions.
 const aliases: [RegExp, string][] = [
@@ -31,6 +42,7 @@ const aliases: [RegExp, string][] = [
   [/(\.zsh|\/\.mailmap|\/\.git-blame-ignore-revs)$/, "Shell"],
   [/\/(Cargo\.lock|uv\.lock|poetry\.lock|rust-toolchain)$/, "TOML"],
   [/\/Dockerfile\.[^/]*$/, "Dockerfile"],
+  [/\/\.git\/info\/exclude$/, "Git Ignore"],
   [/\/(\.prettierrc|\.babelrc|\.eslintrc)$/, "JSON"],
   [/\.(plist|entitlements)$/, "XML"],
   [/(\/[tj]sconfig[^/]*\.json|\.jsonc|\/\.vscode\/[^/]*\.json)$/, "JSONC"],

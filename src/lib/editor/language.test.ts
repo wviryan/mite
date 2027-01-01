@@ -34,6 +34,11 @@ test.each([
   ["/x/Makefile", "Makefile"],
   ["/x/GNUmakefile", "Makefile"],
   ["/x/rules.mk", "Makefile"],
+  ["/x/.gitignore", "Git Ignore"],
+  ["/x/.dockerignore", "Git Ignore"],
+  ["/x/.worktreeinclude", "Git Ignore"],
+  ["/x/.git/info/exclude", "Git Ignore"],
+  ["/x/.gitattributes", "Git Attributes"],
 ])("%s is %s", (path, name) => {
   expect(languageFor(path)?.name).toBe(name);
 });
