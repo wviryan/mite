@@ -8,6 +8,7 @@ use serde::Serialize;
 use trash::TrashContext;
 use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
+use crate::error::Error;
 use crate::git::{git, inside_work_tree};
 
 #[derive(Serialize)]
@@ -20,10 +21,10 @@ pub struct Entry {
 
 /// One level of `path`, directories first, without `.git`; gitignored entries are flagged, not hidden.
 #[tauri::command(async)]
-pub fn list_dir(path: &Path) -> Result<Vec<Entry>, String> {
+pub fn list_dir(path: &Path) -> Result<Vec<Entry>, Error> {
     let mut entries = Vec::new();
-    for found in std::fs::read_dir(path).map_err(|e| e.to_string())? {
-        let found = found.map_err(|e| e.to_string())?;
+    for found in std::fs::read_dir(path)? {
+        let found = found?;
         let name = found.file_name().to_string_lossy().into_owned();
         if name == ".git" {
             continue;
@@ -45,28 +46,28 @@ pub fn list_dir(path: &Path) -> Result<Vec<Entry>, String> {
 
 /// The `names` in `dir` that git ignores, including everything inside an ignored folder.
 /// A tracked file, or a folder holding one, is never ignored. Outside a git work tree nothing is.
-fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<HashSet<String>, String> {
+fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<HashSet<String>, Error> {
     let mut stdin = String::new();
     for name in names {
         stdin.push_str(name);
         stdin.push('\0');
     }
     // Without `--no-index` git searches its whole index once per name: ~0.9 s for a big folder.
-    let out = git(dir, &["check-ignore", "--no-index", "--stdin", "-z"], &stdin)?;
+    let out = git(dir, &["check-ignore", "--no-index", "--stdin", "-z"], &stdin).map_err(Error::Message)?;
     // Exit 1 means no name is ignored; anything else but 0 is a failure, unless dir is not in a repo.
     match out.status.code() {
         Some(0) | Some(1) => {}
-        _ if !inside_work_tree(dir)? => return Ok(HashSet::new()),
-        _ => return Err(String::from_utf8_lossy(&out.stderr).into_owned()),
+        _ if !inside_work_tree(dir).map_err(Error::Message)? => return Ok(HashSet::new()),
+        _ => return Err(Error::Message(String::from_utf8_lossy(&out.stderr).into_owned())),
     }
     let mut ignored: HashSet<String> = String::from_utf8_lossy(&out.stdout)
         .split_terminator('\0')
         .map(String::from)
         .collect();
     if !ignored.is_empty() {
-        let tracked = git(dir, &["ls-files", "-z", "--", "."], "")?;
+        let tracked = git(dir, &["ls-files", "-z", "--", "."], "").map_err(Error::Message)?;
         if !tracked.status.success() {
-            return Err(String::from_utf8_lossy(&tracked.stderr).into_owned());
+            return Err(Error::Message(String::from_utf8_lossy(&tracked.stderr).into_owned()));
         }
         for file in String::from_utf8_lossy(&tracked.stdout).split_terminator('\0') {
             ignored.remove(file.split_once('/').map_or(file, |(folder, _)| folder));
@@ -76,14 +77,14 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
 }
 
 #[tauri::command(async)]
-pub fn read_file(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| e.to_string())
+pub fn read_file(path: &Path) -> Result<String, Error> {
+    Ok(std::fs::read_to_string(path)?)
 }
 
 /// The length of `path` in bytes.
 #[tauri::command(async)]
-pub fn file_size(path: &Path) -> Result<u64, String> {
-    std::fs::metadata(path).map(|m| m.len()).map_err(|e| e.to_string())
+pub fn file_size(path: &Path) -> Result<u64, Error> {
+    Ok(std::fs::metadata(path)?.len())
 }
 
 /// Whether something is at `path`; a path that can't be checked counts as there.
@@ -93,8 +94,8 @@ pub fn path_exists(path: &Path) -> bool {
 }
 
 #[tauri::command(async)]
-pub fn write_file(path: &Path, contents: &str) -> Result<(), String> {
-    std::fs::write(path, contents).map_err(|e| e.to_string())
+pub fn write_file(path: &Path, contents: &str) -> Result<(), Error> {
+    Ok(std::fs::write(path, contents)?)
 }
 
 /// The `paths` that are folders, for picking what a drop can open.
@@ -107,18 +108,18 @@ pub fn folders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
 /// Copies the files and folders `paths` into the folder `dir`, refusing to replace anything already there.
 /// The first failure stops the rest. Async, so a large copy doesn't freeze the window.
 #[tauri::command(async)]
-pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), String> {
+pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), Error> {
     for path in paths {
         let to = dir.join(
             path.file_name()
-                .ok_or_else(|| format!("{} has no name", path.display()))?,
+                .ok_or_else(|| Error::Message(format!("{} has no name", path.display())))?,
         );
         if to.symlink_metadata().is_ok() {
-            return Err(format!("{} already exists", to.display()));
+            return Err(Error::Message(format!("{} already exists", to.display())));
         }
-        let real = |path: &Path| path.canonicalize().map_err(|e| e.to_string());
+        let real = |path: &Path| path.canonicalize();
         if path.is_dir() && real(dir)?.starts_with(real(&path)?) {
-            return Err("cannot copy a folder into itself".into());
+            return Err(Error::Message("cannot copy a folder into itself".into()));
         }
         // `cp` copies folders whole and links as links.
         let out = Command::new("cp")
@@ -126,9 +127,9 @@ pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), String> {
             .arg(&path)
             .arg(&to)
             .output()
-            .map_err(|e| format!("cp: {e}"))?;
+            .map_err(|e| Error::Message(format!("cp: {e}")))?;
         if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+            return Err(Error::Message(String::from_utf8_lossy(&out.stderr).into_owned()));
         }
     }
     Ok(())
@@ -136,37 +137,37 @@ pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), String> {
 
 /// Creates an empty file, refusing to replace an existing one.
 #[tauri::command(async)]
-pub fn create_file(path: &Path) -> Result<(), String> {
-    File::create_new(path).map(drop).map_err(|e| e.to_string())
+pub fn create_file(path: &Path) -> Result<(), Error> {
+    Ok(File::create_new(path).map(drop)?)
 }
 
 #[tauri::command(async)]
-pub fn create_dir(path: &Path) -> Result<(), String> {
-    std::fs::create_dir(path).map_err(|e| e.to_string())
+pub fn create_dir(path: &Path) -> Result<(), Error> {
+    Ok(std::fs::create_dir(path)?)
 }
 
 /// Renames or moves `from` to `to`, refusing to replace anything already there.
 #[tauri::command(async)]
-pub fn rename_path(from: &Path, to: &Path) -> Result<(), String> {
+pub fn rename_path(from: &Path, to: &Path) -> Result<(), Error> {
     if to != from && to.starts_with(from) {
-        return Err("cannot move a folder into itself".into());
+        return Err(Error::Message("cannot move a folder into itself".into()));
     }
     if let Ok(target) = to.symlink_metadata() {
-        let source = from.symlink_metadata().map_err(|e| e.to_string())?;
+        let source = from.symlink_metadata()?;
         // On a case-insensitive disk, a case-only rename finds `from` itself at `to`.
         if (source.dev(), source.ino()) != (target.dev(), target.ino()) {
-            return Err(format!("{} already exists", to.display()));
+            return Err(Error::Message(format!("{} already exists", to.display())));
         }
     }
-    std::fs::rename(from, to).map_err(|e| e.to_string())
+    Ok(std::fs::rename(from, to)?)
 }
 
 #[tauri::command(async)]
-pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), String> {
+pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), Error> {
     let mut trash = TrashContext::new();
     // The default method drives Finder, which needs the user to grant mite automation access.
     trash.set_delete_method(DeleteMethod::NsFileManager);
-    trash.delete_all(paths).map_err(|e| e.to_string())
+    trash.delete_all(paths).map_err(|e| Error::Message(e.to_string()))
 }
 
 /// Whether `path` is a file, or a link to one.
@@ -267,7 +268,7 @@ pub(crate) mod tests {
     fn file_size_is_the_byte_count() {
         let dir = folder(&[("a", "h\u{e9}llo")]);
 
-        assert_eq!(file_size(&dir.path().join("a")), Ok(6));
+        assert_eq!(file_size(&dir.path().join("a")).unwrap(), 6);
         assert!(file_size(&dir.path().join("missing")).is_err());
     }
 
@@ -326,7 +327,7 @@ pub(crate) mod tests {
 
         let refused = copy_into(vec![dir.path().join("from/sub")], &dir.path().join("to"));
 
-        assert!(refused.unwrap_err().ends_with("already exists"));
+        assert!(refused.unwrap_err().to_string().ends_with("already exists"));
         assert_eq!(names(&dir.path().join("to/sub")), ["old"]);
     }
 
@@ -336,7 +337,7 @@ pub(crate) mod tests {
 
         let refused = copy_into(vec![dir.path().join("a")], &dir.path().join("a/b"));
 
-        assert_eq!(refused.unwrap_err(), "cannot copy a folder into itself");
+        assert_eq!(refused.unwrap_err().to_string(), "cannot copy a folder into itself");
         assert_eq!(names(&dir.path().join("a/b")), ["x"]);
     }
 
@@ -372,7 +373,7 @@ pub(crate) mod tests {
 
         let refused = rename_path(&dir.path().join("a"), &dir.path().join("a/b/a"));
 
-        assert_eq!(refused.unwrap_err(), "cannot move a folder into itself");
+        assert_eq!(refused.unwrap_err().to_string(), "cannot move a folder into itself");
         assert!(dir.path().join("a/b/x").exists());
     }
 

@@ -1,5 +1,6 @@
 mod config;
 mod dialog;
+mod error;
 mod fs;
 mod git;
 mod pty;
