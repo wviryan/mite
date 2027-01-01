@@ -93,7 +93,7 @@
           <li role="option" aria-selected={i === search.selected} title={file} onclick={() => pick(file)}>
             <img src={iconFor(name, false)} alt="" />
             <span>{name}</span>
-            <span class="folder">{file.slice(0, Math.max(slash, 0))}</span>
+            <span class="folder">{slash === 0 ? "/" : file.slice(0, Math.max(slash, 0))}</span>
           </li>
         {/each}
       </ul>
