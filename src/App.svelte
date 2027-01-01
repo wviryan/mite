@@ -9,12 +9,13 @@
   import { fontStack, loadSettings, screen, settings, watchConfig } from "./lib/settings/settings.svelte";
   import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
-  import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
+  import FileTree from "./lib/tree/FileTree.svelte";
   import FolderPicker, { openFolder } from "./lib/workspace/FolderPicker.svelte";
   import StatusBar from "./lib/workspace/StatusBar.svelte";
   import Toasts from "./lib/app/Toasts.svelte";
   import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
-  import { workspaces, workspaceStatus } from "./lib/workspace/workspaces.svelte";
+  import { refreshBranch, workspaces, workspaceStatus } from "./lib/workspace/workspaces.svelte";
+  import WorkspaceSync from "./lib/workspace/WorkspaceSync.svelte";
 
   // Focus rereads branch labels and git colors: a linked worktree's git dir lives outside its folder, so the
   // watcher misses commits and switches there.
@@ -50,10 +51,11 @@
   <!-- Every open folder stays mounted, hidden unless focused, so its editor state and shells live on. -->
   {#each workspaces.list as workspace (workspace.root)}
     <div class={["workspace", { hidden: workspace.root !== workspaces.activeRoot }]}>
-      <!-- The tree stays mounted while the search shows, so its folder watcher and open folders live on. -->
+      <!-- The tree and its folder sync stay mounted while the search shows, so the watcher and open folders live on. -->
       <div class="sidebar">
         <div class={["tree", { hidden: workspace.sidebar !== "tree" }]}>
           <FileTree {workspace} />
+          <WorkspaceSync {workspace} />
         </div>
         {#if workspace.sidebar === "search"}
           <SearchPanel {workspace} />

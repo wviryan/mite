@@ -43,7 +43,7 @@ export class GitState {
   /** The files under the root changed since the diff base; empty outside a git repository or before its first commit. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
   changes = $state<Map<string, Change>>(new Map());
-  /** Set when `changes` may be outdated; the folder's tree rereads them once the folder is focused. */
+  /** Set when `changes` may be outdated; WorkspaceSync rereads them once the folder is focused. */
   changesStale = $state(true);
 
   constructor(readonly root: string) {}

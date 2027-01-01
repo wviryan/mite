@@ -130,3 +130,8 @@ export const workspaces = new Workspaces();
 
 /** The last failed action on a folder or its tree, such as opening, renaming or switching branch. */
 export const workspaceStatus = $state({ error: "" });
+
+/** Rereads the folder's branch label, showing a git failure in the status line. */
+export function refreshBranch(workspace: Workspace) {
+  workspace.git.refreshBranch().catch((error) => (workspaceStatus.error = `Branch of ${workspace.root}: ${error}`));
+}

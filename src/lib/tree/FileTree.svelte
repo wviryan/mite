@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { openFile, reloadChanged } from "../editor/files.svelte";
+  import { openFile } from "../editor/files.svelte";
   import { register } from "../keys/commands";
   import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
 
@@ -51,16 +51,9 @@
   registerInTree("tree.trash", ({ tree }) => {
     tree.trash().catch((error) => (workspaceStatus.error = String(error)));
   });
-
-  /** Rereads the folder's branch label, showing a git failure in the status line. */
-  export function refreshBranch(workspace: Workspace) {
-    workspace.git.refreshBranch().catch((error) => (workspaceStatus.error = `Branch of ${workspace.root}: ${error}`));
-  }
 </script>
 
 <script lang="ts">
-  import { Channel, invoke } from "@tauri-apps/api/core";
-  import { untrack } from "svelte";
   import { drag, dragLabel } from "./drag.svelte";
   import Listing from "./Listing.svelte";
   import { openMenu } from "./menu";
@@ -124,62 +117,6 @@
     workspace.tree.selected.clear();
     openMenu(workspace, null).catch((error) => (workspaceStatus.error = String(error)));
   }
-
-  // The offered bases follow HEAD; a base that moved makes the colors outdated.
-  const head = $derived(workspace.git.branch?.head);
-  const baseRev = $derived(workspace.git.baseRev);
-  $effect(() => {
-    void head;
-    untrack(() => workspace.git.refreshCommits()).catch(
-      (error) => (workspaceStatus.error = `Commits of ${workspace.root}: ${error}`),
-    );
-  });
-  $effect(() => {
-    void baseRev;
-    workspace.git.changesStale = true;
-  });
-
-  // Git status runs only for the focused folder; a hidden one catches up when focused.
-  $effect(() => {
-    if (workspaces.activeRoot !== workspace.root || !workspace.git.changesStale) return;
-    workspace.git.changesStale = false;
-    workspace.git.refreshChanges().catch((error) => (workspaceStatus.error = `Changes of ${workspace.root}: ${error}`));
-  });
-
-  let watchId = $state<number>();
-
-  // The watcher skips build output, except what is on screen here.
-  $effect(() => {
-    if (watchId !== undefined) invoke("keep_watched", { id: watchId, paths: workspace.shownPaths });
-  });
-
-  // Watches the folder while its tree is mounted, i.e. while the folder is open; changes refresh the tree,
-  // open tabs, the branch label and the git colors.
-  $effect(() => {
-    const watched = workspace;
-    refreshBranch(watched);
-    const onChange = new Channel<string[]>();
-    onChange.onmessage = (paths) => {
-      watched.changed(paths);
-      reloadChanged(watched, paths);
-      refreshBranch(watched);
-      watched.git.changesStale = true;
-    };
-    let id: number | undefined;
-    let closed = false;
-    watchId = undefined;
-    invoke<number>("watch", { path: watched.root, onChange })
-      .then((started) => {
-        id = started;
-        if (closed) invoke("unwatch", { id });
-        else watchId = id;
-      })
-      .catch((error) => (workspaceStatus.error = `Watching ${watched.root}: ${error}`));
-    return () => {
-      closed = true;
-      if (id !== undefined) invoke("unwatch", { id });
-    };
-  });
 </script>
 
 <!-- WebKit doesn't focus a clicked button, so a click on a row focuses the tree itself. -->
