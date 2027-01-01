@@ -1,0 +1,29 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export const readFile = (path: string): Promise<string> => invoke<string>("read_file", { path });
+
+export const writeFile = (path: string, contents: string): Promise<void> =>
+  invoke<void>("write_file", { path, contents });
+
+/** The size of the file in bytes. */
+export const fileSize = (path: string): Promise<number> => invoke<number>("file_size", { path });
+
+export const pathExists = (path: string): Promise<boolean> => invoke<boolean>("path_exists", { path });
+
+/** The text of `file` at revision `base` of the repository holding `path`; null when it has none there. */
+export const baseText = (path: string, file: string, base: string): Promise<string | null> =>
+  invoke<string | null>("base_text", { path, file, base });
+
+/** Whether to open a large file anyway. */
+export const askLarge = (name: string, megabytes: number): Promise<boolean> =>
+  invoke<boolean>("ask_large", { name, megabytes });
+
+/** Whether to reload a file changed on disk, dropping the edits. */
+export const askReload = (name: string): Promise<boolean> => invoke<boolean>("ask_reload", { name });
+
+/** Whether to save over a file changed on disk. */
+export const askOverwrite = (name: string): Promise<boolean> => invoke<boolean>("ask_overwrite", { name });
+
+/** What to do with the unsaved files before they close. */
+export const askUnsaved = (names: string[]): Promise<"save" | "discard" | "cancel"> =>
+  invoke<"save" | "discard" | "cancel">("ask_unsaved", { names });

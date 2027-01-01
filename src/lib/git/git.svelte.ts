@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { baseCommits, branchInfo, changes, fetchBranches, listBranches, switchBranch } from "./api";
 import type { BaseChoice, BaseCommit, Branch, BranchInfo, Change } from "./git";
 
 /** `read` run one at a time: calls made during a run share one rerun after it. */
@@ -50,13 +50,13 @@ export class GitState {
 
   /** Rereads the branch label from git, one run at a time. */
   readonly refreshBranch = sharedRuns(async () => {
-    this.branch = await invoke<BranchInfo | null>("branch_info", { path: this.root });
+    this.branch = await branchInfo(this.root);
   });
 
   /** Rereads the branches git knows of; a reply overtaken by a later call is dropped. */
   async refreshBranches() {
     const call = ++this.branchesCalls;
-    const branches = await invoke<Branch[]>("list_branches", { path: this.root });
+    const branches = await listBranches(this.root);
     if (call === this.branchesCalls) this.branches = branches;
   }
 
@@ -64,7 +64,7 @@ export class GitState {
   async fetchBranches() {
     this.fetching = true;
     try {
-      await invoke("fetch_branches", { path: this.root });
+      await fetchBranches(this.root);
       await this.refreshBranches();
     } finally {
       this.fetching = false;
@@ -73,7 +73,7 @@ export class GitState {
 
   /** Checks out `branch`, a remote one as a new local branch tracking it; git's refusal is thrown. */
   async switchBranch({ name, remote }: Branch) {
-    await invoke("switch_branch", { path: this.root, name, remote });
+    await switchBranch(this.root, name, remote);
     // A linked worktree's git dir is outside the watcher, so nothing else reports the switch.
     this.changesStale = true;
     await Promise.all([this.refreshBranch(), this.refreshBranches()]);
@@ -98,15 +98,15 @@ export class GitState {
   /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
   async refreshCommits() {
     const call = ++this.commitsCalls;
-    const commits = await invoke<BaseCommit[]>("base_commits", { path: this.root });
+    const commits = await baseCommits(this.root);
     if (call === this.commitsCalls) this.commits = commits;
   }
 
   /** Rereads the changed files from git, one run at a time. */
   readonly refreshChanges = sharedRuns(async () => {
-    const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: this.baseRev });
+    const changed = await changes(this.root, this.baseRev);
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
-    this.changes = new Map(Object.entries(changes ?? {}));
+    this.changes = new Map(Object.entries(changed ?? {}));
   });
 
   /** Whether any changed file lies under the folder `dir`. */

@@ -1,8 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { confirmClose, writesDone } from "../editor/files.svelte";
 import { saveNow } from "../session/session.svelte";
 import { unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
+import { quit as quitApp } from "./api";
 
 void listen("quit-requested", () => void quit());
 
@@ -23,7 +23,7 @@ async function quit() {
     await saveNow();
     // Quitting during a write would leave the file empty or cut off.
     await writesDone();
-    await invoke("quit");
+    await quitApp();
   } finally {
     quitting = false;
   }

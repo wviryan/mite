@@ -1,8 +1,18 @@
-import { invoke } from "@tauri-apps/api/core";
 import { EditorState } from "@codemirror/state";
 import { untrack } from "svelte";
 import { register } from "../keys/commands";
 import { screen } from "../settings/settings.svelte";
+import {
+  askLarge,
+  askOverwrite,
+  askReload,
+  askUnsaved,
+  baseText,
+  fileSize,
+  pathExists,
+  readFile,
+  writeFile,
+} from "./api";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
@@ -52,7 +62,7 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
   await report(async () => {
     if (!deleted && !(await confirmSize(workspace, path))) return;
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
-    const text = deleted ? committedText(workspace, path) : invoke<string>("read_file", { path });
+    const text = deleted ? committedText(workspace, path) : readFile(path);
     const [doc, language] = await Promise.all([text, languageFor(path)?.load()]);
     // Overtaken by a later pick: a preview is dropped, a kept tab is added without taking the focus.
     const overtaken = pick !== workspace.tabs.picks;
@@ -70,18 +80,14 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
 
 /** Whether `path` may be read: it is small enough, or the user opens it anyway. */
 async function confirmSize(workspace: Workspace, path: string): Promise<boolean> {
-  const size = await invoke<number>("file_size", { path });
+  const size = await fileSize(path);
   if (size <= LARGE_FILE) return true;
   const name = nameIn(workspace, path);
-  return invoke<boolean>("ask_large", { name, megabytes: Math.round(size / 1024 / 1024) });
+  return askLarge(name, Math.round(size / 1024 / 1024));
 }
 
 async function committedText(workspace: Workspace, path: string): Promise<string> {
-  const text = await invoke<string | null>("base_text", {
-    path: workspace.root,
-    file: path,
-    base: workspace.git.baseRev,
-  });
+  const text = await baseText(workspace.root, path, workspace.git.baseRev);
   if (text === null) throw `No committed version of ${path.slice(workspace.root.length + 1)}`;
   return text;
 }
@@ -98,8 +104,7 @@ async function loadBase(workspace: Workspace, path: string) {
   const call = (workspace.git.baseCalls.get(path) ?? 0) + 1;
   workspace.git.baseCalls.set(path, call);
   try {
-    const args = { path: workspace.root, file: path, base: workspace.git.baseRev };
-    const base = await invoke<string | null>("base_text", args);
+    const base = await baseText(workspace.root, path, workspace.git.baseRev);
     if (call === workspace.git.baseCalls.get(path)) workspace.tabs.setBase(path, base);
   } catch (error) {
     editorStatus.error = String(error);
@@ -133,7 +138,7 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
       // Stale before anything is awaited, so a save meanwhile asks first.
       tabs.markStale(path);
       // An edited tab keeps its text and counts as unsaved; a clean one closes if its file is deleted.
-      const exists = await invoke<boolean>("path_exists", { path });
+      const exists = await pathExists(path);
       if (isDirty(tab)) tabs.markGone(path);
       else if (exists) failure ??= `${path.slice(workspace.root.length + 1)}: ${error}`;
       else tabs.close(path);
@@ -142,7 +147,7 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
     }
     if (tabs.reload(path, text) !== "conflict") continue;
     const name = path.slice(workspace.root.length + 1);
-    if (await invoke<boolean>("ask_reload", { name })) tabs.replace(path, text);
+    if (await askReload(name)) tabs.replace(path, text);
     // Keeping the edits notes the disk text, so only the next change on disk asks again.
     else tabs.markSaved(path, tab.state.toText(text));
   }
@@ -157,7 +162,7 @@ async function readBetweenSaves(path: string): Promise<string> {
     before = writes;
     await before;
     try {
-      text = await invoke<string>("read_file", { path });
+      text = await readFile(path);
     } catch (error) {
       // Cut off inside a character, the file can't be read at all.
       if (before === writes) throw error;
@@ -203,7 +208,7 @@ export async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
     const relative = nameIn(workspace, tab.path);
     return severalFolders && inFolder(workspace, tab.path) ? `${folder}/${relative}` : relative;
   });
-  const choice = await invoke<"save" | "discard" | "cancel">("ask_unsaved", { names });
+  const choice = await askUnsaved(names);
   if (choice !== "save") return choice === "discard";
   return report(async () => {
     for (const [index, { workspace, tab }] of unsaved.entries()) {
@@ -222,11 +227,11 @@ export const writesDone = (): Promise<unknown> => writes;
 /** Writes the tab's text to its file; a stale tab asks first, calling it `name`. False when the overwrite was
  *  refused. */
 async function save(workspace: Workspace, tab: Tab, name = nameIn(workspace, tab.path)) {
-  if (tab.stale && !(await invoke<boolean>("ask_overwrite", { name }))) return false;
+  if (tab.stale && !(await askOverwrite(name))) return false;
   const { path } = tab;
   const doc = tab.state.doc;
   const contents = doc.sliceString(0, doc.length, tab.eol);
-  const write = writes.then(() => invoke("write_file", { path, contents }));
+  const write = writes.then(() => writeFile(path, contents));
   // A failed write is its caller's to report; the next one still runs.
   writes = write.catch(() => {});
   await write;

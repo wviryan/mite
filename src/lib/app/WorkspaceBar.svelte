@@ -1,8 +1,8 @@
 <script module lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { register } from "../keys/commands";
+  import { copyInto, folders } from "./api";
   import { closeWorkspace } from "./lifecycle";
   import { drag } from "../tree/drag.svelte";
   import { workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
@@ -24,16 +24,14 @@
       const { x, y } = payload.position;
       const under = document.elementFromPoint(x, y - titleBar);
       if (under?.closest("[data-drop='bar']")) {
-        for (const path of await invoke<string[]>("folders", { paths: payload.paths })) workspaces.open(path);
+        for (const path of await folders(payload.paths)) workspaces.open(path);
         return;
       }
       const tree = under?.closest<HTMLElement>("[data-tree]");
       if (!tree) return;
-      const dir = under!.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? tree.dataset.tree;
+      const dir = under!.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? tree.dataset.tree!;
       workspaceStatus.error = "";
-      await invoke("copy_into", { paths: payload.paths, dir }).catch(
-        (error) => (workspaceStatus.error = String(error)),
-      );
+      await copyInto(payload.paths, dir).catch((error) => (workspaceStatus.error = String(error)));
     });
     return () => void unlisten.then((stop) => stop());
   });
