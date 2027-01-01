@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -11,13 +12,13 @@ use crate::error::Error;
 /// `<app config dir>/keybindings.json`; the frontend checks them and merges them over its defaults.
 #[tauri::command(async)]
 pub fn load_keymap<R: Runtime>(app: AppHandle<R>) -> Result<BTreeMap<String, Value>, Error> {
-    read_json(&app_dir(&app)?.join("keybindings.json"))
+    read_overrides(&app_dir(&app)?.join("keybindings.json"))
 }
 
 /// The user's setting overrides from `<app config dir>/settings.json`; the frontend checks them.
 #[tauri::command(async)]
 pub fn load_settings<R: Runtime>(app: AppHandle<R>) -> Result<BTreeMap<String, Value>, Error> {
-    read_json(&app_dir(&app)?.join("settings.json"))
+    read_overrides(&app_dir(&app)?.join("settings.json"))
 }
 
 /// Sets `key` in `settings.json` or `keybindings.json`, keeping the other keys.
@@ -56,7 +57,7 @@ fn link_targets(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-fn app_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, Error> {
+pub(crate) fn app_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, Error> {
     Ok(app.path().app_config_dir()?)
 }
 
@@ -65,7 +66,7 @@ fn change_override(dir: &Path, file: &str, key: &str, value: Option<Value>) -> R
         return Err(Error::Message(format!("unknown config file: {file}")));
     }
     let path = dir.join(format!("{file}.json"));
-    let mut overrides = read_json(&path)?;
+    let mut overrides = read_overrides(&path)?;
     match value {
         Some(value) => overrides.insert(key.to_string(), value),
         None => overrides.remove(key),
@@ -73,11 +74,15 @@ fn change_override(dir: &Path, file: &str, key: &str, value: Option<Value>) -> R
     write_json(&path, &overrides)
 }
 
-/// No file means no overrides; unreadable or malformed JSON is an error naming the file.
-fn read_json(path: &Path) -> Result<BTreeMap<String, Value>, Error> {
+fn read_overrides(path: &Path) -> Result<BTreeMap<String, Value>, Error> {
+    read_json(path)
+}
+
+/// No file means the default value; unreadable or malformed JSON is an error naming the file.
+pub(crate) fn read_json<T: DeserializeOwned + Default>(path: &Path) -> Result<T, Error> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
         Err(e) => {
             return Err(Error::path(path, e));
         }
@@ -111,7 +116,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
 
         assert_eq!(
-            read_json(&dir.path().join("keybindings.json")).unwrap(),
+            read_overrides(&dir.path().join("keybindings.json")).unwrap(),
             BTreeMap::new()
         );
     }
@@ -123,7 +128,7 @@ mod tests {
         std::fs::write(&path, r#"{ "file.save": "Ctrl+S" }"#).unwrap();
 
         let expected = BTreeMap::from([("file.save".to_string(), Value::from("Ctrl+S"))]);
-        assert_eq!(read_json(&path).unwrap(), expected);
+        assert_eq!(read_overrides(&path).unwrap(), expected);
     }
 
     #[test]
@@ -132,7 +137,12 @@ mod tests {
         let path = dir.path().join("keybindings.json");
         std::fs::write(&path, "{ not json").unwrap();
 
-        assert!(read_json(&path).unwrap_err().to_string().contains("keybindings.json"));
+        assert!(
+            read_overrides(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("keybindings.json")
+        );
     }
 
     #[test]
@@ -147,7 +157,7 @@ mod tests {
             ("editor.fontSize".to_string(), Value::from(15)),
             ("editor.tabWidth".to_string(), Value::from(4)),
         ]);
-        assert_eq!(read_json(&path).unwrap(), expected);
+        assert_eq!(read_overrides(&path).unwrap(), expected);
     }
 
     #[test]
@@ -159,7 +169,7 @@ mod tests {
         change_override(dir.path(), "keybindings", "file.save", None).unwrap();
 
         let expected = BTreeMap::from([("file.close".to_string(), Value::from(""))]);
-        assert_eq!(read_json(&path).unwrap(), expected);
+        assert_eq!(read_overrides(&path).unwrap(), expected);
     }
 
     #[test]
@@ -169,7 +179,7 @@ mod tests {
         change_override(dir.path(), "settings", "editor.fontSize", Some(Value::from(15))).unwrap();
 
         let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
-        assert_eq!(read_json(&dir.path().join("settings.json")).unwrap(), expected);
+        assert_eq!(read_overrides(&dir.path().join("settings.json")).unwrap(), expected);
     }
 
     #[test]
@@ -185,7 +195,7 @@ mod tests {
 
         assert!(link.symlink_metadata().unwrap().is_symlink());
         let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
-        assert_eq!(read_json(&target).unwrap(), expected);
+        assert_eq!(read_overrides(&target).unwrap(), expected);
     }
 
     #[test]
@@ -198,7 +208,10 @@ mod tests {
 
         assert!(link.symlink_metadata().unwrap().is_symlink());
         let expected = BTreeMap::from([("editor.fontSize".to_string(), Value::from(15))]);
-        assert_eq!(read_json(&dir.path().join("dotfiles/settings.json")).unwrap(), expected);
+        assert_eq!(
+            read_overrides(&dir.path().join("dotfiles/settings.json")).unwrap(),
+            expected
+        );
     }
 
     #[test]

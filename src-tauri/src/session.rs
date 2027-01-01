@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Runtime};
 
-use crate::config::write_json;
+use crate::config::{app_dir, read_json, write_json};
 use crate::error::Error;
 
 /// What was open, restored at the next start: the folders and the focused one.
@@ -35,28 +35,21 @@ pub struct OpenTab {
 /// The session from `<app config dir>/session.json`, without what is gone from disk since.
 #[tauri::command(async)]
 pub fn load_session<R: Runtime>(app: AppHandle<R>) -> Result<Option<Session>, Error> {
-    let dir = app.path().app_config_dir()?;
-    read_session(&dir.join("session.json"))
+    read_session(&app_dir(&app)?.join("session.json"))
 }
 
 #[tauri::command(async)]
 pub fn save_session<R: Runtime>(app: AppHandle<R>, session: Session) -> Result<(), Error> {
-    let dir = app.path().app_config_dir()?;
-    write_json(&dir.join("session.json"), &session)
+    write_json(&app_dir(&app)?.join("session.json"), &session)
 }
 
 /// No file means no session; unreadable or malformed JSON is an error naming the file.
 fn read_session(path: &Path) -> Result<Option<Session>, Error> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => {
-            return Err(Error::path(path, e));
-        }
-    };
-    let mut session: Session = serde_json::from_str(&text).map_err(|e| Error::path(path, e))?;
-    drop_missing(&mut session);
-    Ok(Some(session))
+    let mut session: Option<Session> = read_json(path)?;
+    if let Some(session) = &mut session {
+        drop_missing(session);
+    }
+    Ok(session)
 }
 
 /// Drops folders and files no longer on disk, and unsets a focus that pointed at one.

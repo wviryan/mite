@@ -117,10 +117,8 @@ pub fn switch_branch(path: &Path, name: String, remote: Option<String>) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
-
     use super::*;
-    use crate::git::tests::{branches, run};
+    use crate::git::tests::{branches, committing, run};
 
     fn branch(name: &str, remote: Option<&str>) -> Branch {
         Branch {
@@ -135,20 +133,7 @@ mod tests {
     fn lists_branches_newest_first_with_a_local_one_hiding_its_remote_twin() {
         let source = branches();
         run(source.path(), &["switch", "-q", "-c", "aged"]);
-        let status = Command::new("git")
-            .arg("-C")
-            .arg(source.path())
-            .args([
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "old",
-            ])
+        let status = committing(source.path(), "old")
             .env("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")
             .status();
         assert!(status.unwrap().success());

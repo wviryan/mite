@@ -148,20 +148,7 @@ mod tests {
         let linked = dir.path().join("linked");
         std::fs::create_dir(&main).unwrap();
         run(&main, &["init", "-q", "-b", "trunk"]);
-        run(
-            &main,
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "x",
-            ],
-        );
+        commit(&main, "x");
         run(
             &main,
             &["worktree", "add", "-q", "-b", "feature", linked.to_str().unwrap()],

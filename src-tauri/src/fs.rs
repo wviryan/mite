@@ -197,6 +197,7 @@ pub fn check_is_file(path: &Path) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::git::tests::run;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
@@ -212,12 +213,7 @@ pub(crate) mod tests {
 
     pub(crate) fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = folder(files);
-        let init = Command::new("git")
-            .arg("-C")
-            .arg(dir.path())
-            .args(["init", "-q"])
-            .status();
-        assert!(init.unwrap().success());
+        run(dir.path(), &["init", "-q"]);
         dir
     }
 

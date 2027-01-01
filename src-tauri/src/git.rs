@@ -103,20 +103,19 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn commit(dir: &Path, message: &str) {
-        run(
-            dir,
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                message,
-            ],
-        );
+        let status = committing(dir, message).status();
+        assert!(status.unwrap().success(), "git commit {message}");
+    }
+
+    /// The command `commit` runs, for a test that sets more on it first.
+    pub(crate) fn committing(dir: &Path, message: &str) -> Command {
+        let mut command = Command::new("git");
+        command
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(["commit", "-q", "--allow-empty", "-m", message]);
+        command
     }
 
     /// A repository with `main` two commits deep and `feature`, checked out, one commit past it.

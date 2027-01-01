@@ -31,57 +31,41 @@ pub async fn ask_unsaved<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> &
 /// Asks whether to reload `name`, changed on disk while it has unsaved edits; false keeps the edits.
 #[tauri::command]
 pub async fn ask_reload<R: Runtime>(app: AppHandle<R>, name: String) -> bool {
-    let result = app
-        .dialog()
-        .message(format!(
-            "{name} changed on disk. Reload it and lose your unsaved edits?"
-        ))
-        .title("File changed on disk")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(RELOAD.into(), KEEP.into()))
-        .blocking_show_with_result();
-    picked(&result, RELOAD)
+    let message = format!("{name} changed on disk. Reload it and lose your unsaved edits?");
+    confirm(&app, "File changed on disk", message, RELOAD, KEEP)
 }
 
 /// Asks before saving over `name`, which changed on disk and couldn't be reread; false writes nothing.
 #[tauri::command]
 pub async fn ask_overwrite<R: Runtime>(app: AppHandle<R>, name: String) -> bool {
-    let result = app
-        .dialog()
-        .message(format!(
-            "{name} changed on disk and couldn't be reread. Overwrite it with your text?"
-        ))
-        .title("File changed on disk")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(OVERWRITE.into(), CANCEL.into()))
-        .blocking_show_with_result();
-    picked(&result, OVERWRITE)
+    let message = format!("{name} changed on disk and couldn't be reread. Overwrite it with your text?");
+    confirm(&app, "File changed on disk", message, OVERWRITE, CANCEL)
 }
 
 /// Asks before opening `name`, large enough to slow the editor; false leaves it closed.
 #[tauri::command]
 pub async fn ask_large<R: Runtime>(app: AppHandle<R>, name: String, megabytes: u64) -> bool {
-    let result = app
-        .dialog()
-        .message(format!("{name} is {megabytes} MB. Opening it can make mite slow."))
-        .title("Large file")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(OPEN.into(), CANCEL.into()))
-        .blocking_show_with_result();
-    picked(&result, OPEN)
+    let message = format!("{name} is {megabytes} MB. Opening it can make mite slow.");
+    confirm(&app, "Large file", message, OPEN, CANCEL)
 }
 
 /// Asks before replacing `matches` matches in `files` files; false changes nothing.
 #[tauri::command]
 pub async fn ask_replace<R: Runtime>(app: AppHandle<R>, matches: usize, files: usize) -> bool {
+    let message = format!("Replace {matches} matches in {files} files?");
+    confirm(&app, "Replace in files", message, REPLACE, CANCEL)
+}
+
+/// Shows a warning with the buttons `ok` and `cancel`; true only when `ok` was pressed.
+fn confirm<R: Runtime>(app: &AppHandle<R>, title: &str, message: String, ok: &str, cancel: &str) -> bool {
     let result = app
         .dialog()
-        .message(format!("Replace {matches} matches in {files} files?"))
-        .title("Replace in files")
+        .message(message)
+        .title(title)
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(REPLACE.into(), CANCEL.into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(ok.into(), cancel.into()))
         .blocking_show_with_result();
-    picked(&result, REPLACE)
+    picked(&result, ok)
 }
 
 /// Closing the dialog without a button picks nothing.
