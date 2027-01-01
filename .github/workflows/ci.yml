@@ -23,7 +23,28 @@ jobs:
       - run: make lint web
       - run: make test web
 
+  # Whether anything the rust job reads changed. Web always runs: its Prettier check covers docs too. A skipped job
+  # counts as passed, so a required rust check doesn't block a docs-only PR.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A base git can't diff against (a force push) lists nothing; run rust then.
+          files=$(git diff --name-only "$BASE" HEAD) || files=src-tauri/
+          if grep -qE '^(src-tauri/|scripts/make/|Makefile$|rust-toolchain\.toml$|\.github/workflows/ci\.yml$)' <<<"$files"
+          then echo rust=true; else echo rust=false; fi >>"$GITHUB_OUTPUT"
+
   rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     # The backend is macOS only.
     runs-on: macos-latest
     steps:

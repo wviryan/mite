@@ -27,6 +27,7 @@ the same form and gets a `##` line, which `make help` prints.
 - Release: `make release X.Y.Z` on an up-to-date `main` (branch + PR), then `make tag` after the merge; push the tag (README Releases)
 - Dev app smoke run (macOS): the helpers in `scripts/smoke/`, usage at the top of each
 - CI (`.github/workflows/ci.yml`, PRs and pushes to `main`): `make lint` and `make test`, web on Ubuntu, rust on macOS
+  only when `src-tauri/`, `scripts/make/`, the Makefile, the toolchain file or the CI workflow changed
 
 ## Rules
 
