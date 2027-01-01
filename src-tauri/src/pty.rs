@@ -124,6 +124,19 @@ impl Ptys {
     }
 }
 
+/// The user's login shell in `cwd`, told it may use 24-bit color (Claude Code and others check COLORTERM).
+fn login_shell(cwd: Option<&Path>) -> CommandBuilder {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let mut command = CommandBuilder::new(shell);
+    command.arg("-l");
+    if let Some(cwd) = cwd {
+        command.cwd(cwd);
+    }
+    command.env("TERM", "xterm-256color");
+    command.env("COLORTERM", "truecolor");
+    command
+}
+
 /// The user's login shell in `cwd` (no folder open: the home folder). `on_data` gets output as raw bytes, then the exit
 /// code; one channel keeps them in order.
 #[tauri::command]
@@ -134,14 +147,7 @@ pub fn pty_spawn(
     rows: u16,
     on_data: Channel,
 ) -> Result<u32, String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let mut command = CommandBuilder::new(shell);
-    command.arg("-l");
-    if let Some(cwd) = cwd {
-        command.cwd(cwd);
-    }
-    command.env("TERM", "xterm-256color");
-    ptys.spawn(command, cols, rows, move |message| {
+    ptys.spawn(login_shell(cwd), cols, rows, move |message| {
         let _ = on_data.send(message);
     })
 }
@@ -200,6 +206,14 @@ mod tests {
                 Err(RecvTimeoutError::Timeout) => panic!("output never ended: {:?}", String::from_utf8_lossy(&out)),
             }
         }
+    }
+
+    #[test]
+    fn login_shell_offers_truecolor() {
+        let command = login_shell(None);
+
+        // Only what mite sets, not what it inherited: opened from Finder, mite has no COLORTERM to pass on.
+        assert!(command.iter_extra_env_as_str().any(|entry| entry == ("COLORTERM", "truecolor")));
     }
 
     #[test]
