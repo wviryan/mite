@@ -45,21 +45,33 @@ pub fn list_dir(path: &Path) -> Result<Vec<Entry>, String> {
 }
 
 /// The `names` in `dir` that git ignores, including everything inside an ignored folder.
-/// Outside a git work tree nothing is ignored.
+/// A tracked file, or a folder holding one, is never ignored. Outside a git work tree nothing is.
 fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<HashSet<String>, String> {
     let mut stdin = String::new();
     for name in names {
         stdin.push_str(name);
         stdin.push('\0');
     }
-    let out = git(dir, &["check-ignore", "--stdin", "-z"], &stdin)?;
+    // Without `--no-index` git searches its whole index once per name: ~0.9 s for a big folder.
+    let out = git(dir, &["check-ignore", "--no-index", "--stdin", "-z"], &stdin)?;
     // Exit 1 means no name is ignored; anything else but 0 is a failure, unless dir is not in a repo.
     match out.status.code() {
         Some(0) | Some(1) => {}
         _ if !inside_work_tree(dir)? => return Ok(HashSet::new()),
         _ => return Err(String::from_utf8_lossy(&out.stderr).into_owned()),
     }
-    Ok(String::from_utf8_lossy(&out.stdout).split_terminator('\0').map(String::from).collect())
+    let mut ignored: HashSet<String> =
+        String::from_utf8_lossy(&out.stdout).split_terminator('\0').map(String::from).collect();
+    if !ignored.is_empty() {
+        let tracked = git(dir, &["ls-files", "-z", "--", "."], "")?;
+        if !tracked.status.success() {
+            return Err(String::from_utf8_lossy(&tracked.stderr).into_owned());
+        }
+        for file in String::from_utf8_lossy(&tracked.stdout).split_terminator('\0') {
+            ignored.remove(file.split_once('/').map_or(file, |(folder, _)| folder));
+        }
+    }
+    Ok(ignored)
 }
 
 #[tauri::command(async)]
@@ -223,6 +235,16 @@ pub(crate) mod tests {
         assert_eq!(listed(dir.path()), [yes("out"), no(".gitignore"), yes("app.log"), no("kept")]);
         assert_eq!(listed(&dir.path().join("out")), [yes("nested")]);
         assert_eq!(listed(&dir.path().join("out/nested")), [yes("x")]);
+    }
+
+    #[test]
+    fn does_not_flag_tracked_files_or_folders_holding_them() {
+        let dir = repo(&[("out/kept", ""), ("out/new", ""), ("app.log", "")]);
+        git(dir.path(), &["add", "out/kept", "app.log"], "").unwrap();
+        fs::write(dir.path().join(".gitignore"), "*.log\nout/\n").unwrap();
+
+        assert_eq!(listed(dir.path()).iter().filter(|(_, ignored)| *ignored).count(), 0);
+        assert_eq!(listed(&dir.path().join("out")), [("kept".to_string(), false), ("new".to_string(), true)]);
     }
 
     #[test]
