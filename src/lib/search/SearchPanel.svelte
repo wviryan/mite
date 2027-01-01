@@ -253,7 +253,7 @@
   }
 
   mark {
-    color: #fff;
-    background: #623315;
+    color: var(--text);
+    background: var(--match);
   }
 </style>

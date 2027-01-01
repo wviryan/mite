@@ -26,12 +26,14 @@
   // One login shell per terminal, killed when the tab closes. `onexit` is called when the shell exits with 0;
   // any other code is written to the terminal, which stays open.
   $effect(() => {
+    // xterm draws on a canvas, which can't resolve a CSS variable.
+    const css = getComputedStyle(document.documentElement);
+    const color = (name: string) => css.getPropertyValue(name).trim();
     const terminal = new Terminal({
-      // xterm measures on a canvas, which can't resolve a CSS variable.
       fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
-      theme: { background: "#282c33", foreground: "#abb2bf", cursor: "#74ade8" },
+      theme: { background: color("--bg"), foreground: color("--code-text"), cursor: color("--accent") },
     });
     terminal.loadAddon(fit);
     terminal.open(host);

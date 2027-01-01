@@ -177,7 +177,7 @@
     position: absolute;
     inset: 0 auto 0 15px;
     width: calc(var(--depth) * 20px);
-    background: repeating-linear-gradient(to right, #ffffff14 0 1px, transparent 1px 20px);
+    background: repeating-linear-gradient(to right, var(--guide) 0 1px, transparent 1px 20px);
   }
 
   .chevron {
