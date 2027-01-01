@@ -8,6 +8,7 @@ mod quit;
 mod root;
 mod search;
 mod session;
+mod shell;
 mod watch;
 mod worktree;
 
@@ -60,9 +61,9 @@ pub fn run() {
             fs::create_dir,
             fs::rename_path,
             fs::trash_paths,
-            fs::reveal_path,
-            fs::open_url,
-            fs::copy_text,
+            shell::reveal_path,
+            shell::open_url,
+            shell::copy_text,
             search::search,
             search::cancel_search,
             search::replace_in_text,
@@ -121,9 +122,9 @@ mod tests {
             fs::create_dir,
             fs::rename_path,
             fs::trash_paths,
-            fs::reveal_path,
-            fs::open_url,
-            fs::copy_text,
+            shell::reveal_path,
+            shell::open_url,
+            shell::copy_text,
             git::list_worktrees,
             git::branch_info,
             git::changes,

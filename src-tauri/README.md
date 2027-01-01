@@ -6,8 +6,7 @@ meet it yet: follow it in new code.
 ## Layout
 
 - One module per area, `snake_case.rs`. Over about 400 non-test lines, or with more than one concern, it becomes
-  `area.rs` plus `area/*.rs` (no `mod.rs`). **(pending:** `fs.rs` also runs `open` and `pbcopy`; `git.rs` is to be
-  split**)**
+  `area.rs` plus `area/*.rs` (no `mod.rs`). **(pending:** `git.rs` is to be split**)**
 - Commands are registered in the `invoke_handler` in `src/lib.rs`.
 
 ## Commands
