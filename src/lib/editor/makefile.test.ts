@@ -60,6 +60,19 @@ test("directives are keywords", () => {
   ]);
 });
 
+test("a directive word is plain in a value or a prerequisite", () => {
+  expect(colors("A += -include or else\nb: export")).toEqual([
+    ["A", "propertyName"],
+    ["+=", "operator"],
+    ["b", "labelName"],
+    [":", "operator"],
+  ]);
+  expect(colors("else ifdef A")).toEqual([
+    ["else", "keyword"],
+    ["ifdef", "keyword"],
+  ]);
+});
+
 test("a recipe is coloured as shell, with make references inside strings", () => {
   expect(colors('\t@echo "$(CC) $@" done')).toEqual([
     ["echo", "variableName"],

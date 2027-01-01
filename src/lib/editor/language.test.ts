@@ -1,3 +1,4 @@
+import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
 import { languageFor, languageForFence } from "./language";
 
@@ -34,6 +35,11 @@ test.each([
   ["/x/Makefile", "Makefile"],
   ["/x/GNUmakefile", "Makefile"],
   ["/x/rules.mk", "Makefile"],
+  ["/x/Makefile.am", "Makefile"],
+  ["/x/Makefile.toml", "TOML"],
+  ["/x/makefile.ts", "TypeScript"],
+  ["/x/makefile.md", "Markdown"],
+  ["/x/Dockerfile.dockerignore", "Git Ignore"],
   ["/x/.gitignore", "Git Ignore"],
   ["/x/.dockerignore", "Git Ignore"],
   ["/x/.worktreeinclude", "Git Ignore"],
@@ -83,6 +89,8 @@ test.each([
   ["rs", "Rust"],
   ["sh", "Shell"],
   ["ts title", "TypeScript"],
+  ["make", "Makefile"],
+  ["gitignore", "Git Ignore"],
 ])("a code block marked %j is %s", (info, name) => {
   expect(languageForFence(info)?.name).toBe(name);
 });
@@ -99,3 +107,12 @@ test("a Markdown file colours its code blocks", async () => {
   const tree = language.parser.parse("```ts\nconst a = 1;\n```\n");
   expect(tree.resolveInner(7, 1).name).toBe("const");
 });
+
+test.each(["Makefile", ".gitignore", ".gitattributes", "COMMIT_EDITMSG", "git-rebase-todo"])(
+  "comments in %s start with #",
+  async (name) => {
+    const support = await languageFor(`/x/${name}`)!.load();
+    const state = EditorState.create({ extensions: support });
+    expect(state.languageDataAt("commentTokens", 0)).toEqual([{ line: "#" }]);
+  },
+);
