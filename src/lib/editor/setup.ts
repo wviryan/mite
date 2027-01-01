@@ -24,7 +24,7 @@ import {
 } from "@codemirror/view";
 import { findPanel } from "./findPanel";
 
-/** CodeMirror's basicSetup without its undo/redo keys: those come from mite's keymap so they can be rebound. */
+/** CodeMirror's basicSetup without its lint keys (no linter here) and undo/redo keys (mite's keymap, so rebindable). */
 export const editorSetup = [
   lineNumbers(),
   highlightActiveLineGutter(),
