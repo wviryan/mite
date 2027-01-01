@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { gitAttributes, gitIgnore } from "./gitFiles";
+import { gitAttributes, gitCommit, gitIgnore, gitRebase } from "./gitFiles";
 import { colors } from "./highlightTesting";
 
 test("an ignore rule colours its negation, wildcards and slashes", () => {
@@ -47,5 +47,40 @@ test("an attributes comment may be indented, and an escaped space stays in the p
     ["/", "operator"],
     ["-", "keyword"],
     ["text", "propertyName"],
+  ]);
+});
+
+test("a commit message colours its first line and its # lines", () => {
+  expect(colors(gitCommit, "Fix #1\n\nbody #2\n# Please enter")).toEqual([
+    ["Fix #1", "heading"],
+    ["# Please enter", "comment"],
+  ]);
+  expect(colors(gitCommit, "\nbody\n")).toEqual([]);
+  expect(colors(gitCommit, "# only a comment\nbody")).toEqual([["# only a comment", "comment"]]);
+});
+
+test("everything after a commit message's scissors line is a comment", () => {
+  expect(colors(gitCommit, "s\n# ------------------------ >8 ------------------------\ndiff\n\n+a")).toEqual([
+    ["s", "heading"],
+    ["# ------------------------ >8 ------------------------", "comment"],
+    ["diff", "comment"],
+    ["+a", "comment"],
+  ]);
+});
+
+test("a rebase list colours each command, long or short, and the hash after it", () => {
+  expect(colors(gitRebase, "pick 1a2b3c4 add dead code\nf -C 5d6e7f8 tidy\nupdate-ref refs/heads/a")).toEqual([
+    ["pick", "keyword"],
+    ["1a2b3c4", "atom"],
+    ["f", "keyword"],
+    ["5d6e7f8", "atom"],
+    ["update-ref", "keyword"],
+  ]);
+});
+
+test("a rebase list colours # lines and no other words", () => {
+  expect(colors(gitRebase, "# pick 1a2b3c4\nexec make # all\npicked 1a2b3c4")).toEqual([
+    ["# pick 1a2b3c4", "comment"],
+    ["exec", "keyword"],
   ]);
 });
