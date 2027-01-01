@@ -1,5 +1,13 @@
 import { fetchBranches, listBaseCommits, listBranches, listChanges, readBranch, switchBranch } from "./api";
-import type { BaseChoice, BaseCommit, Branch, BranchInfo, Change } from "./git";
+import {
+  UNCOMMITTED,
+  type BaseChoice,
+  type BaseCommit,
+  type BaseEntry,
+  type Branch,
+  type BranchInfo,
+  type Change,
+} from "./git";
 
 /** `read` run one at a time: calls made during a run share one rerun after it. */
 export function sharedRuns(read: () => Promise<void>): () => Promise<void> {
@@ -38,7 +46,7 @@ export class GitState {
   branches = $state<Branch[]>([]);
   private branchesCalls = 0;
   fetching = $state(false);
-  base = $state<BaseChoice>({ kind: "head" });
+  base = $state<BaseChoice>(UNCOMMITTED);
   commits = $state<BaseCommit[]>([]);
   private commitsCalls = 0;
   /** Committed-text reads per file: a reply overtaken by a later one is dropped. */
@@ -86,21 +94,27 @@ export class GitState {
     await Promise.all([this.refreshBranch(), this.refreshBranches()]);
   }
 
-  /** The revision the tree colors and gutter marks compare against: HEAD, or the picked commit's parent, so the
-   *  commit's own changes show with those made since. */
+  /** The revision the tree colors and gutter marks compare against: HEAD for the uncommitted changes, else the picked
+   *  commit's parent, so the commit's own changes show with those made since. */
   get baseRev(): string {
     return this.base.kind === "commit" ? this.base.parent : "HEAD";
   }
 
-  /** The listed commit the base stands for: HEAD's leads the list, none for a pick no longer listed. */
-  get selectedBase(): BaseCommit | undefined {
-    const base = this.base;
-    if (base.kind === "commit") return this.commits.find((commit) => commit.hash === base.hash);
-    return this.commits[0];
+  /** The diff base picker's entries: the uncommitted changes, then the listed commits, HEAD's first. */
+  get bases(): BaseEntry[] {
+    return [UNCOMMITTED, ...this.commits];
   }
 
-  chooseBase({ kind, hash, parent }: BaseCommit) {
-    this.base = kind === "commit" ? { kind, hash, parent } : { kind };
+  /** The entry the base stands for; none for a commit no longer listed. */
+  get selectedBase(): BaseEntry | undefined {
+    const base = this.base;
+    if (base.kind === "uncommitted") return UNCOMMITTED;
+    return this.commits.find((commit) => commit.hash === base.hash);
+  }
+
+  /** Picks `entry` as the base; HEAD's commit is pinned like any other. */
+  chooseBase(entry: BaseEntry) {
+    this.base = entry.kind === "uncommitted" ? UNCOMMITTED : { kind: "commit", hash: entry.hash, parent: entry.parent };
   }
 
   /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
