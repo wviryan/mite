@@ -28,12 +28,11 @@ const darkTheme = EditorView.theme(
   {
     "&": { height: "100%" },
     ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.618" },
-    // One Dark's editor text is softer than the app's; the syntax colours below come from the same theme.
-    ".cm-content": { color: "#acb2be", caretColor: "var(--accent)" },
+    ".cm-content": { color: "var(--code-text)", caretColor: "var(--accent)" },
     ".cm-cursor": { borderLeftColor: "var(--accent)" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "#74ade83d" },
-    ".cm-gutters": { background: "var(--bg)", color: "#636b78", border: "none" },
-    ".cm-activeLine, .cm-activeLineGutter": { background: "#2f343ebf" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "color-mix(in srgb, var(--accent) 24%, transparent)" },
+    ".cm-gutters": { background: "var(--bg)", color: "var(--gutter)", border: "none" },
+    ".cm-activeLine, .cm-activeLineGutter": { background: "color-mix(in srgb, var(--panel) 75%, transparent)" },
     // The find bar, styled like the sidebar search.
     ".cm-panels": { background: "var(--panel)", color: "inherit" },
     ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--control-border)" },

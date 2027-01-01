@@ -110,6 +110,11 @@
     --added: #a1c181;
     --modified: #dec184;
     --error: #d07277;
+    /* One Dark's softer editor text, shared by the editor and the terminal. */
+    --code-text: #acb2be;
+    --gutter: #636b78;
+    --match: #623315;
+    --guide: #ffffff14;
     color-scheme: dark;
     accent-color: var(--accent);
   }
