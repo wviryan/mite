@@ -5,6 +5,7 @@
   import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
   import { listFiles } from "./api";
   import { rank } from "./fuzzy";
+  import { offered, pathOf } from "./names";
 
   type Search = { workspace: Workspace; query: string; selected: number };
   /** The open quick-open overlay; null while it is closed. */
@@ -14,19 +15,17 @@
   /** What had focus before the overlay, to give it back. */
   let returnTo: Element | null = null;
 
-  /** Offers the active folder's files, paths relative to it, its open tabs first. */
+  /** Offers the active folder's files, its open tabs first. */
   async function show() {
     const workspace = workspaces.active;
     if (!workspace || search) return;
     returnTo = document.activeElement;
-    const relative = (path: string) => path.slice(workspace.root.length + 1);
-    const tabs = workspace.tabs.list.map((tab) => relative(tab.path));
-    files = tabs;
+    files = offered(workspace, []);
     search = { workspace, query: "", selected: 0 };
     const opened = search;
     try {
       const listed = await listFiles(workspace.root);
-      if (search === opened) files = [...new Set([...tabs, ...listed.map(relative)])];
+      if (search === opened) files = offered(workspace, listed);
     } catch (error) {
       workspaceStatus.error = String(error);
     }
@@ -42,7 +41,7 @@
     const workspace = search!.workspace;
     close();
     workspace.terminals.shown = false;
-    void openFile(workspace, `${workspace.root}/${file}`);
+    void openFile(workspace, pathOf(workspace, file));
   }
 
   register("quickOpen.show", () => void show());

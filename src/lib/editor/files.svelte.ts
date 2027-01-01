@@ -51,8 +51,8 @@ export async function openFile(workspace: Workspace, path: string, line?: number
 
 const inFolder = (workspace: Workspace, path: string) => path.startsWith(`${workspace.root}/`);
 
-/** `path` as dialogs name it: from the folder, or whole when it lies outside. */
-const nameIn = (workspace: Workspace, path: string) =>
+/** `path` as dialogs and quick open name it: from the folder, or whole when it lies outside. */
+export const nameIn = (workspace: Workspace, path: string) =>
   inFolder(workspace, path) ? path.slice(workspace.root.length + 1) : path;
 
 /** Opening a file above this asks first: the editor gets slow enough to seem frozen. */
