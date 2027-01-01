@@ -108,6 +108,8 @@ When a file changes outside mite (a `git switch`, a formatter, an agent):
 - **Cmd+T** opens a new terminal in the folder.
 - **Cmd+K** clears the terminal and its scrollback, keeping the prompt line. It does nothing while
   a full-screen program such as vim or less is showing.
+- **Cmd+F** opens a find bar under the terminal. **Enter** goes to the next older match, **Shift+Enter** to the newer
+  one and **Esc** in the bar closes it.
 - **Cmd+W** closes the terminal while the terminals show. Ctrl+W goes to the shell.
 - **Shift+Enter** inserts a newline (in Claude Code and zsh) instead of submitting.
 
@@ -174,4 +176,5 @@ focus. Mistakes and clashes show as an error message at the bottom right.
 | `terminal.toggle`      | Cmd+J       |
 | `terminal.newTab`      | Cmd+T       |
 | `terminal.clear`       | Cmd+K       |
+| `terminal.find`        | Cmd+F       |
 | `settings.toggle`      | Cmd+,       |

@@ -39,35 +39,9 @@ const darkTheme = EditorView.theme(
     ".cm-gutters": { background: "var(--bg)", color: "var(--gutter)", border: "none" },
     // See-through, because the selection is drawn behind the line.
     ".cm-activeLine, .cm-activeLineGutter": { background: "color-mix(in srgb, var(--text) 4%, transparent)" },
-    // The find bar, styled like the sidebar search.
+    // The panel around the find bar (find.css).
     ".cm-panels": { background: "var(--panel)", color: "inherit" },
     ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--control-border)" },
-    ".mite-find": { display: "flex", flexDirection: "column", gap: "4px", padding: "6px", fontSize: "14px" },
-    ".mite-find .row": { display: "flex", alignItems: "center", gap: "2px" },
-    ".mite-find input": {
-      width: "320px",
-      minWidth: "0",
-      padding: "4px 6px",
-      border: "1px solid var(--control-border)",
-      borderRadius: "4px",
-      color: "inherit",
-      font: "inherit",
-      background: "var(--bg)",
-      outline: "none",
-    },
-    ".mite-find button": {
-      minWidth: "28px",
-      padding: "3px 6px",
-      border: "1px solid transparent",
-      borderRadius: "4px",
-      color: "inherit",
-      font: "inherit",
-      background: "none",
-      cursor: "default",
-    },
-    ".mite-find button.text": { borderColor: "var(--control-border)" },
-    '.mite-find button[aria-pressed="true"]': { borderColor: "var(--accent)", background: "var(--selection)" },
-    ".mite-find .count": { minWidth: "90px", padding: "0 6px", color: "var(--dim)", fontSize: "12px" },
   },
   { dark: true },
 );

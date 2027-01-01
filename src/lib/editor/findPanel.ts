@@ -29,6 +29,14 @@ export function matchAt(ranges: { from: number; to: number }[], selection: { fro
   return at < 0 ? null : at + 1;
 }
 
+/** What a find bar says about its matches: which one is current (1-based), else how many there are. */
+export function countLabel(search: string, index: number | null, total: number, capped = false) {
+  const all = `${total}${capped ? "+" : ""}`;
+  if (!search) return "";
+  if (!total) return "No results";
+  return index ? `${index} of ${all}` : `${all} ${total === 1 ? "match" : "matches"}`;
+}
+
 /** How long typing pauses before the matches are counted again: a count can read the whole file. */
 const COUNT_DELAY = 100;
 
@@ -115,12 +123,8 @@ export function findPanel(view: EditorView): Panel {
   let pending: ReturnType<typeof setTimeout> | undefined;
 
   function showCount(state: EditorState) {
-    const total = matches.ranges.length;
     const index = matchAt(matches.ranges, state.selection.main);
-    const all = `${total}${matches.capped ? "+" : ""}`;
-    if (!query.search) count.textContent = "";
-    else if (!total) count.textContent = "No results";
-    else count.textContent = index ? `${index} of ${all}` : `${all} ${total === 1 ? "match" : "matches"}`;
+    count.textContent = countLabel(query.search, index, matches.ranges.length, matches.capped);
   }
   showCount(view.state);
 

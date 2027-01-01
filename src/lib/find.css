@@ -1,0 +1,53 @@
+/* The one look of the find bar, under the editor and under a terminal; styled like the sidebar search. */
+.mite-find {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  font-size: 14px;
+}
+
+.mite-find .row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mite-find input {
+  width: 320px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  background: var(--bg);
+  outline: none;
+}
+
+.mite-find button {
+  min-width: 28px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  background: none;
+  cursor: default;
+}
+
+.mite-find button.text {
+  border-color: var(--control-border);
+}
+
+.mite-find button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.mite-find .count {
+  min-width: 90px;
+  padding: 0 6px;
+  color: var(--dim);
+  font-size: 12px;
+}

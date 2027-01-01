@@ -106,3 +106,7 @@ test("every command has a name for the settings screen", () => {
 test("Cmd+K clears the terminal by default", () => {
   expect(commandFor(defaultKeymap, "Cmd+K")).toBe("terminal.clear");
 });
+
+test("Cmd+F finds in the terminal by default", () => {
+  expect(commandFor(defaultKeymap, "Cmd+F")).toBe("terminal.find");
+});

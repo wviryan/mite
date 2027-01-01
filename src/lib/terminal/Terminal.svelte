@@ -1,13 +1,15 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { FitAddon } from "@xterm/addon-fit";
+  import { SearchAddon } from "@xterm/addon-search";
   import { WebLinksAddon } from "@xterm/addon-web-links";
   import { WebglAddon } from "@xterm/addon-webgl";
   import { type ILink, Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
+  import FindBar from "./FindBar.svelte";
   import { keySequence } from "./keys";
   import { findPathLinks, resolvePath, wrappedText } from "./links";
   let {
@@ -29,6 +31,10 @@
   let host: HTMLDivElement;
   let term: Terminal | undefined;
   const fit = new FitAddon();
+  // One more than the 1000 it counts, so a count above that is known to be cut off.
+  const search = new SearchAddon({ highlightLimit: 1001 });
+  let finding = $state(false);
+  let findBar = $state<FindBar>();
 
   // Zed's One Dark terminal colors, so Claude Code and other TUIs look as they do there.
   const ansi = {
@@ -120,6 +126,8 @@
       fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
+      // The search addon's match highlights need it.
+      allowProposedApi: true,
       // Links a program marks itself (OSC 8).
       linkHandler: { activate: openWeb },
       theme: {
@@ -131,6 +139,7 @@
       },
     });
     terminal.loadAddon(fit);
+    terminal.loadAddon(search);
     terminal.loadAddon(new WebLinksAddon(openWeb));
     linkPaths(terminal);
     terminal.open(host);
@@ -185,21 +194,53 @@
     fit.fit();
   });
 
-  // Only the shown terminal takes the keyboard and Cmd+K; with none shown, Cmd+K is left to the editor.
+  function find() {
+    // A selection within one line is what to look for, as in the editor.
+    const selected = term?.getSelection();
+    const text = selected && !selected.includes("\n") ? selected : undefined;
+    if (finding) findBar?.open(text);
+    else {
+      finding = true;
+      void tick().then(() => findBar?.open(text));
+    }
+  }
+
+  function closeFind() {
+    finding = false;
+    search.clearDecorations();
+    term?.focus();
+  }
+
+  // Only the shown terminal takes the keyboard, Cmd+K and Cmd+F; with none shown, both are left to the editor.
   $effect(() => {
     if (!active) return;
     term?.focus();
-    return register("terminal.clear", () => {
-      // A full-screen program (vim, less) isn't told to redraw, so clearing would leave its screen broken.
-      if (term?.buffer.active.type === "normal") term.clear();
-    });
+    const unregister = [
+      register("terminal.clear", () => {
+        // A full-screen program (vim, less) isn't told to redraw, so clearing would leave its screen broken.
+        if (term?.buffer.active.type === "normal") term.clear();
+      }),
+      register("terminal.find", () => untrack(find)),
+    ];
+    return () => unregister.forEach((undo) => undo());
   });
 </script>
 
-<div bind:this={host} class={{ hidden: !active }}></div>
+<div class={["terminal", { hidden: !active }]}>
+  <div class="host" bind:this={host}></div>
+  {#if finding}
+    <FindBar bind:this={findBar} {search} onclose={closeFind} />
+  {/if}
+</div>
 
 <style>
-  div {
+  .terminal {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+  }
+
+  .host {
     min-height: 0;
     padding: 4px 0 0 8px;
   }
@@ -210,8 +251,8 @@
 
   /* xterm.css shows an arrow over the text and in mouse mode (Claude Code turns it on); a text cursor like Zed's,
      except over a link, where xterm's pointer stays. */
-  div :global(.xterm:not(.xterm-cursor-pointer)),
-  div :global(.xterm:not(.xterm-cursor-pointer) .xterm-viewport) {
+  .host :global(.xterm:not(.xterm-cursor-pointer)),
+  .host :global(.xterm:not(.xterm-cursor-pointer) .xterm-viewport) {
     cursor: text;
   }
 </style>
