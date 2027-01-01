@@ -351,3 +351,17 @@ mod tests {
         assert_eq!(picks(dir.path()), []);
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use crate::bench::{folder, time};
+
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_git_changes() {
+        let (root, _guard) = folder();
+
+        time("git changes", || list_changes(&root, "HEAD".into()).unwrap().unwrap());
+    }
+}

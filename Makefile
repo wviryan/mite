@@ -3,7 +3,8 @@
 # The main checkout, whose node_modules and Rust build cache a worktree starts from.
 MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
 
-.PHONY: all setup test test-front test-back check lint lint-front lint-back dev build
+.PHONY: all setup test test-front test-back check lint lint-front lint-back dev build \
+	bench bench-baseline bench-run
 
 all: check lint test
 
@@ -26,6 +27,18 @@ test-back:
 
 check:
 	npm run check
+
+# Timings: not part of `all`, and only comparable on one machine. MITE_BENCH_REPO=<clone> times Rust on a real one.
+bench: bench-run
+	node scripts/bench/report.js
+
+bench-baseline: bench-run
+	node scripts/bench/report.js --baseline
+
+bench-run:
+	rm -f .local/bench/rust.json .local/bench/frontend.json
+	cargo test --release --manifest-path src-tauri/Cargo.toml -- --ignored bench_ --test-threads=1
+	npx vitest bench --run --no-file-parallelism --reporter=default --reporter=./scripts/bench/reporter.js
 
 lint: lint-front lint-back
 

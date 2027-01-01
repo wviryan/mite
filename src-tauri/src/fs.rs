@@ -387,3 +387,24 @@ pub(crate) mod tests {
         assert!(!dir.path().join("a.txt").exists());
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use crate::bench::{clone, generated, time};
+
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_ignored_files() {
+        // The generated folder's `mixed` holds as many ignored files as others; a clone is listed at its root.
+        let (dir, _guard) = match clone() {
+            Some(root) => (root, None),
+            None => {
+                let repo = generated();
+                (repo.path().join("mixed"), Some(repo))
+            }
+        };
+
+        time("ignored files", || list_dir(&dir).unwrap());
+    }
+}

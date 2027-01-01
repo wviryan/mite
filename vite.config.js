@@ -18,5 +18,8 @@ export default defineConfig({
     watch: { ignored: ["**/src-tauri/**"] },
   },
   // .local holds throwaway local files; .claude holds agent worktrees.
-  test: { exclude: [...configDefaults.exclude, "**/.local/**", ".claude/**"] },
+  test: {
+    exclude: [...configDefaults.exclude, "**/.local/**", ".claude/**"],
+    benchmark: { exclude: ["**/node_modules/**", "**/.local/**", ".claude/**"] },
+  },
 });

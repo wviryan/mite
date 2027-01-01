@@ -19,7 +19,8 @@ mite.app/Contents/MacOS/mite /path/to/project
 ```
 
 The `Makefile` has the development commands (`make` typechecks, lints and tests). In a new git worktree run
-`make setup` first to start from the main checkout's build caches.
+`make setup` first to start from the main checkout's build caches. `make bench` times the hot paths and compares them
+with this machine's baseline; `MITE_BENCH_REPO=<clone>` runs the Rust ones on a real repository.
 
 ## Folders and git
 

@@ -339,3 +339,31 @@ mod tests {
         assert!(ptys.write(7, b"x").is_err());
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use std::sync::mpsc;
+
+    use super::*;
+    use crate::bench::time;
+
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_shell_flood() {
+        let ptys = Ptys::default();
+
+        time("shell flood 2M lines", || {
+            let (lines, received) = mpsc::channel();
+            let on_message = move |message| {
+                if let InvokeResponseBody::Raw(data) = message {
+                    lines.send(data.iter().filter(|&&byte| byte == b'\n').count()).unwrap();
+                }
+            };
+            let mut command = CommandBuilder::new("/usr/bin/jot");
+            command.arg("2000000");
+            ptys.spawn(command, 80, 24, on_message).unwrap();
+            // Ends once the reader thread drops its callback.
+            assert_eq!(received.iter().sum::<usize>(), 2_000_000);
+        });
+    }
+}

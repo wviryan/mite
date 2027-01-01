@@ -69,3 +69,17 @@ mod tests {
         assert_eq!(listed(dir.path()), [".gitignore", "kept"]);
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use crate::bench::{folder, time};
+
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_list_files() {
+        let (root, _guard) = folder();
+
+        time("list_files", || list_files(&root));
+    }
+}

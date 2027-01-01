@@ -20,6 +20,7 @@ Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cm
 - Frontend tests: `make test-front` (`npm test`)
 - Backend tests: `make test-back` (`cargo test --manifest-path src-tauri/Cargo.toml`)
 - Typecheck: `make check` (`npm run check`)
+- Benchmarks: `make bench` (report in `.local/bench/report.md`); `make bench-baseline` also resets the baseline
 - Dev app: `make dev` (`npm run tauri dev`); app bundle: `make build`
 - Dev app smoke run (macOS): the helpers in `scripts/smoke/`, usage at the top of each
 

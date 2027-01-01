@@ -656,3 +656,67 @@ mod tests {
         assert_eq!(std::fs::read_to_string(outside.path().join("b.txt")).unwrap(), "old");
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use crate::bench::{folder, generated, time};
+
+    const ABSENT: &str = "zzqx_no_such_text";
+
+    fn search(root: &Path, query: &str) -> Vec<FileMatches> {
+        let mut found = Vec::new();
+        let options = SearchOptions::default();
+        find(root, query, &options, &AtomicBool::new(false), |file| found.push(file)).unwrap();
+        found
+    }
+
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_search_no_match() {
+        let (root, _guard) = folder();
+
+        time("search no match", || search(&root, ABSENT));
+    }
+
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_search_common() {
+        let (root, _guard) = folder();
+
+        time("search common", || search(&root, "fn "));
+    }
+
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_searches_at_once() {
+        let (root, _guard) = folder();
+
+        time("searches at once", || {
+            std::thread::scope(|scope| {
+                for query in ["fn ", "value", "return", ABSENT] {
+                    let root = &root;
+                    scope.spawn(move || search(root, query));
+                }
+            });
+        });
+    }
+
+    /// Always on the generated folder: it writes.
+    #[test]
+    #[ignore = "bench: `make bench`"]
+    fn bench_replace_in_files() {
+        let dir = generated();
+        let paths: Vec<PathBuf> = search(dir.path(), "marker_old")
+            .into_iter()
+            .map(|file| file.path.into())
+            .collect();
+        let (mut from, mut to) = ("marker_old", "marker_new");
+
+        time("replace_in_files", || {
+            let summary = replace_in_files(paths.clone(), from, SearchOptions::default(), to).unwrap();
+            assert_eq!(summary.files, paths.len());
+            std::mem::swap(&mut from, &mut to);
+        });
+    }
+}
