@@ -24,7 +24,7 @@ helpers below them:
 
 - Components are `PascalCase.svelte`: rendering and local UI state.
 - Components export nothing: no functions or shared state, from the module script or the instance. Shared logic and
-  state live in `.ts` files. **(pending)**
+  state live in `.ts` files.
 - `<script module>` only registers commands, where doing it in a `.ts` file would create an import cycle.
 - Rune stores are `camelCase.svelte.ts`, named for what they hold; pure logic is `camelCase.ts`.
 

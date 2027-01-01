@@ -6,10 +6,11 @@
   import { WebglAddon } from "@xterm/addon-webgl";
   import { type ILink, Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
-  import { tick, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
   import { isFile, openUrl, ptyKill, ptyResize, ptySpawn, ptyWrite } from "./api";
+  import { Find } from "./find.svelte";
   import FindBar from "./FindBar.svelte";
   import { keySequence } from "./keys";
   import { findPathLinks, resolvePath, wrappedText } from "./links";
@@ -35,7 +36,7 @@
   // One more than the 1000 it counts, so a count above that is known to be cut off.
   const search = new SearchAddon({ highlightLimit: 1001 });
   let finding = $state(false);
-  let findBar = $state<FindBar>();
+  const finder = new Find();
 
   // Zed's One Dark terminal colors, so Claude Code and other TUIs look as they do there.
   const ansi = {
@@ -198,12 +199,8 @@
   function find() {
     // A selection within one line is what to look for, as in the editor.
     const selected = term?.getSelection();
-    const text = selected && !selected.includes("\n") ? selected : undefined;
-    if (finding) findBar?.open(text);
-    else {
-      finding = true;
-      void tick().then(() => findBar?.open(text));
-    }
+    finder.open(selected && !selected.includes("\n") ? selected : undefined);
+    finding = true;
   }
 
   function closeFind() {
@@ -230,7 +227,7 @@
 <div class={["terminal", { hidden: !active }]}>
   <div class="host" bind:this={host}></div>
   {#if finding}
-    <FindBar bind:this={findBar} {search} onclose={closeFind} />
+    <FindBar {search} {finder} onclose={closeFind} />
   {/if}
 </div>
 

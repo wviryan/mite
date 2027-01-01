@@ -3,8 +3,9 @@
   import type { SearchAddon } from "@xterm/addon-search";
   import { untrack } from "svelte";
   import { countLabel } from "../editor/findPanel";
+  import type { Find } from "./find.svelte";
 
-  let { search, onclose }: { search: SearchAddon; onclose: () => void } = $props();
+  let { search, finder, onclose }: { search: SearchAddon; finder: Find; onclose: () => void } = $props();
 
   let input: HTMLInputElement;
   let query = $state("");
@@ -18,14 +19,18 @@
     return () => listener.dispose();
   });
 
-  /** Takes the keyboard, looking for `text` if given. */
-  export function open(text?: string) {
-    if (text) {
-      query = input.value = text;
-      find();
-    }
-    input.select();
-  }
+  // Takes the keyboard when asked to, looking for the request's text if it has one.
+  $effect(() => {
+    const { text } = finder.request;
+    // `find` reads the options, and changing those must not take the keyboard again.
+    untrack(() => {
+      if (text) {
+        query = input.value = text;
+        find();
+      }
+      input.select();
+    });
+  });
 
   /** Selects the next match up the scrollback, where the older output is, or down it. An unfinished regular
    * expression matches nothing. */
