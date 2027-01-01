@@ -54,7 +54,7 @@
 
   /** Rereads the folder's branch label, showing a git failure in the status line. */
   export function refreshBranch(workspace: Workspace) {
-    workspace.refreshBranch().catch((error) => (workspaceStatus.error = `Branch of ${workspace.root}: ${error}`));
+    workspace.git.refreshBranch().catch((error) => (workspaceStatus.error = `Branch of ${workspace.root}: ${error}`));
   }
 </script>
 
@@ -126,24 +126,24 @@
   }
 
   // The offered bases follow HEAD; a base that moved makes the colors outdated.
-  const head = $derived(workspace.branch?.head);
-  const baseRev = $derived(workspace.baseRev);
+  const head = $derived(workspace.git.branch?.head);
+  const baseRev = $derived(workspace.git.baseRev);
   $effect(() => {
     void head;
-    untrack(() => workspace.refreshCommits()).catch(
+    untrack(() => workspace.git.refreshCommits()).catch(
       (error) => (workspaceStatus.error = `Commits of ${workspace.root}: ${error}`),
     );
   });
   $effect(() => {
     void baseRev;
-    workspace.changesStale = true;
+    workspace.git.changesStale = true;
   });
 
   // Git status runs only for the focused folder; a hidden one catches up when focused.
   $effect(() => {
-    if (workspaces.activeRoot !== workspace.root || !workspace.changesStale) return;
-    workspace.changesStale = false;
-    workspace.refreshChanges().catch((error) => (workspaceStatus.error = `Changes of ${workspace.root}: ${error}`));
+    if (workspaces.activeRoot !== workspace.root || !workspace.git.changesStale) return;
+    workspace.git.changesStale = false;
+    workspace.git.refreshChanges().catch((error) => (workspaceStatus.error = `Changes of ${workspace.root}: ${error}`));
   });
 
   let watchId = $state<number>();
@@ -163,7 +163,7 @@
       watched.changed(paths);
       reloadChanged(watched, paths);
       refreshBranch(watched);
-      watched.changesStale = true;
+      watched.git.changesStale = true;
     };
     let id: number | undefined;
     let closed = false;

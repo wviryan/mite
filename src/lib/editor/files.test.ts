@@ -80,7 +80,7 @@ test("a file over 10 MB opens only after the question is accepted", async () => 
 test("opens a deleted file at its committed text, read-only and never written, until the file is back", async () => {
   workspaces.open("/d");
   const workspace = workspaces.active!;
-  workspace.changes = new Map([["/d/x", "deleted"]]);
+  workspace.git.changes = new Map([["/d/x", "deleted"]]);
   const commands: string[] = [];
   vi.mocked(invoke).mockImplementation(async (command) => {
     commands.push(command);
@@ -96,7 +96,7 @@ test("opens a deleted file at its committed text, read-only and never written, u
   await refreshBases(workspace);
   expect(commands).toEqual(["base_text"]);
 
-  workspace.changes = new Map();
+  workspace.git.changes = new Map();
   await openFile(workspace, "/d/x");
   expect(workspace.tabs.active?.deleted).toBe(false);
   expect(workspace.tabs.active?.state.doc.toString()).toBe("restored\n");

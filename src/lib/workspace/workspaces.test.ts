@@ -95,10 +95,10 @@ test("calls made while git status runs share one rerun", async () => {
   vi.mocked(invoke).mockClear().mockResolvedValue({ "/a/x": "added" });
   const workspace = new Workspace("/a");
 
-  await Promise.all([workspace.refreshChanges(), workspace.refreshChanges(), workspace.refreshChanges()]);
+  await Promise.all([workspace.git.refreshChanges(), workspace.git.refreshChanges(), workspace.git.refreshChanges()]);
 
   expect(invoke).toHaveBeenCalledTimes(2);
-  expect(workspace.changes.get("/a/x")).toBe("added");
+  expect(workspace.git.changes.get("/a/x")).toBe("added");
 });
 
 test("calls made while the branch is read share one rerun, whose reply the label ends with", async () => {
@@ -109,30 +109,30 @@ test("calls made while the branch is read share one rerun, whose reply the label
     .mockResolvedValue({ branch: "new", head: "bbb2222" });
   const workspace = new Workspace("/a");
 
-  const calls = [workspace.refreshBranch(), workspace.refreshBranch(), workspace.refreshBranch()];
+  const calls = [workspace.git.refreshBranch(), workspace.git.refreshBranch(), workspace.git.refreshBranch()];
   reply({ branch: "old", head: "aaa1111" });
   await Promise.all(calls);
 
   expect(invoke).toHaveBeenCalledTimes(2);
-  expect(workspace.branch).toEqual({ branch: "new", head: "bbb2222" });
+  expect(workspace.git.branch).toEqual({ branch: "new", head: "bbb2222" });
 });
 
 test("a call made during a branch read that fails still rereads the label", async () => {
   vi.mocked(invoke).mockReset().mockRejectedValueOnce("locked").mockResolvedValue({ branch: "new", head: "bbb2222" });
   const workspace = new Workspace("/a");
 
-  await Promise.all([workspace.refreshBranch(), workspace.refreshBranch()]);
+  await Promise.all([workspace.git.refreshBranch(), workspace.git.refreshBranch()]);
 
-  expect(workspace.branch).toEqual({ branch: "new", head: "bbb2222" });
+  expect(workspace.git.branch).toEqual({ branch: "new", head: "bbb2222" });
 });
 
 test("a folder holds changes when a changed file lies anywhere under it", () => {
   const workspace = new Workspace("/a");
 
-  workspace.changes = new Map([["/a/sub/deep/f", "modified"]]);
+  workspace.git.changes = new Map([["/a/sub/deep/f", "modified"]]);
 
-  expect(["/a", "/a/sub", "/a/sub/deep"].map((dir) => workspace.changedUnder(dir))).toEqual([true, true, true]);
-  expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => workspace.changedUnder(dir))).toEqual([
+  expect(["/a", "/a/sub", "/a/sub/deep"].map((dir) => workspace.git.changedUnder(dir))).toEqual([true, true, true]);
+  expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => workspace.git.changedUnder(dir))).toEqual([
     false,
     false,
     false,
@@ -141,7 +141,7 @@ test("a folder holds changes when a changed file lies anywhere under it", () => 
 
 test("lists the deleted files and folders of a folder once each, unless the name is on disk", () => {
   const workspace = new Workspace("/a");
-  workspace.changes = new Map([
+  workspace.git.changes = new Map([
     ["/a/gone.txt", "deleted"],
     ["/a/dir/x", "deleted"],
     ["/a/dir/sub/y", "deleted"],
@@ -159,20 +159,20 @@ test("lists the deleted files and folders of a folder once each, unless the name
 
 test("the diff base is HEAD or the picked commit", async () => {
   const workspace = new Workspace("/a");
-  expect(workspace.baseRev).toBe("HEAD");
+  expect(workspace.git.baseRev).toBe("HEAD");
 
-  workspace.base = { kind: "commit", hash: "h1" };
-  expect(workspace.baseRev).toBe("h1");
-  workspace.base = { kind: "head" };
-  expect(workspace.baseRev).toBe("HEAD");
+  workspace.git.base = { kind: "commit", hash: "h1" };
+  expect(workspace.git.baseRev).toBe("h1");
+  workspace.git.base = { kind: "head" };
+  expect(workspace.git.baseRev).toBe("HEAD");
 });
 
 test("reads the changes against the chosen base", async () => {
   const workspace = new Workspace("/a");
-  workspace.base = { kind: "commit", hash: "h1" };
+  workspace.git.base = { kind: "commit", hash: "h1" };
   vi.mocked(invoke).mockReset().mockResolvedValue({});
 
-  await workspace.refreshChanges();
+  await workspace.git.refreshChanges();
 
   expect(invoke).toHaveBeenCalledWith("changes", { path: "/a", base: "h1" });
 });
@@ -185,18 +185,18 @@ test("picking a listed commit sets the base by its kind and selects it", () => {
     subject: kind,
     kind,
   }));
-  workspace.commits = [head, commit];
+  workspace.git.commits = [head, commit];
 
-  workspace.chooseBase(commit);
-  expect(workspace.base).toEqual({ kind: "commit", hash: "commit" });
-  expect(workspace.selectedBase).toEqual(commit);
-  workspace.chooseBase(head);
-  expect(workspace.base).toEqual({ kind: "head" });
+  workspace.git.chooseBase(commit);
+  expect(workspace.git.base).toEqual({ kind: "commit", hash: "commit" });
+  expect(workspace.git.selectedBase).toEqual(commit);
+  workspace.git.chooseBase(head);
+  expect(workspace.git.base).toEqual({ kind: "head" });
 
   // A pinned commit no longer listed has no entry.
-  expect(workspace.selectedBase).toEqual(head);
-  workspace.base = { kind: "commit", hash: "gone" };
-  expect(workspace.selectedBase).toBeUndefined();
+  expect(workspace.git.selectedBase).toEqual(head);
+  workspace.git.base = { kind: "commit", hash: "gone" };
+  expect(workspace.git.selectedBase).toBeUndefined();
 });
 
 const branch = (name: string, remote: string | null = null) => ({ name, remote, current: false, worktree: null });
@@ -207,13 +207,13 @@ test("switching to a remote branch names its remote and rereads the branch label
   vi.mocked(invoke)
     .mockReset()
     .mockImplementation(async (command) => (command === "branch_info" ? info : []));
-  workspace.changesStale = false;
+  workspace.git.changesStale = false;
 
-  await workspace.switchBranch(branch("toasts", "origin"));
+  await workspace.git.switchBranch(branch("toasts", "origin"));
 
   expect(invoke).toHaveBeenCalledWith("switch_branch", { path: "/a", name: "toasts", remote: "origin" });
-  expect(workspace.branch).toEqual(info);
-  expect(workspace.changesStale).toBe(true);
+  expect(workspace.git.branch).toEqual(info);
+  expect(workspace.git.changesStale).toBe(true);
 });
 
 test("picking a branch another worktree holds focuses that worktree's folder instead of switching", async () => {
@@ -235,12 +235,12 @@ test("a branch list reply overtaken by a later read is dropped", async () => {
     .mockImplementationOnce(() => new Promise((resolve) => (replyFirst = resolve)))
     .mockResolvedValue([branch("new")]);
 
-  const first = workspace.refreshBranches();
-  await workspace.refreshBranches();
+  const first = workspace.git.refreshBranches();
+  await workspace.git.refreshBranches();
   replyFirst([branch("old")]);
   await first;
 
-  expect(workspace.branches).toEqual([branch("new")]);
+  expect(workspace.git.branches).toEqual([branch("new")]);
 });
 
 test("stepping tabs walks the editor tabs, then the terminals, and wraps at both ends", () => {
@@ -267,12 +267,12 @@ test("only the workspace being fetched counts as fetching, until the fetch ends 
   let failFetch!: (error: string) => void;
   vi.mocked(invoke).mockImplementationOnce(() => new Promise((_, reject) => (failFetch = reject)));
 
-  const fetch = workspace.fetchBranches();
-  expect([workspace.fetching, other.fetching]).toEqual([true, false]);
+  const fetch = workspace.git.fetchBranches();
+  expect([workspace.git.fetching, other.git.fetching]).toEqual([true, false]);
 
   failFetch("no route");
   await expect(fetch).rejects.toBe("no route");
-  expect(workspace.fetching).toBe(false);
+  expect(workspace.git.fetching).toBe(false);
 });
 
 test("the watched paths are the expanded folders and the open tabs", () => {

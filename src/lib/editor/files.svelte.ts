@@ -78,7 +78,7 @@ export async function openFile(workspace: Workspace, path: string, line?: number
   screen.shown = false;
   const { tabs } = workspace;
   // The file is back since its committed text was opened: the tab gives way to the file itself.
-  const deleted = workspace.changes.get(path) === "deleted";
+  const deleted = workspace.git.changes.get(path) === "deleted";
   if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
   if (!tabs.focus(path)) await load(workspace, path, deleted, preview, ++tabs.picks);
   else if (!preview) tabs.keep(path);
@@ -123,7 +123,11 @@ async function confirmSize(workspace: Workspace, path: string): Promise<boolean>
 }
 
 async function committedText(workspace: Workspace, path: string): Promise<string> {
-  const text = await invoke<string | null>("base_text", { path: workspace.root, file: path, base: workspace.baseRev });
+  const text = await invoke<string | null>("base_text", {
+    path: workspace.root,
+    file: path,
+    base: workspace.git.baseRev,
+  });
   if (text === null) throw `No committed version of ${path.slice(workspace.root.length + 1)}`;
   return text;
 }
@@ -137,12 +141,12 @@ export async function refreshBases(workspace: Workspace) {
 async function loadBase(workspace: Workspace, path: string) {
   // A file outside the folder has no diff base here.
   if (!inFolder(workspace, path)) return;
-  const call = (workspace.baseCalls.get(path) ?? 0) + 1;
-  workspace.baseCalls.set(path, call);
+  const call = (workspace.git.baseCalls.get(path) ?? 0) + 1;
+  workspace.git.baseCalls.set(path, call);
   try {
-    const args = { path: workspace.root, file: path, base: workspace.baseRev };
+    const args = { path: workspace.root, file: path, base: workspace.git.baseRev };
     const base = await invoke<string | null>("base_text", args);
-    if (call === workspace.baseCalls.get(path)) workspace.tabs.setBase(path, base);
+    if (call === workspace.git.baseCalls.get(path)) workspace.tabs.setBase(path, base);
   } catch (error) {
     editorStatus.error = String(error);
   }

@@ -44,7 +44,7 @@
     <div class={["tab", { active: workspace.root === workspaces.activeRoot }]} title={workspace.root}>
       <button class="name" onclick={() => workspaces.open(workspace.root)}>
         {workspace.root.split("/").pop() || workspace.root}
-        {#if workspace.branch}<span class="branch"><BranchLabel info={workspace.branch} /></span>{/if}
+        {#if workspace.git.branch}<span class="branch"><BranchLabel info={workspace.git.branch} /></span>{/if}
       </button>
       <button class="close" aria-label="Close folder" onclick={() => closeWorkspace(workspace)}>×</button>
     </div>

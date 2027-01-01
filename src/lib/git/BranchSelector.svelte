@@ -18,7 +18,7 @@
   async function show() {
     open = true;
     try {
-      await workspace.refreshBranches();
+      await workspace.git.refreshBranches();
       if (workspaceStatus.error.startsWith("Branches: ")) workspaceStatus.error = "";
     } catch (error) {
       workspaceStatus.error = `Branches: ${error}`;
@@ -27,7 +27,7 @@
 
   async function fetch() {
     try {
-      await workspace.fetchBranches();
+      await workspace.git.fetchBranches();
       // Only an earlier fetch failure is this one's to clear.
       if (workspaceStatus.error.startsWith("Fetch: ")) workspaceStatus.error = "";
     } catch (error) {
@@ -66,7 +66,7 @@
     class="fetch"
     title="Fetch remotes"
     aria-label="Fetch remotes"
-    disabled={workspace.fetching}
+    disabled={workspace.git.fetching}
     onmousedown={(event) => event.preventDefault()}
     onclick={() => void fetch()}
   >
@@ -76,7 +76,7 @@
   </button>
   {#if open}
     <FilterPopup
-      items={workspace.branches}
+      items={workspace.git.branches}
       key={({ remote, name }) => `${remote ?? ""}:${name}`}
       label={branchLabel}
       chosen={(branch) => branch.current}

@@ -10,9 +10,9 @@
 </script>
 
 <footer>
-  {#if workspace?.branch}
+  {#if workspace?.git.branch}
     <div class="branch">
-      <BranchSelector {workspace} info={workspace.branch} />
+      <BranchSelector {workspace} info={workspace.git.branch} />
     </div>
     <div class="center">
       <BaseSelector {workspace} />

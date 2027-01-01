@@ -49,7 +49,7 @@ test("a snapshot leaves deleted-file tabs out", async () => {
   workspaces.open("/a");
   const workspace = workspaces.active!;
   await openFile(workspace, "/a/x");
-  workspace.changes = new Map([["/a/gone", "deleted"]]);
+  workspace.git.changes = new Map([["/a/gone", "deleted"]]);
   vi.mocked(invoke).mockResolvedValue("committed");
   await openFile(workspace, "/a/gone");
 

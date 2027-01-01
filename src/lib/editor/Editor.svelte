@@ -32,8 +32,8 @@
   });
 
   // A commit, branch switch or new diff base changes the text the gutter marks compare against.
-  const head = $derived(workspace.branch?.head);
-  const baseRev = $derived(workspace.baseRev);
+  const head = $derived(workspace.git.branch?.head);
+  const baseRev = $derived(workspace.git.baseRev);
   $effect(() => {
     void head;
     void baseRev;

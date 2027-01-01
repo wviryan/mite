@@ -35,8 +35,8 @@
   const change = $derived(
     entry.deleted
       ? "deleted"
-      : (workspace.changes.get(entry.path) ??
-          (entry.is_dir && workspace.changedUnder(entry.path) ? "modified" : undefined)),
+      : (workspace.git.changes.get(entry.path) ??
+          (entry.is_dir && workspace.git.changedUnder(entry.path) ? "modified" : undefined)),
   );
 
   function click(event: MouseEvent) {

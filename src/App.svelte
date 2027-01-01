@@ -21,7 +21,7 @@
   function refreshGit() {
     for (const workspace of workspaces.list) {
       refreshBranch(workspace);
-      workspace.changesStale = true;
+      workspace.git.changesStale = true;
     }
   }
 

@@ -14,10 +14,10 @@
   });
   // A pinned commit that fell off the list is shown by hash.
   const shown = $derived(
-    workspace.selectedBase
-      ? baseLabel(workspace.selectedBase)
-      : workspace.base.kind === "commit"
-        ? workspace.base.hash.slice(0, 7)
+    workspace.git.selectedBase
+      ? baseLabel(workspace.git.selectedBase)
+      : workspace.git.base.kind === "commit"
+        ? workspace.git.base.hash.slice(0, 7)
         : "",
   );
 </script>
@@ -35,13 +35,13 @@
   </button>
   {#if open}
     <FilterPopup
-      items={workspace.commits}
+      items={workspace.git.commits}
       key={(commit) => commit.hash}
       label={baseLabel}
-      chosen={(commit) => commit.hash === workspace.selectedBase?.hash}
+      chosen={(commit) => commit.hash === workspace.git.selectedBase?.hash}
       filter={filterCommits}
       placeholder="Filter commits"
-      onpick={(commit) => workspace.chooseBase(commit)}
+      onpick={(commit) => workspace.git.chooseBase(commit)}
       onclose={() => (open = false)}
     />
   {/if}

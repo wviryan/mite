@@ -1,37 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap } from "svelte/reactivity";
-import type { BaseChoice, BaseCommit, Branch, BranchInfo, Change } from "../git/git";
+import type { Branch } from "../git/git";
+import { GitState } from "../git/git.svelte";
 import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
 import type { Entry } from "../tree/entry";
 import { TreeState } from "../tree/tree.svelte";
 import { Search } from "../search/search.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
-
-/** `read` run one at a time: calls made during a run share one rerun after it. */
-function sharedRuns(read: () => Promise<void>): () => Promise<void> {
-  let run: Promise<void> | null = null;
-  let again = false;
-  const drain = async () => {
-    try {
-      while (again) {
-        again = false;
-        try {
-          await read();
-        } catch (error) {
-          // A queued rerun supersedes the failed read; only the last one's failure is reported.
-          if (!again) throw error;
-        }
-      }
-    } finally {
-      run = null;
-    }
-  };
-  return () => {
-    again = true;
-    run ??= drain();
-    return run;
-  };
-}
 
 /** One open folder with its own editor tabs, terminals, search and sidebar state. */
 export class Workspace {
@@ -40,30 +14,16 @@ export class Workspace {
   readonly terminals = new Terminals();
   readonly search: Search;
   readonly tree: TreeState;
+  readonly git: GitState;
   sidebar = $state<"tree" | "search">("tree");
   showIgnored = $state(true);
-  /** Null outside a git repository or before its first commit. */
-  branch = $state<BranchInfo | null>(null);
-  branches = $state<Branch[]>([]);
-  private branchesCalls = 0;
-  fetching = $state(false);
-  base = $state<BaseChoice>({ kind: "head" });
-  commits = $state<BaseCommit[]>([]);
-  private commitsCalls = 0;
-  /** Committed-text reads per file: a reply overtaken by a later one is dropped. */
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
-  readonly baseCalls = new Map<string, number>();
-  /** The files under the root changed since the diff base; empty outside a git repository or before its first commit. */
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
-  changes = $state<Map<string, Change>>(new Map());
-  /** Set when `changes` may be outdated; the folder's tree rereads them once the folder is focused. */
-  changesStale = $state(true);
   private dirVersions = new SvelteMap<string, number>();
   private rescans = $state(0);
 
   constructor(root: string) {
     this.root = root;
     this.search = new Search(root);
+    this.git = new GitState(root);
     this.tree = new TreeState(this);
   }
 
@@ -93,77 +53,11 @@ export class Workspace {
     else tabs.focus(next);
   }
 
-  /** Rereads the branch label from git, one run at a time. */
-  readonly refreshBranch = sharedRuns(async () => {
-    this.branch = await invoke<BranchInfo | null>("branch_info", { path: this.root });
-  });
-
-  /** Rereads the branches git knows of; a reply overtaken by a later call is dropped. */
-  async refreshBranches() {
-    const call = ++this.branchesCalls;
-    const branches = await invoke<Branch[]>("list_branches", { path: this.root });
-    if (call === this.branchesCalls) this.branches = branches;
-  }
-
-  /** Fetches every remote, then rereads the branches. */
-  async fetchBranches() {
-    this.fetching = true;
-    try {
-      await invoke("fetch_branches", { path: this.root });
-      await this.refreshBranches();
-    } finally {
-      this.fetching = false;
-    }
-  }
-
-  /** Checks out `branch`, a remote one as a new local branch tracking it; git's refusal is thrown. */
-  async switchBranch({ name, remote }: Branch) {
-    await invoke("switch_branch", { path: this.root, name, remote });
-    // A linked worktree's git dir is outside the watcher, so nothing else reports the switch.
-    this.changesStale = true;
-    await Promise.all([this.refreshBranch(), this.refreshBranches()]);
-  }
-
-  /** The revision the tree colors and gutter marks compare against. */
-  get baseRev(): string {
-    return this.base.kind === "commit" ? this.base.hash : "HEAD";
-  }
-
-  /** The listed commit the base stands for: HEAD's leads the list, none for a pick no longer listed. */
-  get selectedBase(): BaseCommit | undefined {
-    const base = this.base;
-    if (base.kind === "commit") return this.commits.find((commit) => commit.hash === base.hash);
-    return this.commits[0];
-  }
-
-  chooseBase({ kind, hash }: BaseCommit) {
-    this.base = kind === "commit" ? { kind, hash } : { kind };
-  }
-
-  /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
-  async refreshCommits() {
-    const call = ++this.commitsCalls;
-    const commits = await invoke<BaseCommit[]>("base_commits", { path: this.root });
-    if (call === this.commitsCalls) this.commits = commits;
-  }
-
-  /** Rereads the changed files from git, one run at a time. */
-  readonly refreshChanges = sharedRuns(async () => {
-    const changes = await invoke<Record<string, Change> | null>("changes", { path: this.root, base: this.baseRev });
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
-    this.changes = new Map(Object.entries(changes ?? {}));
-  });
-
-  /** Whether any changed file lies under the folder `dir`. */
-  changedUnder(dir: string): boolean {
-    return [...this.changes.keys()].some((path) => path.startsWith(`${dir}/`));
-  }
-
   /** The deleted files and folders directly in `dir` that `listed`, its listing on disk, doesn't name. */
   deletedIn(dir: string, listed: Entry[]): Entry[] {
     const onDisk = new Set(listed.map((entry) => entry.name));
     const deleted = new Map<string, Entry>();
-    for (const [path, change] of this.changes) {
+    for (const [path, change] of this.git.changes) {
       if (change !== "deleted" || !path.startsWith(`${dir}/`)) continue;
       const [name, ...below] = path.slice(dir.length + 1).split("/");
       if (onDisk.has(name)) continue;
@@ -215,7 +109,7 @@ export class Workspaces {
   /** Checks out `branch` in `workspace`; one another worktree holds opens that worktree's folder instead. */
   async switchBranch(workspace: Workspace, branch: Branch) {
     if (branch.worktree) this.open(branch.worktree);
-    else await workspace.switchBranch(branch);
+    else await workspace.git.switchBranch(branch);
   }
 
   /** Tabs with unsaved edits across every open folder. */
