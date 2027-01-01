@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -17,11 +17,15 @@ use crate::walk::walker;
 /// A search stops after this many matches.
 const MAX_MATCHES: usize = 5000;
 
-/// Files are searched this many at a time; more threads only wait for each other in the kernel when opening.
-const SEARCH_THREADS: usize = 4;
+/// Files are searched on this many threads; more mostly wait for each other in the kernel when opening, which makes
+/// the search slower.
+const SEARCH_THREADS: usize = 3;
 
-/// The walk may be this many files ahead of the results handed out.
-const FILES_AHEAD: usize = 64;
+/// A thread takes this many files at a time, so the threads rarely have to wake each other.
+const CHUNK: usize = 64;
+
+/// The walk may be this many chunks ahead of the threads.
+const CHUNKS_AHEAD: usize = 2 * SEARCH_THREADS;
 
 /// The running searches by id, each with the flag that cancels it.
 #[derive(Default)]
@@ -139,22 +143,40 @@ fn searcher() -> Searcher {
         .build()
 }
 
-/// A file to search, and where its result goes.
-type Job<'a> = (PathBuf, SyncSender<Option<FileSink<'a>>>);
+/// A chunk of files in walk order, by number.
+type Job = (usize, Vec<PathBuf>);
 
-/// Searches the files that come in until the walk is over. Once the search is cancelled or `over`, the files
-/// still queued are dropped unread.
-fn work<'a>(matcher: &'a RegexMatcher, jobs: &Mutex<Receiver<Job<'a>>>, cancelled: &AtomicBool, over: &AtomicBool) {
+/// A chunk's number and its files that match.
+type Found<'m> = (usize, Vec<(PathBuf, FileSink<'m>)>);
+
+/// Searches the chunks that come in until the walk is over, the search is cancelled or `over`.
+fn work<'m>(
+    matcher: &'m RegexMatcher,
+    jobs: &Mutex<Receiver<Job>>,
+    results: SyncSender<Found<'m>>,
+    cancelled: &AtomicBool,
+    over: &AtomicBool,
+) {
     let mut searcher = searcher();
     loop {
         // Its own statement, so the lock is not held during the search.
         let job = jobs.lock().unwrap().recv();
-        let Ok((path, reply)) = job else { break };
-        if cancelled.load(Ordering::Relaxed) || over.load(Ordering::Relaxed) {
-            continue;
+        let Ok((chunk, paths)) = job else { break };
+        let mut found = Vec::new();
+        for path in paths {
+            if cancelled.load(Ordering::Relaxed) || over.load(Ordering::Relaxed) {
+                return;
+            }
+            if let Some(sink) = search_file(&mut searcher, matcher, &path, MAX_MATCHES)
+                && !sink.lines.is_empty()
+            {
+                found.push((path, sink));
+            }
         }
         // Nobody listens anymore once the search has stopped.
-        let _ = reply.send(search_file(&mut searcher, matcher, &path, MAX_MATCHES));
+        if results.send((chunk, found)).is_err() {
+            break;
+        }
     }
 }
 
@@ -176,49 +198,64 @@ fn find(
         return Ok(summary);
     }
     let matcher = matcher(query, options)?;
-    let (jobs, queued) = sync_channel::<Job>(FILES_AHEAD);
-    let queued = Mutex::new(queued);
+    let (jobs, queued) = sync_channel::<Job>(CHUNKS_AHEAD);
+    let queued = Arc::new(Mutex::new(queued));
     let over = AtomicBool::new(false);
     std::thread::scope(|scope| {
+        let (sender, results) = sync_channel(CHUNKS_AHEAD);
         for _ in 0..SEARCH_THREADS {
-            scope.spawn(|| work(&matcher, &queued, cancelled, &over));
+            let (queued, sender) = (queued.clone(), sender.clone());
+            let (matcher, over) = (&matcher, &over);
+            scope.spawn(move || work(matcher, &queued, sender, cancelled, over));
         }
-        // The results in walk order, however the threads finish.
-        let (order, results) = sync_channel(FILES_AHEAD);
+        // Only the threads hold these now, so the walk and the results end with them.
+        drop((queued, sender));
         scope.spawn(move || {
-            for entry in walker(root).sort_by_file_name(Ord::cmp).build().flatten() {
-                if entry.path_is_symlink() || !entry.path().is_file() {
-                    continue;
-                }
-                let (reply, result) = sync_channel(1);
-                // Fails once the search has stopped, which ends the walk.
-                if order.send((entry.path().to_path_buf(), result)).is_err()
-                    || jobs.send((entry.into_path(), reply)).is_err()
-                {
+            let mut files = walker(root)
+                .sort_by_file_name(Ord::cmp)
+                .build()
+                .flatten()
+                .filter(|entry| !entry.path_is_symlink() && entry.path().is_file())
+                .map(|entry| entry.into_path());
+            for number in 0.. {
+                let chunk: Vec<PathBuf> = files.by_ref().take(CHUNK).collect();
+                // Sending fails once the search has stopped, which ends the walk.
+                if chunk.is_empty() || jobs.send((number, chunk)).is_err() {
                     break;
                 }
             }
         });
-        for (path, result) in results {
-            if cancelled.load(Ordering::Relaxed) || summary.truncated {
-                break;
-            }
-            let Ok(Some(mut sink)) = result.recv() else { continue };
-            let room = MAX_MATCHES - summary.matches;
-            // The threads don't know how much room is left: the file that passes the cap is searched again.
-            if sink.matches > room {
-                let Some(cut) = search_file(&mut searcher(), &matcher, &path, room) else {
-                    continue;
-                };
-                sink = cut;
-            }
-            summary.matches += sink.matches;
-            summary.truncated = sink.truncated;
-            if !sink.lines.is_empty() {
-                on_file(FileMatches {
-                    path: path.to_string_lossy().into_owned(),
-                    lines: sink.lines,
-                });
+        // The chunks that are done before an earlier one.
+        let mut early = BTreeMap::new();
+        let mut wanted = 0;
+        'results: for (chunk, found) in results {
+            early.insert(chunk, found);
+            while let Some(found) = early.remove(&wanted) {
+                wanted += 1;
+                for (path, mut sink) in found {
+                    if cancelled.load(Ordering::Relaxed) {
+                        break 'results;
+                    }
+                    let room = MAX_MATCHES - summary.matches;
+                    // The threads don't know how much room is left: the file that passes the cap is searched again.
+                    if sink.matches > room {
+                        let Some(cut) = search_file(&mut searcher(), &matcher, &path, room) else {
+                            continue;
+                        };
+                        sink = cut;
+                    }
+                    summary.matches += sink.matches;
+                    summary.truncated = sink.truncated;
+                    if !sink.lines.is_empty() {
+                        on_file(FileMatches {
+                            path: path.to_string_lossy().into_owned(),
+                            lines: sink.lines,
+                        });
+                    }
+                    if summary.truncated {
+                        break 'results;
+                    }
+                }
             }
         }
         over.store(true, Ordering::Relaxed);
@@ -554,18 +591,19 @@ mod tests {
 
         for (cancelled, over) in [(true, false), (false, true)] {
             let (jobs, queued) = sync_channel(1);
-            let (reply, result) = sync_channel(1);
-            jobs.send((dir.path().join("a"), reply)).unwrap();
+            let (sender, results) = sync_channel(1);
+            jobs.send((0, vec![dir.path().join("a")])).unwrap();
             drop(jobs);
 
             work(
                 &matcher,
                 &Mutex::new(queued),
+                sender,
                 &AtomicBool::new(cancelled),
                 &AtomicBool::new(over),
             );
 
-            assert!(result.recv().is_err());
+            assert!(results.recv().is_err());
         }
     }
 
