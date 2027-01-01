@@ -35,6 +35,11 @@ Open the DMG and drag `mite.app` to Applications. The app is signed ad-hoc and n
 first launch of a downloaded copy: right-click it and choose Open, or, if macOS says it is damaged, run
 `xattr -dr com.apple.quarantine /Applications/mite.app`.
 
+### Cutting a release
+
+1. On a clean, up-to-date `main`, run `make release X.Y.Z`. It commits the new version on a `release/vX.Y.Z` branch.
+2. Push that branch, open a PR and merge it.
+
 ## Folders and git
 
 Each open folder has its own tree, editor tabs and terminals; switching folders keeps them and the shells keep running.

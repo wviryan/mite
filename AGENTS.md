@@ -24,6 +24,7 @@ the same form and gets a `##` line, which `make help` prints.
 - Benchmarks: `make bench` (report in `.local/bench/report.md`); `make bench baseline` also resets the baseline
   - Real-repo run: `MITE_BENCH_REPO=~/src/rust make bench` on a shallow rust-lang/rust clone (setup in the README)
 - Dev app: `make dev` (`npm run tauri dev`); app bundle: `make build`
+- Release: `make release X.Y.Z` on an up-to-date `main` (README Releases)
 - Dev app smoke run (macOS): the helpers in `scripts/smoke/`, usage at the top of each
 - CI (`.github/workflows/ci.yml`, PRs and pushes to `main`): `make lint` and `make test`, web on Ubuntu, rust on macOS
 
