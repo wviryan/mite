@@ -1,24 +1,28 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { FitAddon } from "@xterm/addon-fit";
+  import { WebLinksAddon } from "@xterm/addon-web-links";
   import { WebglAddon } from "@xterm/addon-webgl";
-  import { Terminal } from "@xterm/xterm";
+  import { type ILink, Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
+  import { findPathLinks, resolvePath, wrappedText } from "./links";
   let {
     cwd,
     active,
     onexit,
     ontitle,
     onring,
+    onopen,
   }: {
     cwd: string;
     active: boolean;
     onexit: () => void;
     ontitle: (title: string) => void;
     onring: () => void;
+    onopen: (path: string, line?: number, column?: number) => void;
   } = $props();
 
   let host: HTMLDivElement;
@@ -57,6 +61,33 @@
     }
   }
 
+  /** Only Cmd+click follows a link; a plain click stays the terminal's. */
+  function openWeb(event: MouseEvent, url: string) {
+    if (event.metaKey) invoke("open_url", { url }).catch(console.error);
+  }
+
+  /** Links the paths that name a file, relative ones from the folder the shell started in. */
+  function linkPaths(term: Terminal) {
+    term.registerLinkProvider({
+      provideLinks(row, provide) {
+        const buffer = term.buffer.active;
+        const { text, cells } = wrappedText((index) => buffer.getLine(index), row - 1);
+        const links = findPathLinks(text).map(async ({ start, end, path, line, column }) => {
+          const file = resolvePath(cwd, path);
+          if (!(await invoke<boolean>("is_file", { path: file }))) return;
+          const from = cells[start];
+          const to = cells[end - 1];
+          return {
+            text: text.slice(start, end),
+            range: { start: { x: from.x, y: from.y }, end: { x: to.x + to.width - 1, y: to.y } },
+            activate: (event: MouseEvent) => event.metaKey && onopen(file, line, column),
+          } satisfies ILink;
+        });
+        void Promise.all(links).then((found) => provide(found.filter((link) => link !== undefined)));
+      },
+    });
+  }
+
   /** Shift+Enter sends ESC+CR, which Claude Code and zsh read as a newline instead of submit. */
   function shiftEnterAsNewline(term: Terminal, send: (data: string) => void) {
     term.attachCustomKeyEventHandler((event) => {
@@ -89,6 +120,8 @@
       fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
+      // Links a program marks itself (OSC 8).
+      linkHandler: { activate: openWeb },
       theme: {
         ...ansi,
         background: color("--bg"),
@@ -98,6 +131,8 @@
       },
     });
     terminal.loadAddon(fit);
+    terminal.loadAddon(new WebLinksAddon(openWeb));
+    linkPaths(terminal);
     terminal.open(host);
     useWebgl(terminal);
     fit.fit();

@@ -91,8 +91,8 @@ $effect.root(() => {
 });
 
 /** Opens `path` in an editor tab of `workspace`, or focuses its tab when it is already open there; with a
- *  1-based `line`, the cursor goes there. A `preview` tab is replaced by the next one. */
-export async function openFile(workspace: Workspace, path: string, line?: number, preview = false) {
+ *  1-based `line` (and `column`), the cursor goes there. A `preview` tab is replaced by the next one. */
+export async function openFile(workspace: Workspace, path: string, line?: number, preview = false, column?: number) {
   screen.shown = false;
   const { tabs } = workspace;
   // The file is back since its committed text was opened: the tab gives way to the file itself.
@@ -100,8 +100,14 @@ export async function openFile(workspace: Workspace, path: string, line?: number
   if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
   if (!tabs.focus(path)) await load(workspace, path, deleted, preview, ++tabs.picks);
   else if (!preview) tabs.keep(path);
-  if (line) tabs.reveal(path, line);
+  if (line) tabs.reveal(path, line, column);
 }
+
+const inFolder = (workspace: Workspace, path: string) => path.startsWith(`${workspace.root}/`);
+
+/** `path` as dialogs name it: from the folder, or whole when it lies outside. */
+const nameIn = (workspace: Workspace, path: string) =>
+  inFolder(workspace, path) ? path.slice(workspace.root.length + 1) : path;
 
 /** Opening a file above this asks first: the editor gets slow enough to seem frozen. */
 const LARGE_FILE = 10 * 1024 * 1024;
@@ -130,7 +136,7 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
 async function confirmSize(workspace: Workspace, path: string): Promise<boolean> {
   const size = await invoke<number>("file_size", { path });
   if (size <= LARGE_FILE) return true;
-  const name = path.slice(workspace.root.length + 1);
+  const name = nameIn(workspace, path);
   return invoke<boolean>("ask_large", { name, megabytes: Math.round(size / 1024 / 1024) });
 }
 
@@ -147,6 +153,8 @@ export async function refreshBases(workspace: Workspace) {
 }
 
 async function loadBase(workspace: Workspace, path: string) {
+  // A file outside the folder has no diff base here.
+  if (!inFolder(workspace, path)) return;
   const call = (workspace.baseCalls.get(path) ?? 0) + 1;
   workspace.baseCalls.set(path, call);
   try {
@@ -275,8 +283,8 @@ async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
   const severalFolders = new Set(unsaved.map(({ workspace }) => workspace)).size > 1;
   const names = unsaved.map(({ workspace, tab }) => {
     const folder = workspace.root.slice(workspace.root.lastIndexOf("/") + 1);
-    const relative = tab.path.slice(workspace.root.length + 1);
-    return severalFolders ? `${folder}/${relative}` : relative;
+    const relative = nameIn(workspace, tab.path);
+    return severalFolders && inFolder(workspace, tab.path) ? `${folder}/${relative}` : relative;
   });
   const choice = await invoke<"save" | "discard" | "cancel">("ask_unsaved", { names });
   if (choice !== "save") return choice === "discard";
@@ -293,7 +301,7 @@ let writes: Promise<unknown> = Promise.resolve();
 
 /** Writes the tab's text to its file; a stale tab asks first, calling it `name`. False when the overwrite was
  *  refused. */
-async function save(workspace: Workspace, tab: Tab, name = tab.path.slice(workspace.root.length + 1)) {
+async function save(workspace: Workspace, tab: Tab, name = nameIn(workspace, tab.path)) {
   if (tab.stale && !(await invoke<boolean>("ask_overwrite", { name }))) return false;
   const { path } = tab;
   const doc = tab.state.doc;

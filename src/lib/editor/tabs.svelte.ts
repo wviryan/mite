@@ -97,10 +97,13 @@ export class Tabs {
     }
   }
 
-  /** Moves the cursor of the tab for `path` to the start of the 1-based `line`, or of the last line if it is gone. */
-  reveal(path: string, line: number) {
+  /** Moves the cursor of the tab for `path` to the 1-based `line` and `column`, clamped to the last line and the
+   *  line's end. */
+  reveal(path: string, line: number, column = 1) {
     const doc = this.find(path)?.state.doc;
-    if (doc) this.moveCursor(path, doc.line(Math.min(line, doc.lines)).from);
+    if (!doc) return;
+    const { from, to } = doc.line(Math.max(1, Math.min(line, doc.lines)));
+    this.moveCursor(path, Math.min(from + Math.max(column - 1, 0), to));
   }
 
   /** Moves the cursor of the tab for `path` to `offset`, or to the end of its text when that is shorter. */
