@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { Channel } from "@tauri-apps/api/core";
   import { FitAddon } from "@xterm/addon-fit";
   import { SearchAddon } from "@xterm/addon-search";
   import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -9,6 +9,7 @@
   import { tick, untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
+  import { isFile, openUrl, ptyKill, ptyResize, ptySpawn, ptyWrite } from "./api";
   import FindBar from "./FindBar.svelte";
   import { keySequence } from "./keys";
   import { findPathLinks, resolvePath, wrappedText } from "./links";
@@ -70,7 +71,7 @@
 
   /** Only Cmd+click follows a link; a plain click stays the terminal's. */
   function openWeb(event: MouseEvent, url: string) {
-    if (event.metaKey) invoke("open_url", { url }).catch(console.error);
+    if (event.metaKey) openUrl(url).catch(console.error);
   }
 
   /** Links the paths that name a file, relative ones from the folder the shell started in. */
@@ -81,7 +82,7 @@
         const { text, cells } = wrappedText((index) => buffer.getLine(index), row - 1);
         const links = findPathLinks(text).map(async ({ start, end, path, line, column }) => {
           const file = resolvePath(cwd, path);
-          if (!(await invoke<boolean>("is_file", { path: file }))) return;
+          if (!(await isFile(file))) return;
           const from = cells[start];
           const to = cells[end - 1];
           return {
@@ -152,7 +153,7 @@
     // The backend forgets an exited shell, so nothing more is sent to it.
     let exited = false;
     const running = () => id !== undefined && !exited;
-    const send = (data: string) => running() && invoke("pty_write", { id, data });
+    const send = (data: string) => running() && ptyWrite(id!, data);
     // Output and, after it, the exit code share one channel, which delivers in the order sent.
     const onData = new Channel<ArrayBuffer | { exit: number }>();
     onData.onmessage = (message) => {
@@ -164,12 +165,12 @@
     sendOwnKeys(terminal, send);
     reportSignals(terminal);
     terminal.onData(send);
-    terminal.onResize(({ cols, rows }) => running() && invoke("pty_resize", { id, cols, rows }));
+    terminal.onResize(({ cols, rows }) => running() && ptyResize(id!, cols, rows));
 
-    invoke<number>("pty_spawn", { cwd, cols: terminal.cols, rows: terminal.rows, onData })
+    ptySpawn(cwd, terminal.cols, terminal.rows, onData)
       .then((spawned) => {
         id = spawned;
-        if (closed) invoke("pty_kill", { id });
+        if (closed) ptyKill(id);
       })
       .catch((error) => terminal.write(`\r\n${error}\r\n`));
 
@@ -180,7 +181,7 @@
     return () => {
       closed = true;
       resizes.disconnect();
-      if (id !== undefined) invoke("pty_kill", { id });
+      if (id !== undefined) ptyKill(id);
       terminal.dispose();
     };
   });

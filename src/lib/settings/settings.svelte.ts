@@ -1,7 +1,9 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
 import { loadKeymap, recording, shortcuts } from "../keys/bindings.svelte";
 import { register } from "../keys/commands";
 import { defaultKeymap } from "../keys/keymap";
+import { unwatch, watch } from "../workspace/api";
+import * as api from "./api";
 
 export type Setting = keyof typeof defaults;
 export type NumberSetting = Exclude<Setting, "code.font">;
@@ -48,7 +50,7 @@ const expected = (key: Setting) =>
 
 export async function loadSettings() {
   try {
-    const overrides = await invoke<Record<string, unknown>>("load_settings");
+    const overrides = await api.loadSettings();
     const loaded = { ...defaults };
     const errors: string[] = [];
     for (const key of Object.keys(defaults) as Setting[]) {
@@ -69,7 +71,7 @@ export async function loadSettings() {
 export async function setSetting(key: Setting, value: number | string): Promise<boolean> {
   if (!accepts(key, value)) return false;
   if (value === defaults[key]) await resetOverride("settings", key);
-  else await write("set_override", { file: "settings", key, value });
+  else await write(api.setOverride("settings", key, value));
   return true;
 }
 
@@ -87,17 +89,17 @@ export async function setShortcut(command: string, chord: string) {
 async function writeShortcut(command: string, chord: string, pass: boolean) {
   const file = "keybindings";
   if (!pass && chord === defaultKeymap[command]) await resetOverride(file, command);
-  else await write("set_override", { file, key: command, value: pass ? { chord, passToTerminal: true } : chord });
+  else await write(api.setOverride(file, command, pass ? { chord, passToTerminal: true } : chord));
 }
 
 export async function resetOverride(file: "settings" | "keybindings", key: string) {
-  await write("reset_override", { file, key });
+  await write(api.resetOverride(file, key));
 }
 
 // The config watcher reloads what was written, so the screen and the app follow the files.
-async function write(command: string, args: Record<string, unknown>) {
+async function write(writing: Promise<void>) {
   try {
-    await invoke(command, args);
+    await writing;
     screen.error = "";
   } catch (error) {
     screen.error = String(error);
@@ -121,16 +123,16 @@ export function endRecording() {
 
 /** Reloads settings and shortcuts when their files change, so hand edits apply without a restart. */
 export async function watchConfig() {
-  const path = await invoke<string>("config_dir");
+  const path = await api.configDir();
   // Watcher ids by link target: a symlinked file is edited at its target, usually outside the config dir.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   const targets = new Map<string, number>();
   const watchTargets = async () => {
-    const found = await invoke<string[]>("config_targets");
+    const found = await api.configTargets();
     for (const [target, id] of targets) {
       if (found.includes(target)) continue;
       targets.delete(target);
-      await invoke("unwatch", { id });
+      await unwatch(id);
     }
     for (const target of found) {
       if (targets.has(target)) continue;
@@ -158,5 +160,5 @@ async function reloadOnChange(path: string, files: string[], shallow: boolean, a
     if (recording.active) missedChange = true;
     else reload();
   };
-  return invoke<number>("watch", { path, shallow, onChange });
+  return watch(path, onChange, shallow);
 }

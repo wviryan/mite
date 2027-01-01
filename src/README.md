@@ -31,7 +31,7 @@ helpers below them:
 ## IPC
 
 - `<area>/api.ts` holds typed wrappers and is the only place that calls `invoke`. A function is the camelCase of its
-  Rust command (`readFile` for `read_file`), and the Rust return types are declared there. **(pending)**
+  Rust command (`readFile` for `read_file`), and the Rust return types are declared there.
 
 ## State
 

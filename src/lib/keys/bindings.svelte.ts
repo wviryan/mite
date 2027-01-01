@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as api from "./api";
 import { runCommand } from "./commands";
 import {
   chordOf,
@@ -7,7 +7,6 @@ import {
   defaultKeymap,
   goesToMiteFromTerminal,
   type Keymap,
-  type Override,
   withOverrides,
 } from "./keymap";
 
@@ -29,7 +28,7 @@ export const recording = $state({ active: false });
 
 export async function loadKeymap() {
   try {
-    const overrides = await invoke<Record<string, Override>>("load_keymap");
+    const overrides = await api.loadKeymap();
     const loaded = withOverrides(defaultKeymap, overrides);
     shortcuts.keymap = loaded.keymap;
     shortcuts.passToTerminal = loaded.passToTerminal;

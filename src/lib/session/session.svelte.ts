@@ -1,6 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
 import { editorStatus, openFile } from "../editor/files.svelte";
 import { type Workspaces, workspaces as openFolders } from "../workspace/workspaces.svelte";
+import { loadSession, saveSession } from "./api";
 
 /** What is open, as `session.rs` stores it; `cursor` is an offset in the editor's text. */
 export type Session = {
@@ -56,7 +56,7 @@ let pending: ReturnType<typeof setTimeout> | undefined;
  *  saving still started. Nothing is saved before, so a half-restored session never replaces the stored one. */
 export async function startSession() {
   try {
-    const session = await invoke<Session | null>("load_session");
+    const session = await loadSession();
     if (session) await restore(openFolders, session);
   } finally {
     saving = true;
@@ -79,7 +79,7 @@ export async function saveNow() {
 
 async function save(session: Session) {
   try {
-    await invoke("save_session", { session });
+    await saveSession(session);
   } catch (error) {
     editorStatus.error = String(error);
   }
