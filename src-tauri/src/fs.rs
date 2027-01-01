@@ -156,12 +156,12 @@ pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), Error> {
 /// Creates an empty file, refusing to replace an existing one.
 #[tauri::command(async)]
 pub fn create_file(path: &Path) -> Result<(), Error> {
-    Ok(File::create_new(path).map(drop)?)
+    File::create_new(path).map(drop).map_err(|e| Error::path(path, e))
 }
 
 #[tauri::command(async)]
 pub fn create_dir(path: &Path) -> Result<(), Error> {
-    Ok(std::fs::create_dir(path)?)
+    std::fs::create_dir(path).map_err(|e| Error::path(path, e))
 }
 
 /// Renames or moves `from` to `to`, refusing to replace anything already there.
@@ -171,13 +171,13 @@ pub fn rename_path(from: &Path, to: &Path) -> Result<(), Error> {
         return Err(Error::Message("cannot move a folder into itself".into()));
     }
     if let Ok(target) = to.symlink_metadata() {
-        let source = from.symlink_metadata()?;
+        let source = from.symlink_metadata().map_err(|e| Error::path(from, e))?;
         // On a case-insensitive disk, a case-only rename finds `from` itself at `to`.
         if (source.dev(), source.ino()) != (target.dev(), target.ino()) {
             return Err(Error::Message(format!("{} already exists", to.display())));
         }
     }
-    Ok(std::fs::rename(from, to)?)
+    std::fs::rename(from, to).map_err(|e| Error::path(from, e))
 }
 
 #[tauri::command(async)]
@@ -318,6 +318,21 @@ pub(crate) mod tests {
 
         assert!(named(list_dir(&path).err().unwrap()));
         assert!(named(write_file(&path, "").unwrap_err()));
+    }
+
+    #[test]
+    fn create_and_rename_errors_name_the_path() {
+        let dir = folder(&[("a/x", "")]);
+        let (taken, gone) = (dir.path().join("a"), dir.path().join("gone"));
+        let named = |result: Result<(), Error>, path: &Path| {
+            let error = result.unwrap_err().to_string();
+            assert!(error.starts_with(&format!("{}: ", path.display())), "{error}");
+        };
+
+        named(create_file(&taken), &taken);
+        named(create_dir(&taken), &taken);
+        named(rename_path(&gone, &dir.path().join("b")), &gone);
+        named(rename_path(&gone, &taken), &gone);
     }
 
     #[test]
