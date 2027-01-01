@@ -28,8 +28,10 @@
     aria-haspopup="dialog"
     aria-expanded={open}
     onmousedown={(event) => event.preventDefault()}
-    onclick={() => (open = true)}>{shown}</button
+    onclick={() => (open = true)}
   >
+    {shown}
+  </button>
   {#if open}
     <FilterPopup
       items={workspace.commits}

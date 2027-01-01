@@ -31,7 +31,9 @@ const darkTheme = EditorView.theme(
     ".cm-content": { color: "var(--code-text)", caretColor: "var(--accent)" },
     ".cm-cursor": { borderLeftColor: "var(--accent)" },
     // The long selector outranks CodeMirror's own color for the focused editor.
-    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { background: "var(--text-selection)" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+      background: "var(--text-selection)",
+    },
     ".cm-searchMatch": { backgroundColor: "transparent", outline: "1px solid var(--find-match)" },
     ".cm-searchMatch-selected": { backgroundColor: "var(--find-current)", outlineColor: "var(--find-current-outline)" },
     ".cm-selectionMatch": { backgroundColor: "var(--faint-match)" },

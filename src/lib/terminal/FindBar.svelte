@@ -90,8 +90,10 @@
         onclick={() => {
           flip();
           find();
-        }}>{label}</button
+        }}
       >
+        {label}
+      </button>
     {/snippet}
     {@render toggle("Match case", "Aa", caseSensitive, () => (caseSensitive = !caseSensitive))}
     {@render toggle("Regular expression", ".*", regex, () => (regex = !regex))}

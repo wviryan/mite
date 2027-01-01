@@ -86,7 +86,11 @@ export class Search {
           continue;
         }
         const text = tab.state.doc.toString();
-        const replaced = await invoke<{ text: string; count: number }>("replace_in_text", { text, ...ran, replacement });
+        const replaced = await invoke<{ text: string; count: number }>("replace_in_text", {
+          text,
+          ...ran,
+          replacement,
+        });
         if (replaced.count) tabs.edit(path, replaced.text);
       }
       if (closed.length) await invoke("replace_in_files", { paths: closed, ...ran, replacement });

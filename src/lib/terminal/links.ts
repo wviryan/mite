@@ -11,7 +11,13 @@ export function findPathLinks(text: string): PathLink[] {
     if (!path) continue;
     const start = match.index;
     const end = start + (line ? whole.length : path.length);
-    links.push({ start, end, path, line: line ? Number(line) : undefined, column: column ? Number(column) : undefined });
+    links.push({
+      start,
+      end,
+      path,
+      line: line ? Number(line) : undefined,
+      column: column ? Number(column) : undefined,
+    });
   }
   return links;
 }

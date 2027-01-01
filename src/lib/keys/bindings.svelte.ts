@@ -33,7 +33,9 @@ export async function loadKeymap() {
     shortcuts.keymap = loaded.keymap;
     shortcuts.passToTerminal = loaded.passToTerminal;
     shortcuts.overridden = Object.keys(overrides);
-    const clashes = conflicts(shortcuts.keymap).map(({ chord, commands }) => `${chord} is bound to ${commands.join(" and ")}`);
+    const clashes = conflicts(shortcuts.keymap).map(
+      ({ chord, commands }) => `${chord} is bound to ${commands.join(" and ")}`,
+    );
     keymapStatus.error = [...loaded.errors, ...clashes].join("; ");
   } catch (error) {
     keymapStatus.error = String(error);

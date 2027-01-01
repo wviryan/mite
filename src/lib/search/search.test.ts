@@ -10,7 +10,8 @@ vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {
     onmessage = (_: unknown) => {};
   },
-  invoke: (command: string, args: unknown) => new Promise((resolve, reject) => calls.push({ command, args, resolve, reject })),
+  invoke: (command: string, args: unknown) =>
+    new Promise((resolve, reject) => calls.push({ command, args, resolve, reject })),
 }));
 
 beforeEach(() => void (calls.length = 0));
@@ -118,7 +119,12 @@ test("a failed replace stays shown after the search reruns", async () => {
 });
 
 test("a line splits at its matches' byte offsets, clipped to start near the first one", () => {
-  expect(segments("é a.b a.b", [[3, 6], [7, 10]])).toEqual([
+  expect(
+    segments("é a.b a.b", [
+      [3, 6],
+      [7, 10],
+    ]),
+  ).toEqual([
     { text: "é ", match: false },
     { text: "a.b", match: true },
     { text: " ", match: false },

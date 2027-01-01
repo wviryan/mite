@@ -16,7 +16,15 @@
   {#each sources as { status, label }}
     {#if status.error}
       <div class="toast" role="alert">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+        >
           <path d="M8 2 1.5 13.5h13ZM8 6.5v3M8 11.5v.5" />
         </svg>
         <span>{label}{status.error}</span>

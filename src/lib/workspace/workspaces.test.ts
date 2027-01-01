@@ -118,10 +118,7 @@ test("calls made while the branch is read share one rerun, whose reply the label
 });
 
 test("a call made during a branch read that fails still rereads the label", async () => {
-  vi.mocked(invoke)
-    .mockReset()
-    .mockRejectedValueOnce("locked")
-    .mockResolvedValue({ branch: "new", head: "bbb2222" });
+  vi.mocked(invoke).mockReset().mockRejectedValueOnce("locked").mockResolvedValue({ branch: "new", head: "bbb2222" });
   const workspace = new Workspace("/a");
 
   await Promise.all([workspace.refreshBranch(), workspace.refreshBranch()]);
@@ -135,7 +132,11 @@ test("a folder holds changes when a changed file lies anywhere under it", () => 
   workspace.changes = new Map([["/a/sub/deep/f", "modified"]]);
 
   expect(["/a", "/a/sub", "/a/sub/deep"].map((dir) => workspace.changedUnder(dir))).toEqual([true, true, true]);
-  expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => workspace.changedUnder(dir))).toEqual([false, false, false]);
+  expect(["/a/su", "/a/sub/deep/f", "/a/other"].map((dir) => workspace.changedUnder(dir))).toEqual([
+    false,
+    false,
+    false,
+  ]);
 });
 
 test("lists the deleted files and folders of a folder once each, unless the name is on disk", () => {
@@ -213,7 +214,12 @@ test("names a base commit without a subject by its short hash", () => {
 });
 
 test("filters the base commits by subject word or hash prefix; an empty query keeps all", () => {
-  const commit = (hash: string, subject: string) => ({ hash, short: hash.slice(0, 7), subject, kind: "commit" as const });
+  const commit = (hash: string, subject: string) => ({
+    hash,
+    short: hash.slice(0, 7),
+    subject,
+    kind: "commit" as const,
+  });
   const commits = [commit("abc1234def", "Add toasts"), commit("9f8e7d6c5b", "Fix the Gear size")];
   const subjects = (query: string) => filterCommits(commits, query).map((c) => c.subject);
 

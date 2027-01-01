@@ -10,7 +10,11 @@ import {
   withOverrides,
 } from "./keymap";
 
-const key = (code: string, key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
+const key = (
+  code: string,
+  key: string,
+  mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {},
+) => ({
   code,
   key,
   metaKey: false,

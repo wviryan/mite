@@ -148,7 +148,9 @@
                 {/if}
               </button>
               {#if taken.command === command}
-                <p>{taken.chord} is bound to {commandNames[holderOf(shortcuts.keymap, command, taken.chord)!]}: replace?</p>
+                <p>
+                  {taken.chord} is bound to {commandNames[holderOf(shortcuts.keymap, command, taken.chord)!]}: replace?
+                </p>
                 <button onclick={() => save(command, taken.chord)}>Replace</button>
                 <button onclick={() => (taken = { command: "", chord: "" })}>Cancel</button>
               {/if}

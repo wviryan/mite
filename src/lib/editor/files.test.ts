@@ -297,41 +297,44 @@ test("a save waits for the one before it, so two writes never mix in the file", 
   await vi.waitFor(() => expect(workspace.tabs.active!.saved?.toString()).toBe("two"));
 });
 
-test.each(["starts before", "starts during"])("a reload never takes text from a save that %s its read", async (order) => {
-  workspaces.open(`/r ${order}`);
-  const workspace = workspaces.active!;
-  const path = `${workspace.root}/x`;
-  workspace.tabs.open(path, EditorState.create({ doc: "old" }));
-  workspace.tabs.markSaved(path, workspace.tabs.active!.state.doc);
-  workspace.tabs.edit(path, "new");
-  let disk = "old";
-  let finishWrite = () => {};
-  const commands: string[] = [];
-  const save = () => runCommand("file.save");
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    commands.push(command);
-    if (command === "write_file") {
-      // A write truncates the file before it fills it again.
-      disk = "";
-      await new Promise<void>((resolve) => (finishWrite = resolve));
-      disk = "new";
-    }
-    if (command === "read_file") {
-      if (order === "starts during" && !commands.includes("write_file")) save();
-      await Promise.resolve();
-      return disk;
-    }
-  });
+test.each(["starts before", "starts during"])(
+  "a reload never takes text from a save that %s its read",
+  async (order) => {
+    workspaces.open(`/r ${order}`);
+    const workspace = workspaces.active!;
+    const path = `${workspace.root}/x`;
+    workspace.tabs.open(path, EditorState.create({ doc: "old" }));
+    workspace.tabs.markSaved(path, workspace.tabs.active!.state.doc);
+    workspace.tabs.edit(path, "new");
+    let disk = "old";
+    let finishWrite = () => {};
+    const commands: string[] = [];
+    const save = () => runCommand("file.save");
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      commands.push(command);
+      if (command === "write_file") {
+        // A write truncates the file before it fills it again.
+        disk = "";
+        await new Promise<void>((resolve) => (finishWrite = resolve));
+        disk = "new";
+      }
+      if (command === "read_file") {
+        if (order === "starts during" && !commands.includes("write_file")) save();
+        await Promise.resolve();
+        return disk;
+      }
+    });
 
-  if (order === "starts before") save();
-  reloadChanged(workspace, [path]);
-  await new Promise((resolve) => setTimeout(resolve));
-  finishWrite();
-  await new Promise((resolve) => setTimeout(resolve));
+    if (order === "starts before") save();
+    reloadChanged(workspace, [path]);
+    await new Promise((resolve) => setTimeout(resolve));
+    finishWrite();
+    await new Promise((resolve) => setTimeout(resolve));
 
-  expect(commands).not.toContain("ask_reload");
-  expect(workspace.tabs.active!.saved?.toString()).toBe("new");
-});
+    expect(commands).not.toContain("ask_reload");
+    expect(workspace.tabs.active!.saved?.toString()).toBe("new");
+  },
+);
 
 test("gutter marks ignore a committed text that arrives after a newer one", async () => {
   const workspace = new Workspace("/g");

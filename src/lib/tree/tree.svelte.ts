@@ -142,8 +142,7 @@ export class TreeState {
   /** The selected rows' paths, one per line; `relative` ones start at the root, which itself is ".". */
   selectedPaths(relative: boolean): string {
     const prefix = `${this.root.path}/`;
-    const shown = (path: string) =>
-      !relative ? path : path === this.root.path ? "." : path.slice(prefix.length);
+    const shown = (path: string) => (!relative ? path : path === this.root.path ? "." : path.slice(prefix.length));
     return this.selectedRows()
       .map((row) => shown(row.path))
       .join("\n");

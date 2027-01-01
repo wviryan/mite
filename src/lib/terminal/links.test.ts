@@ -36,8 +36,24 @@ test("a wrapped line reads as one, each character keeping its cell", () => {
     getCell: (x: number) => ({ getChars: () => cells[x][0], getWidth: () => cells[x][1] }),
   });
   const rows = [
-    row([["a", 1], ["", 1], ["界", 2], ["", 0]], false),
-    row([["b", 1], [".", 1], ["t", 1], ["s", 1]], true),
+    row(
+      [
+        ["a", 1],
+        ["", 1],
+        ["界", 2],
+        ["", 0],
+      ],
+      false,
+    ),
+    row(
+      [
+        ["b", 1],
+        [".", 1],
+        ["t", 1],
+        ["s", 1],
+      ],
+      true,
+    ),
   ];
 
   const { text, cells } = wrappedText((y) => rows[y], 1);

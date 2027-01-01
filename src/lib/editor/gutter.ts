@@ -55,7 +55,13 @@ export function markedLines(state: EditorView["state"]): [number, Kind][] {
   return lines;
 }
 
-const triangle = { content: '""', position: "absolute", left: "0", border: "4px solid transparent", borderLeftColor: "var(--error)" };
+const triangle = {
+  content: '""',
+  position: "absolute",
+  left: "0",
+  border: "4px solid transparent",
+  borderLeftColor: "var(--error)",
+};
 
 /** A bar beside added and changed lines and a triangle where lines were deleted. */
 export const diffGutter = [

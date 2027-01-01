@@ -14,7 +14,11 @@ test("letters in a row beat scattered ones", () => {
 });
 
 test("a name typed with its extension's first letter beats a shorter look-alike", () => {
-  const paths = ["src/lib/editor/TabBar.svelte", "src/lib/terminal/TerminalTabs.svelte", "src/lib/editor/tabs.svelte.ts"];
+  const paths = [
+    "src/lib/editor/TabBar.svelte",
+    "src/lib/terminal/TerminalTabs.svelte",
+    "src/lib/editor/tabs.svelte.ts",
+  ];
 
   expect(rank("tabsv", paths)[0]).toBe("src/lib/editor/tabs.svelte.ts");
 });

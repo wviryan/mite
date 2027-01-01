@@ -1,6 +1,13 @@
 import { closeBrackets, autocompletion, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { history, defaultKeymap } from "@codemirror/commands";
-import { bracketMatching, defaultHighlightStyle, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting } from "@codemirror/language";
+import {
+  bracketMatching,
+  defaultHighlightStyle,
+  foldGutter,
+  foldKeymap,
+  indentOnInput,
+  syntaxHighlighting,
+} from "@codemirror/language";
 import { lintKeymap } from "@codemirror/lint";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
@@ -25,7 +32,9 @@ export const editorSetup = [
   highlightSpecialChars(),
   // The page has one native undo stack, so undo in an empty field or the terminal reaches back into the editor: refuse
   // it there. Listed before history(), which would apply it.
-  EditorView.domEventHandlers({ beforeinput: (event, view) => !view.hasFocus && event.inputType.startsWith("history") }),
+  EditorView.domEventHandlers({
+    beforeinput: (event, view) => !view.hasFocus && event.inputType.startsWith("history"),
+  }),
   history(),
   foldGutter(),
   drawSelection(),
@@ -41,5 +50,12 @@ export const editorSetup = [
   highlightActiveLine(),
   highlightSelectionMatches(),
   search({ top: false, createPanel: findPanel }),
-  keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...foldKeymap, ...completionKeymap, ...lintKeymap]),
+  keymap.of([
+    ...closeBracketsKeymap,
+    ...defaultKeymap,
+    ...searchKeymap,
+    ...foldKeymap,
+    ...completionKeymap,
+    ...lintKeymap,
+  ]),
 ];

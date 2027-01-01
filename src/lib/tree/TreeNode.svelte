@@ -23,7 +23,9 @@
   const renaming = $derived(workspace.tree.renaming === entry.path);
 
   /** A drag over this folder's row, or over a file directly in it. */
-  const dropping = $derived(entry.is_dir && drag.current?.workspace === workspace && drag.current.target === entry.path);
+  const dropping = $derived(
+    entry.is_dir && drag.current?.workspace === workspace && drag.current.target === entry.path,
+  );
 
   const isCursor = $derived(workspace.tree.cursor === entry.path);
   $effect(() => {

@@ -6,13 +6,7 @@
   import { initialRoot } from "./lib/root";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
   import { startSession } from "./lib/session/session.svelte";
-  import {
-    fontStack,
-    loadSettings,
-    screen,
-    settings,
-    watchConfig,
-  } from "./lib/settings/settings.svelte";
+  import { fontStack, loadSettings, screen, settings, watchConfig } from "./lib/settings/settings.svelte";
   import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
