@@ -5,11 +5,13 @@
 MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
 CARGO_TOML := --manifest-path src-tauri/Cargo.toml
 
-VERBS := all setup lint test dev build bench help
+VERBS := all setup lint test dev build bench release help
 SELECTED := $(filter web rust,$(MAKECMDGOALS))
 AREAS := $(or $(SELECTED),web rust)
 # The one area asked for, else `app`: dev and build treat both as the whole app.
 APP := $(or $(if $(word 2,$(SELECTED)),,$(SELECTED)),app)
+# release takes its version as a goal word.
+VERSION := $(filter-out $(VERBS) web rust baseline,$(MAKECMDGOALS))
 empty :=
 space := $(empty) $(empty)
 comma := ,
@@ -100,6 +102,9 @@ bench.report: ## compare with the baseline
 bench.baseline: ## compare, then save as the baseline
 	node scripts/bench/report.js --baseline
 
+release: ## bump the version on a release/vX.Y.Z branch (make release X.Y.Z)
+	@scripts/make/release.sh $(VERSION)
+
 help: ## list the verbs and areas
 	@echo "make <verb> [web|rust]   no area means both"
 	@awk -F ':.*## ' '/^[a-z]+([.](web|rust))?:.*## /{sub(/[.]/, " ", $$1); printf "  %-12s %s\n", $$1, $$2}' Makefile
@@ -111,3 +116,9 @@ baseline: ## with bench: save this run as the baseline
 # Area words do nothing by themselves; without a verb they show the help.
 web rust baseline: $(if $(filter $(VERBS),$(MAKECMDGOALS)),,help)
 	@:
+
+# The version word does nothing by itself; only with release, so a mistyped verb still fails.
+ifneq ($(filter release,$(MAKECMDGOALS)),)
+$(VERSION):
+	@:
+endif
