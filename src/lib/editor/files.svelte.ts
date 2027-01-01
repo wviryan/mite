@@ -63,8 +63,9 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
   await report(async () => {
     if (!deleted && !(await confirmSize(workspace, path))) return;
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
-    const text = deleted ? committedText(workspace, path) : readFile(path);
-    const [doc, language] = await Promise.all([text, languageFor(path)?.load()]);
+    const doc = await (deleted ? committedText(workspace, path) : readFile(path));
+    // A `#!` line fits well within the start of the text.
+    const language = await languageFor(path, doc.slice(0, 200))?.load();
     // Overtaken by a later pick: a preview is dropped, a kept tab is added without taking the focus.
     const overtaken = pick !== workspace.tabs.picks;
     if (preview && overtaken) return;

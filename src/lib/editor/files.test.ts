@@ -1,4 +1,4 @@
-import { indentUnit } from "@codemirror/language";
+import { indentUnit, language } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
 import { flushSync } from "svelte";
@@ -534,4 +534,12 @@ test("saving a file outside the folder asks first only when it changed on disk",
   workspace.tabs.edit("/elsewhere/x", "more");
   await save();
   expect([asked.length, disk]).toEqual([2, "more"]);
+});
+
+test("a script without an extension is highlighted by its #! line", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockImplementation(async (command) => (command === "read_file" ? "#!/bin/sh\necho\n" : null));
+
+  await openFile(workspace, "/a/gradlew");
+  expect(workspace.tabs.active!.state.facet(language)?.name).toBe("shell");
 });
