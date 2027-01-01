@@ -53,6 +53,7 @@ Esc closes.
   or double-clicking its tab, keeps it.
 - After a click in the tree, the arrow keys move through it: Left and Right close and open folders (Left also goes
   to the parent), Shift+Up and Shift+Down extend the selection, and Space or Cmd+Down opens the row.
+- The button above the tree closes all open folders.
 - Files ignored by git are dimmed in the tree; **Cmd+Shift+.** hides or shows them. Cmd+P never lists them.
 - Double-click a file or folder, or press **Enter** on it in the tree, to rename it. Enter or a click elsewhere
   keeps the new name, Esc cancels. Open tabs follow, and an existing name is never overwritten.

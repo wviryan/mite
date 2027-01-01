@@ -46,6 +46,11 @@ export class Tree {
     for (const open of this.open) if (open === path || open.startsWith(`${path}/`)) this.open.delete(open);
   }
 
+  /** Closes every folder; the root stays open. */
+  collapseAll() {
+    for (const open of this.open) if (open !== this.root.path) this.open.delete(open);
+  }
+
   /** Keeps open folders, the selection and the cursor on the file or folder `from`, now renamed to `to`. */
   renamed(from: string, to: string) {
     for (const paths of [this.open, this.selected]) {

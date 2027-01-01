@@ -141,6 +141,18 @@ test("expand opens a closed folder; collapse closes it, then goes to the parent"
   expect(selected(w)).toEqual(["/a"]);
 });
 
+test("collapseAll closes every folder but the root", () => {
+  const w = workspace();
+  w.tree.toggleOpen("/a/src");
+  w.tree.toggleOpen("/a/src/lib");
+
+  w.tree.collapseAll();
+  expect(paths(w)).toEqual(["/a", "/a/out", "/a/src", "/a/b.ts"]);
+
+  w.tree.toggleOpen("/a/src");
+  expect(paths(w)).not.toContain("/a/src/lib/x.ts");
+});
+
 test("a renamed folder stays open and selected, and a namesake prefix is left alone", () => {
   const w = workspace();
   w.tree.toggleOpen("/a/src");

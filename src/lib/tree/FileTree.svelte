@@ -119,44 +119,89 @@
   }
 </script>
 
-<!-- WebKit doesn't focus a clicked button, so a click on a row focuses the tree itself. -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<nav
-  tabindex="0"
-  bind:this={nav}
-  data-tree={workspace.root}
-  bind:clientHeight={height}
-  onscroll={() => (scrollTop = nav.scrollTop)}
-  onclickcapture={(event) => {
-    if (!(event.target instanceof HTMLInputElement)) nav.focus({ preventScroll: true });
-  }}
-  oncontextmenu={contextMenu}
-  onfocusin={() => (workspace.tree.focused = true)}
-  onfocusout={() => (workspace.tree.focused = false)}
->
-  {#each openDirs as path (path)}
-    <Listing {workspace} {path} />
-  {/each}
-  <ul style:height="{rows.length * rowHeight}px">
-    <!-- 60px: a row's padding, chevron and icon. -->
-    <li class="sizer" aria-hidden="true" style:padding-left="{60 + widest.depth * 20}px">{widest.text}</li>
-    {#each rendered as index (rows[index].kind ? `${rows[index].kind}:${rows[index].entry.path}` : rows[index].entry.path)}
-      <TreeNode
-        line={rows[index]}
-        top={index * rowHeight}
-        {workspace}
-        onopen={(path, preview) => openFile(workspace, path, undefined, preview)}
-      />
+<div class="panel">
+  <header>
+    <button aria-label="Collapse all folders" title="Collapse all folders" onclick={() => workspace.tree.collapseAll()}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M5 5V2.5h8.5V11H11M2.5 5H11v8.5H2.5zM4.5 9.25H9" />
+      </svg>
+    </button>
+  </header>
+
+  <!-- WebKit doesn't focus a clicked button, so a click on a row focuses the tree itself. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <nav
+    tabindex="0"
+    bind:this={nav}
+    data-tree={workspace.root}
+    bind:clientHeight={height}
+    onscroll={() => (scrollTop = nav.scrollTop)}
+    onclickcapture={(event) => {
+      if (!(event.target instanceof HTMLInputElement)) nav.focus({ preventScroll: true });
+    }}
+    oncontextmenu={contextMenu}
+    onfocusin={() => (workspace.tree.focused = true)}
+    onfocusout={() => (workspace.tree.focused = false)}
+  >
+    {#each openDirs as path (path)}
+      <Listing {workspace} {path} />
     {/each}
-  </ul>
-  {#if drag.current?.workspace === workspace}
-    <div class="drag-label" style:left="{drag.current.x + 12}px" style:top="{drag.current.y + 8}px">
-      {dragLabel(drag.current)}
-    </div>
-  {/if}
-</nav>
+    <ul style:height="{rows.length * rowHeight}px">
+      <!-- 60px: a row's padding, chevron and icon. -->
+      <li class="sizer" aria-hidden="true" style:padding-left="{60 + widest.depth * 20}px">{widest.text}</li>
+      {#each rendered as index (rows[index].kind ? `${rows[index].kind}:${rows[index].entry.path}` : rows[index].entry.path)}
+        <TreeNode
+          line={rows[index]}
+          top={index * rowHeight}
+          {workspace}
+          onopen={(path, preview) => openFile(workspace, path, undefined, preview)}
+        />
+      {/each}
+    </ul>
+    {#if drag.current?.workspace === workspace}
+      <div class="drag-label" style:left="{drag.current.x + 12}px" style:top="{drag.current.y + 8}px">
+        {dragLabel(drag.current)}
+      </div>
+    {/if}
+  </nav>
+</div>
 
 <style>
+  .panel {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  header {
+    display: flex;
+    justify-content: flex-end;
+    padding: 2px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  button {
+    display: flex;
+    padding: 2px;
+    border: 0;
+    border-radius: 4px;
+    color: var(--dim);
+    background: none;
+    cursor: default;
+  }
+
+  button:hover {
+    color: var(--text);
+  }
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+  }
+
   nav {
     overflow: auto;
     color: var(--dim);
