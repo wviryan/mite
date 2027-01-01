@@ -1,4 +1,4 @@
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
 
 const SAVE: &str = "Save";
@@ -13,7 +13,7 @@ const OVERWRITE: &str = "Overwrite";
 /// Asks whether to save the unsaved files `names` before closing them: "save", "discard" or "cancel".
 /// Async because the blocking dialog must stay off the main thread.
 #[tauri::command]
-pub async fn ask_unsaved(app: AppHandle, names: Vec<String>) -> &'static str {
+pub async fn ask_unsaved<R: Runtime>(app: AppHandle<R>, names: Vec<String>) -> &'static str {
     let result = app
         .dialog()
         .message(names.join("\n"))
@@ -30,7 +30,7 @@ pub async fn ask_unsaved(app: AppHandle, names: Vec<String>) -> &'static str {
 
 /// Asks whether to reload `name`, changed on disk while it has unsaved edits; false keeps the edits.
 #[tauri::command]
-pub async fn ask_reload(app: AppHandle, name: String) -> bool {
+pub async fn ask_reload<R: Runtime>(app: AppHandle<R>, name: String) -> bool {
     let result = app
         .dialog()
         .message(format!(
@@ -45,7 +45,7 @@ pub async fn ask_reload(app: AppHandle, name: String) -> bool {
 
 /// Asks before saving over `name`, which changed on disk and couldn't be reread; false writes nothing.
 #[tauri::command]
-pub async fn ask_overwrite(app: AppHandle, name: String) -> bool {
+pub async fn ask_overwrite<R: Runtime>(app: AppHandle<R>, name: String) -> bool {
     let result = app
         .dialog()
         .message(format!(
@@ -60,7 +60,7 @@ pub async fn ask_overwrite(app: AppHandle, name: String) -> bool {
 
 /// Asks before opening `name`, large enough to slow the editor; false leaves it closed.
 #[tauri::command]
-pub async fn ask_large(app: AppHandle, name: String, megabytes: u64) -> bool {
+pub async fn ask_large<R: Runtime>(app: AppHandle<R>, name: String, megabytes: u64) -> bool {
     let result = app
         .dialog()
         .message(format!("{name} is {megabytes} MB. Opening it can make mite slow."))
@@ -73,7 +73,7 @@ pub async fn ask_large(app: AppHandle, name: String, megabytes: u64) -> bool {
 
 /// Asks before replacing `matches` matches in `files` files; false changes nothing.
 #[tauri::command]
-pub async fn ask_replace(app: AppHandle, matches: usize, files: usize) -> bool {
+pub async fn ask_replace<R: Runtime>(app: AppHandle<R>, matches: usize, files: usize) -> bool {
     let result = app
         .dialog()
         .message(format!("Replace {matches} matches in {files} files?"))

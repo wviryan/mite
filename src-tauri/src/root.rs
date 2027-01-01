@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::error::Error;
@@ -17,7 +17,7 @@ pub fn initial_root() -> Result<Option<PathBuf>, Error> {
 /// A folder picked in a dialog; `None` when the dialog is cancelled.
 /// Async because the blocking dialog must stay off the main thread.
 #[tauri::command]
-pub async fn pick_folder(app: AppHandle) -> Result<Option<PathBuf>, Error> {
+pub async fn pick_folder<R: Runtime>(app: AppHandle<R>) -> Result<Option<PathBuf>, Error> {
     app.dialog()
         .file()
         .blocking_pick_folder()

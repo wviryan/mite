@@ -5,7 +5,7 @@ Personal macOS editor/IDE: Tauri 2 (Rust backend) + Svelte 5 + TypeScript, plain
 ## Layout
 
 - `src/lib/<area>/`: frontend, one folder per feature; shared state in rune stores (`*.svelte.ts`).
-- `src-tauri/src/<area>.rs`: Rust commands, registered in the `invoke_handler` in `src-tauri/src/lib.rs`.
+- `src-tauri/src/<area>.rs`: Rust commands, registered in the `with_commands!` list in `src-tauri/src/lib.rs`.
 - The frontend calls Rust with `invoke`; streams use `tauri::ipc::Channel`.
 - Standards (layout, layers, naming, rules): [frontend](src/README.md), [backend](src-tauri/README.md).
 

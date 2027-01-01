@@ -3,44 +3,44 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::error::Error;
 
 /// The user's shortcut overrides (command id -> chord or `{ chord, passToTerminal }`) from
 /// `<app config dir>/keybindings.json`; the frontend checks them and merges them over its defaults.
 #[tauri::command]
-pub fn load_keymap(app: AppHandle) -> Result<BTreeMap<String, Value>, Error> {
+pub fn load_keymap<R: Runtime>(app: AppHandle<R>) -> Result<BTreeMap<String, Value>, Error> {
     read_json(&app_dir(&app)?.join("keybindings.json"))
 }
 
 /// The user's setting overrides from `<app config dir>/settings.json`; the frontend checks them.
 #[tauri::command]
-pub fn load_settings(app: AppHandle) -> Result<BTreeMap<String, Value>, Error> {
+pub fn load_settings<R: Runtime>(app: AppHandle<R>) -> Result<BTreeMap<String, Value>, Error> {
     read_json(&app_dir(&app)?.join("settings.json"))
 }
 
 /// Sets `key` in `settings.json` or `keybindings.json`, keeping the other keys.
 #[tauri::command]
-pub fn set_override(app: AppHandle, file: &str, key: &str, value: Value) -> Result<(), Error> {
+pub fn set_override<R: Runtime>(app: AppHandle<R>, file: &str, key: &str, value: Value) -> Result<(), Error> {
     change_override(&app_dir(&app)?, file, key, Some(value))
 }
 
 /// Removes `key` from `settings.json` or `keybindings.json`, so its default applies again.
 #[tauri::command]
-pub fn reset_override(app: AppHandle, file: &str, key: &str) -> Result<(), Error> {
+pub fn reset_override<R: Runtime>(app: AppHandle<R>, file: &str, key: &str) -> Result<(), Error> {
     change_override(&app_dir(&app)?, file, key, None)
 }
 
 /// Where the symlinked ones of `settings.json` and `keybindings.json` point, so edits there can be watched too.
 #[tauri::command]
-pub fn config_targets(app: AppHandle) -> Result<Vec<String>, Error> {
+pub fn config_targets<R: Runtime>(app: AppHandle<R>) -> Result<Vec<String>, Error> {
     Ok(link_targets(&app_dir(&app)?))
 }
 
 /// The app config dir, created when missing so it can be watched.
 #[tauri::command]
-pub fn config_dir(app: AppHandle) -> Result<String, Error> {
+pub fn config_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, Error> {
     let dir = app_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| Error::Path {
         path: dir.clone(),
@@ -59,7 +59,7 @@ fn link_targets(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-fn app_dir(app: &AppHandle) -> Result<PathBuf, Error> {
+fn app_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, Error> {
     Ok(app.path().app_config_dir()?)
 }
 
