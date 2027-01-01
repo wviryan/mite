@@ -20,22 +20,32 @@
 </script>
 
 <article {@attach page} tabindex="-1">
-  <div>{@html html}</div>
+  {@html html}
 </article>
 
 <style>
   article {
     min-height: 0;
     overflow: auto;
-    padding: 16px 32px;
+    padding: 8px 24px;
     line-height: 1.6;
     overflow-wrap: break-word;
     outline: none;
   }
 
-  div {
-    max-width: 46em;
-    margin: 0 auto;
+  article :global(li.task) {
+    list-style: none;
+  }
+
+  /* The box takes the bullet's place, and only shows the state: the file is edited in the text view. */
+  article :global(li.task input) {
+    margin: 0 0.5em 0 -1.4em;
+    vertical-align: -1px;
+    pointer-events: none;
+  }
+
+  article :global(li.done) {
+    color: var(--dim);
   }
 
   article :global(a) {
