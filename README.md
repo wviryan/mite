@@ -32,8 +32,8 @@ searches at once is over its limit until search gets faster.
 ### Install
 
 Open the DMG and drag `mite.app` to Applications. The app is signed ad-hoc and not notarized, so macOS may block the
-first launch of a downloaded copy: right-click it and choose Open, or, if macOS says it is damaged, run
-`xattr -dr com.apple.quarantine /Applications/mite.app`.
+first launch of a downloaded copy. If it does, open System Settings > Privacy & Security and click **Open Anyway**. If
+there is no such button, or macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/mite.app`.
 
 ### Cutting a release
 
