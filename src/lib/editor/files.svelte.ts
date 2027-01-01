@@ -224,11 +224,23 @@ let writes: Promise<unknown> = Promise.resolve();
 /** Settles once every write started so far has ended. */
 export const writesDone = (): Promise<unknown> => writes;
 
-/** Writes the tab's text to its file; a stale tab asks first, calling it `name`. False when the overwrite was
- *  refused. */
+/** Whether saving the tab for `path`, a file outside the folder, would overwrite a change on disk that no watcher
+ *  reports. Takes that change into a clean tab. A deleted file has nothing to lose. */
+async function changedOutside(workspace: Workspace, path: string): Promise<boolean> {
+  try {
+    return workspace.tabs.reload(path, await readBetweenSaves(path)) === "conflict";
+  } catch {
+    return checkPathExists(path);
+  }
+}
+
+/** Writes the tab's text to its file; a stale tab, or one whose file changed unseen, asks first, calling it
+ *  `name`. False when the overwrite was refused. */
 async function save(workspace: Workspace, tab: Tab, name = nameIn(workspace, tab.path)) {
-  if (tab.stale && !(await askOverwrite(name))) return false;
   const { path } = tab;
+  // Only an outside file waits here: inside the folder, the text is taken the moment save is asked for.
+  const changed = !inFolder(workspace, path) && (await changedOutside(workspace, path));
+  if ((changed || tab.stale) && !(await askOverwrite(name))) return false;
   const doc = tab.state.doc;
   const contents = doc.sliceString(0, doc.length, tab.eol);
   const write = writes.then(() => writeFile(path, contents));

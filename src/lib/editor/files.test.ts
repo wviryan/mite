@@ -502,3 +502,36 @@ test("a failed write shows its error and leaves the tab unsaved, and a later sav
   await vi.waitFor(() => expect(isDirty(workspace.tabs.active!)).toBe(false));
   expect(editorStatus.error).toBe("");
 });
+
+// Nothing watches a file outside the folder, so the save itself looks at the disk.
+test("saving a file outside the folder asks first only when it changed on disk", async () => {
+  workspaces.open("/o");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/elsewhere/x", EditorState.create({ doc: "old" }));
+  workspace.tabs.edit("/elsewhere/x", "typed");
+  let disk = "newer";
+  let overwrite = false;
+  const asked: unknown[] = [];
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "read_file") return disk;
+    if (command === "write_file") disk = (args as { contents: string }).contents;
+    if (command !== "ask_overwrite") return null;
+    asked.push(args);
+    return overwrite;
+  });
+  const save = async () => {
+    runCommand("file.save");
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+
+  await save();
+  expect([asked, disk]).toEqual([[{ name: "/elsewhere/x" }], "newer"]);
+
+  overwrite = true;
+  await save();
+  expect(disk).toBe("typed");
+
+  workspace.tabs.edit("/elsewhere/x", "more");
+  await save();
+  expect([asked.length, disk]).toEqual([2, "more"]);
+});
