@@ -1,6 +1,5 @@
 mod config;
 mod dialog;
-mod files;
 mod fs;
 mod git;
 mod pty;
@@ -9,6 +8,7 @@ mod root;
 mod search;
 mod session;
 mod shell;
+mod walk;
 mod watch;
 mod worktree;
 
@@ -48,7 +48,7 @@ pub fn run() {
             config::config_targets,
             session::load_session,
             session::save_session,
-            files::list_files,
+            walk::list_files,
             fs::list_dir,
             fs::folders,
             fs::copy_into,
@@ -109,7 +109,7 @@ mod tests {
             };
         }
         let (builder, names) = commands![
-            files::list_files,
+            walk::list_files,
             fs::list_dir,
             fs::folders,
             fs::copy_into,

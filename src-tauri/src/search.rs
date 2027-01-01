@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::files::walker;
+use crate::walk::walker;
 
 /// A search stops after this many matches.
 const MAX_MATCHES: usize = 5000;
