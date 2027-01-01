@@ -1,9 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { flushSync } from "svelte";
 import { expect, test, vi } from "vitest";
 import { editorStatus, openFile } from "../editor/files.svelte";
-import { Workspaces, workspaces as open } from "../workspace/workspaces.svelte";
-import { restore, saveNow, type Session, snapshot, startSession } from "./session.svelte";
+import { Workspaces } from "../workspace/workspaces.svelte";
+import { restore, type Session, snapshot } from "./session.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
@@ -33,6 +32,15 @@ const saved: Session = {
     { root: "/b", tabs: [{ path: "/b/z", cursor: 2 }], activeTab: "/b/z", terminals: 1, shown: false },
   ],
 };
+
+/** A new copy of the session modules, with saving not yet started, whatever ran before. */
+async function freshSession() {
+  vi.resetModules();
+  const { flushSync } = await import("svelte");
+  const { workspaces: open } = await import("../workspace/workspaces.svelte");
+  const { saveNow, startSession } = await import("./session.svelte");
+  return { flushSync, open, saveNow, startSession };
+}
 
 test("a restored session snapshots back to itself", async () => {
   disk();
@@ -74,6 +82,7 @@ test("restore skips a file that can't be read and keeps a cursor inside its text
 });
 
 test("nothing is saved until the session is restored, then changes are saved a second later and at quit", async () => {
+  const { flushSync, open, saveNow, startSession } = await freshSession();
   vi.useFakeTimers();
   let load = (_: Session) => {};
   const saves: Session[] = [];
@@ -105,7 +114,7 @@ test("nothing is saved until the session is restored, then changes are saved a s
 });
 
 test("a save waits for the one before it, so quitting can't be overtaken by an older save", async () => {
-  // Saving is on since the test above.
+  const { open, saveNow, startSession } = await freshSession();
   const saves: Session[] = [];
   let finish!: () => void;
   vi.mocked(invoke).mockImplementation((command, args) => {
@@ -114,6 +123,7 @@ test("a save waits for the one before it, so quitting can't be overtaken by an o
     return saves.length === 1 ? new Promise<void>((resolve) => (finish = resolve)) : Promise.resolve();
   });
 
+  await startSession();
   open.open("/first");
   const first = saveNow();
   await vi.waitFor(() => expect(saves).toHaveLength(1));
