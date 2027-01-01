@@ -69,6 +69,7 @@ macro_rules! with_commands {
         pty::write_pty,
         pty::resize_pty,
         pty::kill_pty,
+        fs::affects_git,
         watch::watch_folder,
         watch::keep_watched,
         watch::unwatch_folder,

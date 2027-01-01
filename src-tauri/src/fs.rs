@@ -44,6 +44,23 @@ pub fn list_dir(path: &Path) -> Result<Vec<Entry>, Error> {
     Ok(entries)
 }
 
+/// Whether a change to any of `paths` under `root` can change what git reports: not so when git ignores them all.
+#[tauri::command(async)]
+pub fn affects_git(root: &Path, paths: Vec<PathBuf>) -> Result<bool, Error> {
+    let mut names = Vec::new();
+    for path in &paths {
+        match path.strip_prefix(root) {
+            // `root` itself means anything may have changed, and git's own folder is never "ignored".
+            Ok(name) if !name.as_os_str().is_empty() && !name.iter().any(|part| part == ".git") => {
+                names.push(name.to_string_lossy())
+            }
+            _ => return Ok(true),
+        }
+    }
+    let ignored = git_ignored(root, names.iter().map(|name| name.as_ref()))?;
+    Ok(names.iter().any(|name| !ignored.contains(name.as_ref())))
+}
+
 /// The `names` in `dir` that git ignores, including everything inside an ignored folder.
 /// A tracked file, or a folder holding one, is never ignored. Outside a git work tree nothing is.
 fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<HashSet<String>, Error> {
@@ -70,7 +87,10 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
             return Err(Error::Git(String::from_utf8_lossy(&tracked.stderr).into_owned()));
         }
         for file in String::from_utf8_lossy(&tracked.stdout).split_terminator('\0') {
-            ignored.remove(file.split_once('/').map_or(file, |(folder, _)| folder));
+            ignored.remove(file);
+            for (end, _) in file.match_indices('/') {
+                ignored.remove(&file[..end]);
+            }
         }
     }
     Ok(ignored)
@@ -246,6 +266,28 @@ pub(crate) mod tests {
         );
         assert_eq!(listed(&dir.path().join("out")), [yes("nested")]);
         assert_eq!(listed(&dir.path().join("out/nested")), [yes("x")]);
+    }
+
+    #[test]
+    fn only_paths_git_ignores_leave_git_unaffected() {
+        let dir = repo(&[(".gitignore", "*.log\nout/\n"), ("out/deep/kept", ""), ("out/new", "")]);
+        let root = dir.path();
+        git(root, &["add", "-f", "out/deep/kept"], "").unwrap();
+        let affects = |names: &[&str]| affects_git(root, names.iter().map(|name| root.join(name)).collect()).unwrap();
+
+        assert!(!affects(&["out/new", "out/deep/other", "app.log"]));
+        for name in ["a.rs", "out/deep/kept", "out/deep", ".git/index"] {
+            assert!(affects(&["out/new", name]), "{name}");
+        }
+        // The folder itself: the watcher lost track of what changed.
+        assert!(affects(&[""]));
+    }
+
+    #[test]
+    fn every_path_affects_git_outside_a_repository() {
+        let dir = folder(&[(".gitignore", "*.log\n"), ("app.log", "")]);
+
+        assert!(affects_git(dir.path(), vec![dir.path().join("app.log")]).unwrap());
     }
 
     #[test]

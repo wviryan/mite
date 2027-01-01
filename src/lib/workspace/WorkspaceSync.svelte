@@ -2,7 +2,7 @@
   import { Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { reloadChanged } from "../editor/files.svelte";
-  import { keepWatched, unwatchFolder, watchFolder } from "./api";
+  import { affectsGit, keepWatched, unwatchFolder, watchFolder } from "./api";
   import { refreshBranch, type Workspace, workspaces, workspaceStatus } from "./workspaces.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -45,7 +45,15 @@
       watched.changed(paths);
       reloadChanged(watched, paths);
       refreshBranch(watched);
-      watched.git.changesStale = true;
+      // Builds writing into ignored folders must not rerun git; a failed check reruns it.
+      affectsGit(watched.root, paths)
+        .catch((error) => {
+          workspaceStatus.error = `Changes of ${watched.root}: ${error}`;
+          return true;
+        })
+        .then((affected) => {
+          if (affected) watched.git.changesStale = true;
+        });
     };
     let id: number | undefined;
     let closed = false;
