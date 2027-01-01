@@ -1,13 +1,15 @@
 import type { EditorState, StateEffect, Text } from "@codemirror/state";
 import { renamedPath } from "../tree/entry";
 import { setBase } from "./gutter";
+import { languageFor } from "./language";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
  *  holds the committed text of a deleted file: it never changes and is never unsaved. The next preview tab replaces
  *  a `preview` one, so an edit or save, which gives it something to lose, ends the preview. The editor text breaks
  *  lines with "\n" alone; `eol` is the file's own line ending, written back on save. A `stale` tab's file couldn't
- *  be reread after a change on disk, so saving it may overwrite newer text. */
+ *  be reread after a change on disk, so saving it may overwrite newer text. A `reading` tab shows its Markdown rendered
+ *  in place of the editor. */
 export type Tab = {
   path: string;
   state: EditorState;
@@ -16,6 +18,7 @@ export type Tab = {
   deleted?: boolean;
   preview?: boolean;
   stale?: boolean;
+  reading?: boolean;
   eol: LineEnding;
 };
 
@@ -59,6 +62,14 @@ export class Tabs {
     this.activePath = path;
   }
 
+  /** Switches the active tab between editor and reading view; false when it isn't a Markdown file. */
+  toggleReading(): boolean {
+    const tab = this.active;
+    if (!tab || languageFor(tab.path)?.name !== "Markdown") return false;
+    tab.reading = !tab.reading;
+    return true;
+  }
+
   keep(path: string) {
     const tab = this.find(path);
     if (tab) tab.preview = false;
@@ -98,6 +109,7 @@ export class Tabs {
     if (!tab) return;
     tab.state = tab.state.update({ selection: { anchor: Math.min(offset, tab.state.doc.length) } }).state;
     tab.reveal = true;
+    tab.reading = false;
   }
 
   update(path: string, state: EditorState) {
