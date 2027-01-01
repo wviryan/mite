@@ -42,3 +42,25 @@ test("JSONC takes comments and trailing commas without parse errors", async () =
   tree.iterate({ enter: (node) => void (node.type.isError && errors.push(node.from)) });
   expect(errors).toEqual([]);
 });
+
+test.each([
+  ["#!/bin/sh\necho", "Shell"],
+  ["#! /usr/local/bin/bash -e\n", "Shell"],
+  ["#!/usr/bin/env zsh\r\n", "Shell"],
+  ["#!/usr/bin/env python3\n", "Python"],
+  ["#!/usr/bin/python", "Python"],
+  ["#!/usr/bin/env -S node --no-warnings\n", "JavaScript"],
+  ["#!/usr/bin/ruby\n", "Ruby"],
+  ["#!/usr/bin/perl -w\n", "Perl"],
+])("a script starting %j is %s", (text, name) => {
+  expect(languageFor("/x/gradlew", text)?.name).toBe(name);
+});
+
+test.each(["echo\n#!/bin/sh\n", "#!/usr/bin/awk -f\n", "#!\nsh\n"])("a file starting %j has no language", (text) => {
+  expect(languageFor("/x/pre-commit", text)).toBeNull();
+});
+
+test("a name match wins over the #! line", () => {
+  expect(languageFor("/x/tool.py", "#!/bin/sh\n")?.name).toBe("Python");
+  expect(languageFor("/x/.env", "#!/usr/bin/env node\n")?.name).toBe("Shell");
+});

@@ -29,10 +29,26 @@ const aliases: [RegExp, string][] = [
   [/(\/[tj]sconfig[^/]*\.json|\.jsonc|\/\.vscode\/[^/]*\.json)$/, "JSONC"],
 ];
 
-/** The language pack for a file, by name or extension; null when none matches. */
-export function languageFor(path: string): LanguageDescription | null {
+const interpreters = new Map([
+  ["sh", "Shell"],
+  ["bash", "Shell"],
+  ["zsh", "Shell"],
+  ["python", "Python"],
+  ["python3", "Python"],
+  ["node", "JavaScript"],
+  ["ruby", "Ruby"],
+  ["perl", "Perl"],
+]);
+// The program a `#!` line runs, past its folder and an `env` or `env -S` in front.
+const shebang = /^#![ \t]*(?:\S*\/)?(?:env[ \t]+(?:-S[ \t]+)?)?([^\s/]+)(?:\s|$)/;
+
+/** The language pack for a file, by name or extension, else by the `#!` line opening `text`; null when none matches. */
+export function languageFor(path: string, text = ""): LanguageDescription | null {
   const alias = aliases.find(([pattern]) => pattern.test(path));
   if (alias) return LanguageDescription.matchLanguageName(known, alias[1], false);
   // The list's filename rules are anchored, so they only match a bare name.
-  return LanguageDescription.matchFilename(known, path.slice(path.lastIndexOf("/") + 1));
+  const named = LanguageDescription.matchFilename(known, path.slice(path.lastIndexOf("/") + 1));
+  if (named) return named;
+  const interpreter = interpreters.get(shebang.exec(text)?.[1] ?? "");
+  return interpreter ? LanguageDescription.matchLanguageName(known, interpreter, false) : null;
 }
