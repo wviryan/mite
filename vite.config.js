@@ -17,6 +17,6 @@ export default defineConfig({
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
   },
-  // .local holds throwaway bench tests that need a local clone; .claude holds agent worktrees.
+  // .local holds throwaway local files; .claude holds agent worktrees.
   test: { exclude: [...configDefaults.exclude, "**/.local/**", ".claude/**"] },
 });

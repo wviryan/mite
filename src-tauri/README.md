@@ -1,8 +1,5 @@
 # Backend standards
 
-Rust, Tauri 2. A rule marked **(pending)** is the target of a follow-up task and today's code doesn't
-meet it yet: follow it in new code.
-
 ## Layout
 
 - One module per area, `snake_case.rs`. Over about 400 non-test lines, or with more than one concern, it becomes
@@ -21,12 +18,13 @@ meet it yet: follow it in new code.
 - Take a single path as `&Path`; own it only when it moves into a thread.
 - Managed state is a `Default` struct with a plural name (`Ptys`, `Watchers`, `Searches`), registered in `lib.rs`.
 - Streams go through `tauri::ipc::Channel`; events are only for app-wide signals (`quit-requested`).
-- Run git only through the helpers in `git.rs`: they block prompts, fsmonitor and `ext::` remotes, and security tests
-  there cover it.
+- Run git only through the helpers in `git.rs`: they block prompts, fsmonitor and `ext::` remotes (security tests in
+  `git/` cover it).
 
 ## Errors
 
-- Commands return `crate::error::Error`, serialized as its message, and use `?` instead of `map_err(to_string)`.
+- Commands return `crate::error::Error`, serialized as its message. Use `?`; wrap a foreign error that has no `From` in
+  `Error::Path` (it concerns a file) or `Error::Message`.
 - Outside tests, `unwrap` only on a mutex lock; `expect` only for what can't happen, with a message saying why.
 
 ## Tests

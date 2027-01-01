@@ -1,11 +1,8 @@
 # Frontend standards
 
-Svelte 5 and TypeScript.
-
 ## Layout
 
-`src/lib/<area>/`, one folder per area, named with a lowercase singular noun. Areas are in three layers, plus two
-helpers below them:
+`src/lib/<area>/`, one folder per area, with a lowercase name. Areas are in three layers, plus two helpers below them:
 
 | Layer | Areas | May import |
 | --- | --- | --- |
@@ -16,7 +13,6 @@ helpers below them:
 
 - One exception: the `workspace` model holds each feature's state, so it imports the features' logic files
   (`*.svelte.ts`, `*.ts`), never their components.
-- No core file imports a feature or app.
 - ESLint enforces the layers.
 
 ## Files
@@ -27,10 +23,16 @@ helpers below them:
 - `<script module>` only registers commands, where doing it in a `.ts` file would create an import cycle.
 - Rune stores are `camelCase.svelte.ts`, named for what they hold; pure logic is `camelCase.ts`.
 
+## UI
+
+- Chrome colors come from the `:root` palette in `App.svelte`; only syntax and terminal ANSI colors are literals.
+- Icons are flat gray `#8c8c8c`, new ones too.
+- No antialiased font smoothing: it made text thinner than Zed.
+
 ## IPC
 
 - `<area>/api.ts` holds typed wrappers and is the only place that calls `invoke`. A function is the camelCase of its
-  Rust command (`readFile` for `read_file`), and the Rust return types are declared there.
+  Rust command (`readFile` for `read_file`).
 
 ## State
 

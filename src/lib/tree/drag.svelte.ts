@@ -19,6 +19,8 @@ type Drag = {
   target: string | null;
 };
 
+// Pointer events, not HTML5 drag and drop: Tauri's native drag-drop (used for Finder drops) can block it.
+
 /** The tree drag in progress, if any. */
 export const drag = $state<{ current: Drag | null }>({ current: null });
 
