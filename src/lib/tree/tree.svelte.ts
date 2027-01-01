@@ -1,7 +1,8 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import { createDir, createFile, renamePath, trashPaths } from "./api";
-import { type Entry, renamedPath } from "./entry";
+import { renamedPath } from "../workspace/paths";
+import type { Entry } from "./entry";
 
 /** One line of the tree: a file or folder, or, in the folder `entry`, the name being typed for a new one or the
  *  error that listing it gave. */

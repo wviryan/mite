@@ -1,5 +1,5 @@
 import type { EditorState, StateEffect, Text } from "@codemirror/state";
-import { renamedPath } from "../tree/entry";
+import { renamedPath } from "../workspace/paths";
 import { setBase } from "./gutter";
 import { languageFor } from "./language";
 

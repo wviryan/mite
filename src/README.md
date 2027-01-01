@@ -1,7 +1,6 @@
 # Frontend standards
 
-Svelte 5 and TypeScript. A rule marked **(pending)** is the target of the `arch` task and today's code doesn't meet it
-yet: follow it in new code.
+Svelte 5 and TypeScript.
 
 ## Layout
 
@@ -17,8 +16,8 @@ helpers below them:
 
 - One exception: the `workspace` model holds each feature's state, so it imports the features' logic files
   (`*.svelte.ts`, `*.ts`), never their components.
-- **(pending)** No core file imports a feature or app.
-- **(pending)** ESLint enforces the layers.
+- No core file imports a feature or app.
+- ESLint enforces the layers.
 
 ## Files
 
