@@ -12,7 +12,8 @@ npm install
 npm run tauri dev
 ```
 
-`npm run tauri build` puts `mite.app` in `src-tauri/target/release/bundle/macos/`. Its binary takes a folder to open:
+`make build` puts `mite.app` in `src-tauri/target/release/bundle/macos/` and `mite_<version>_aarch64.dmg` in
+`src-tauri/target/release/bundle/dmg/`. The app's binary takes a folder to open:
 
 ```sh
 mite.app/Contents/MacOS/mite /path/to/project
@@ -25,6 +26,14 @@ with this machine's baseline; `MITE_BENCH_REPO=<clone>` runs the Rust ones on a 
 repository is rust-lang/rust (about 66k files): `git clone --depth 1 https://github.com/rust-lang/rust ~/src/rust`,
 then `MITE_BENCH_REPO=~/src/rust make bench`. There, no-match search and the file listing are only reported, and
 searches at once is over its limit until search gets faster.
+
+## Releases
+
+### Install
+
+Open the DMG and drag `mite.app` to Applications. The app is signed ad-hoc and not notarized, so macOS may block the
+first launch of a downloaded copy: right-click it and choose Open, or, if macOS says it is damaged, run
+`xattr -dr com.apple.quarantine /Applications/mite.app`.
 
 ## Folders and git
 
