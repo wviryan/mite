@@ -67,14 +67,21 @@ pub enum Change {
 #[tauri::command(async)]
 pub fn list_changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, Error> {
     let commit = format!("{base}^{{commit}}");
-    if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", &commit])?.is_none() {
+    // The listings take long in a large repository, so they and the check run at the same time.
+    let (checked, diffed, untracked) = std::thread::scope(|scope| {
+        let checked = scope.spawn(|| output(path, &["rev-parse", "--is-inside-work-tree", "--verify", "-q", &commit]));
+        let untracked = scope.spawn(|| list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."]));
+        let diffed = diff(path, &base);
+        (
+            checked.join().expect("base check panicked"),
+            diffed,
+            untracked.join().expect("untracked listing panicked"),
+        )
+    });
+    // Outside a work tree or without the commit the listings fail, which is not an error to report.
+    if !checked?.is_some_and(|out| out.starts_with("true")) {
         return Ok(None);
     }
-    // Each takes long in a large repository, so they run at the same time.
-    let (diffed, untracked) = std::thread::scope(|scope| {
-        let untracked = scope.spawn(|| list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."]));
-        (diff(path, &base), untracked.join().expect("untracked listing panicked"))
-    });
     let mut changes = HashMap::new();
     for (code, file) in diffed? {
         let file = path.join(file);
@@ -104,7 +111,8 @@ fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, Error> {
     let args = [
         &["-c", "diff.autoRefreshIndex=false", "diff"][..],
         &options,
-        &[base, "--", "."],
+        // `base` is not checked yet, so it must not be read as an option.
+        &["--end-of-options", base, "--", "."],
     ]
     .concat();
     let out = list(dir, &args)?;
@@ -184,6 +192,17 @@ mod tests {
         list_changes(dir.path(), "HEAD".into()).unwrap();
 
         assert!(!ran.exists());
+    }
+
+    #[test]
+    fn a_base_that_reads_as_an_option_is_not_taken_as_one() {
+        let dir = branches();
+        let written = dir.path().join("written");
+
+        let base = format!("--output={}", written.display());
+
+        assert_eq!(list_changes(dir.path(), base).unwrap(), None);
+        assert!(!written.exists());
     }
 
     /// A repository with one commit holding `kept`, `edited`, `removed` and `sub/with space`.
