@@ -262,7 +262,7 @@ mod tests {
         let ptys = Ptys::default();
         let (_, rx) = spawn(&ptys, sh("echo hi"));
 
-        assert!(output_until_end(&rx).0.contains("hi"));
+        wait_for_output(&rx, "hi");
     }
 
     #[test]
