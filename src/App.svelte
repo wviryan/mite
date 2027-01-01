@@ -113,7 +113,14 @@
     /* One Dark's softer editor text, shared by the editor and the terminal. */
     --code-text: #acb2be;
     --gutter: #636b78;
-    --match: #623315;
+    /* Text selection and find matches, shared by the editor, the terminal and the sidebar search. Kept apart from
+       --selection, the gray of menus and the file tree. */
+    --text-selection: #5f4128;
+    --find-match: #d19a66;
+    --find-current: #d19a6633;
+    --find-current-outline: #ffd885;
+    /* Other copies of the selected word, and the matching bracket. */
+    --faint-match: #d19a6626;
     --guide: #ffffff14;
     color-scheme: dark;
     accent-color: var(--accent);

@@ -272,6 +272,7 @@
 
   mark {
     color: var(--text);
-    background: var(--match);
+    background: transparent;
+    outline: 1px solid var(--find-match);
   }
 </style>
