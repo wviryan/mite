@@ -10,7 +10,8 @@
   import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree from "./lib/tree/FileTree.svelte";
-  import FolderPicker, { openFolder } from "./lib/app/FolderPicker.svelte";
+  import FolderPicker from "./lib/app/FolderPicker.svelte";
+  import { openFolder } from "./lib/app/folders.svelte";
   import StatusBar from "./lib/app/StatusBar.svelte";
   import Toasts from "./lib/app/Toasts.svelte";
   import WorkspaceBar from "./lib/app/WorkspaceBar.svelte";
