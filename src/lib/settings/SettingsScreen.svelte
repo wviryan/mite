@@ -1,6 +1,6 @@
 <script lang="ts">
   import { recording, shortcuts } from "../keys/bindings.svelte";
-  import { chordOf, commandNames, defaultKeymap } from "../keys/keymap";
+  import { chordOf, commands, defaultKeymap } from "../keys/keymap";
   import { assign, groupCommands, holderOf, recordable } from "./record";
   import {
     type NumberSetting,
@@ -138,7 +138,7 @@
         </tr>
         {#each group.ids as command (command)}
           <tr>
-            <td title={command}>{commandNames[command]}</td>
+            <td title={command}>{commands[command].name}</td>
             <td>
               <button class="shortcut" title="Record a new shortcut" onclick={() => record(command)}>
                 {#if target === command}
@@ -149,7 +149,8 @@
               </button>
               {#if taken.command === command}
                 <p>
-                  {taken.chord} is bound to {commandNames[holderOf(shortcuts.keymap, command, taken.chord)!]}: replace?
+                  {taken.chord} is bound to {commands[holderOf(shortcuts.keymap, command, taken.chord)!]?.name}:
+                  replace?
                 </p>
                 <button onclick={() => save(command, taken.chord)}>Replace</button>
                 <button onclick={() => (taken = { command: "", chord: "" })}>Cancel</button>
@@ -158,7 +159,7 @@
             <td>
               <input
                 type="checkbox"
-                aria-label="Pass {commandNames[command]} to terminal"
+                aria-label="Pass {commands[command].name} to terminal"
                 checked={shortcuts.passToTerminal.has(command)}
                 onchange={(event) => passThrough(command, event.currentTarget.checked)}
               />
