@@ -16,6 +16,7 @@ export class Search {
   query = $state("");
   options = $state({ case: false, regex: false, word: false });
   replacement = $state("");
+  replaceShown = $state(false);
   results = $state<FileMatches[]>([]);
   /** Paths of the files whose lines are hidden. */
   readonly folded = new SvelteSet<string>();

@@ -57,6 +57,14 @@
 
 <section>
   <div class="query">
+    <button
+      class="expand"
+      title="Toggle replace"
+      aria-expanded={search.replaceShown}
+      onclick={() => (search.replaceShown = !search.replaceShown)}
+    >
+      {search.replaceShown ? "▾" : "▸"}
+    </button>
     <input
       bind:this={input}
       bind:value={search.query}
@@ -69,24 +77,24 @@
     {#each toggles as { option, label, title } (option)}
       <button {title} aria-pressed={search.options[option]} onclick={() => toggle(option)}>{label}</button>
     {/each}
-  </div>
-
-  <div class="query">
-    <input
-      bind:value={search.replacement}
-      placeholder="Replace with"
-      spellcheck="false"
-      autocomplete="off"
-      autocapitalize="off"
-    />
-    <button
-      class="all"
-      disabled={search.replacing || !search.summary?.matches || search.summary.truncated}
-      title={search.summary?.truncated ? "Narrow the search to replace all: it stopped at the limit" : undefined}
-      onclick={() => void search.replaceAll(workspace.tabs)}
-    >
-      Replace all
-    </button>
+    {#if search.replaceShown}
+      <input
+        class="replacement"
+        bind:value={search.replacement}
+        placeholder="Replace with"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+      />
+      <button
+        class="all"
+        disabled={search.replacing || !search.summary?.matches || search.summary.truncated}
+        title={search.summary?.truncated ? "Narrow the search to replace all: it stopped at the limit" : undefined}
+        onclick={() => void search.replaceAll(workspace.tabs)}
+      >
+        Replace all
+      </button>
+    {/if}
   </div>
 
   {#if search.error}
@@ -132,18 +140,15 @@
     font-size: 14px;
   }
 
+  /* The replacement sits in the query's column, so both fields are as wide. */
   .query {
-    display: flex;
-    gap: 2px;
-    padding: 6px 6px 0;
-  }
-
-  .query + .query {
-    padding-bottom: 6px;
+    display: grid;
+    grid-template-columns: auto 1fr repeat(3, auto);
+    gap: 4px 2px;
+    padding: 6px;
   }
 
   input {
-    flex: 1;
     min-width: 0;
     padding: 4px 6px;
     border: 1px solid var(--control-border);
@@ -163,7 +168,20 @@
     cursor: default;
   }
 
+  .expand {
+    padding: 0 2px;
+    color: var(--dim);
+  }
+
+  .replacement,
   .all {
+    grid-column: 2;
+  }
+
+  /* Below the field and apart from it, so a click meant for the field can't hit it. */
+  .all {
+    justify-self: end;
+    margin-top: 2px;
     border-color: var(--control-border);
   }
 
