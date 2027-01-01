@@ -287,9 +287,12 @@ mod tests {
         let (_, rx) = start(&watchers, root);
         let ignored = ["node_modules/pkg/x", "target/x", ".git/objects/x", ".git/index.lock"];
 
-        for name in ignored.into_iter().chain([".git/HEAD"]) {
+        for name in ignored {
             std::fs::write(root.join(name), "x").unwrap();
         }
+        // Past the debounce, so the ignored files are a burst of their own, which must send nothing.
+        std::thread::sleep(Duration::from_millis(500));
+        std::fs::write(root.join(".git/HEAD"), "x").unwrap();
         let seen = reported_until(&rx, &root.join("a.txt"));
 
         assert!(seen.contains(&root.join(".git/HEAD")), "missed .git/HEAD");
