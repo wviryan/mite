@@ -25,13 +25,16 @@ const jsonc = LanguageDescription.of({
 });
 const make = LanguageDescription.of({
   name: "Makefile",
+  alias: ["make"],
   extensions: ["mk", "mak"],
-  filename: /^(GNU)?[Mm]akefile(\..+)?$/,
+  filename: /^(GNU)?[Mm]akefile$/,
   load: async () => new LanguageSupport(StreamLanguage.define(makefile)),
 });
 const ignore = LanguageDescription.of({
   name: "Git Ignore",
-  filename: /^\.(gitignore|dockerignore|prettierignore|ignore|rgignore|worktreeinclude)$/,
+  alias: ["gitignore"],
+  // `Dockerfile.dockerignore` and the like: the ignore file of one Dockerfile.
+  filename: /^(\.(gitignore|dockerignore|prettierignore|ignore|rgignore|worktreeinclude)|.+\.dockerignore)$/,
   load: async () => new LanguageSupport(StreamLanguage.define(gitIgnore)),
 });
 const attributes = LanguageDescription.of({
@@ -57,7 +60,7 @@ const aliases: [RegExp, string][] = [
   [/\/(\.env(\.[^/]*)?|\.zshrc|\.zprofile|\.zshenv|\.bashrc|\.bash_profile|\.profile)$/, "Shell"],
   [/(\.zsh|\/\.mailmap|\/\.git-blame-ignore-revs)$/, "Shell"],
   [/\/(Cargo\.lock|uv\.lock|poetry\.lock|rust-toolchain)$/, "TOML"],
-  [/\/Dockerfile\.[^/]*$/, "Dockerfile"],
+  [/\/Dockerfile\.(?!dockerignore$)[^/]*$/, "Dockerfile"],
   [/\/\.git\/info\/exclude$/, "Git Ignore"],
   [/\/(\.prettierrc|\.babelrc|\.eslintrc)$/, "JSON"],
   [/\.(plist|entitlements)$/, "XML"],
@@ -90,8 +93,11 @@ export function languageFor(path: string, text = ""): LanguageDescription | null
   const alias = aliases.find(([pattern]) => pattern.test(path));
   if (alias) return LanguageDescription.matchLanguageName(known, alias[1], false);
   // The list's filename rules are anchored, so they only match a bare name.
-  const named = LanguageDescription.matchFilename(known, path.slice(path.lastIndexOf("/") + 1));
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const named = LanguageDescription.matchFilename(known, name);
   if (named) return named;
+  // `Makefile.am` and the like, once no extension has claimed the name.
+  if (/^(GNU)?[Mm]akefile\./.test(name)) return make;
   const interpreter = interpreters.get(shebang.exec(text)?.[1] ?? "");
   return interpreter ? LanguageDescription.matchLanguageName(known, interpreter, false) : null;
 }

@@ -1,5 +1,7 @@
 import type { StreamParser, StringStream } from "@codemirror/language";
 
+const languageData = { commentTokens: { line: "#" } };
+
 /** One piece of a path pattern; an escaped character is plain. */
 function pattern(stream: StringStream): string | null {
   if (stream.match(/^\\./)) return null;
@@ -12,6 +14,7 @@ function pattern(stream: StringStream): string | null {
 /** `.gitignore` and the files written like it. */
 export const gitIgnore: StreamParser<unknown> = {
   name: "gitignore",
+  languageData,
   token(stream) {
     if (stream.sol()) {
       if (stream.eat("#")) {
@@ -27,6 +30,7 @@ export const gitIgnore: StreamParser<unknown> = {
 /** `.gitattributes`: a path pattern, then the attributes it gets. */
 export const gitAttributes: StreamParser<{ attributes: boolean }> = {
   name: "gitattributes",
+  languageData,
   startState: () => ({ attributes: false }),
   token(stream, state) {
     if (stream.sol()) state.attributes = false;
@@ -57,6 +61,7 @@ const scissors = /^# -+ >8 -+$/;
 /** Commit, merge and tag messages: the subject line and what git leaves out of the message. */
 export const gitCommit: StreamParser<{ first: boolean; cut: boolean }> = {
   name: "gitcommit",
+  languageData,
   startState: () => ({ first: true, cut: false }),
   blankLine(state) {
     state.first = false;
@@ -78,6 +83,7 @@ const rebaseCommand =
 /** The to-do list of an interactive rebase: a command per line, most followed by a commit hash. */
 export const gitRebase: StreamParser<{ hash: boolean }> = {
   name: "gitrebase",
+  languageData,
   startState: () => ({ hash: false }),
   token(stream, state) {
     if (stream.sol()) {

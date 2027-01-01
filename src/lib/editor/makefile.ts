@@ -65,10 +65,10 @@ function lineToken(stream: StringStream, state: State): string | null {
     return "comment";
   }
   if (stream.match(/^(\\.|\$\$)/)) return null;
-  const word = stream.match(directive) as RegExpMatchArray | null;
+  const word = (state.head && stream.match(directive)) as RegExpMatchArray | null;
   if (word) {
-    // A name can follow these; the rest of the other directive lines is never one.
-    if (!/^(define|export|unexport|override|\.PHONY)$/.test(word[0])) state.head = false;
+    // A name or another directive can follow these; the rest of the other directive lines is never one.
+    if (!/^(define|else|export|unexport|override|\.PHONY)$/.test(word[0])) state.head = false;
     return "keyword";
   }
   if (state.head) {
@@ -94,6 +94,7 @@ function lineToken(stream: StringStream, state: State): string | null {
 
 export const makefile: StreamParser<State> = {
   name: "makefile",
+  languageData: { commentTokens: { line: "#" } },
   startState: () => ({
     continued: false,
     recipe: false,
