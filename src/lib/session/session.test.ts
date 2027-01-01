@@ -35,6 +35,7 @@ const saved: Session = {
 
 /** A new copy of the session modules, with saving not yet started, whatever ran before. */
 async function freshSession() {
+  vi.useRealTimers();
   vi.resetModules();
   const { flushSync } = await import("svelte");
   const { workspaces: open } = await import("../workspace/workspaces.svelte");
