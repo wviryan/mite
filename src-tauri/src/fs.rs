@@ -160,10 +160,29 @@ pub fn trash_paths(paths: Vec<PathBuf>) -> Result<(), String> {
     trash.delete_all(paths).map_err(|e| e.to_string())
 }
 
+/// Whether `path` is a file, or a link to one.
+#[tauri::command(async)]
+pub fn is_file(path: &Path) -> bool {
+    path.is_file()
+}
+
 /// Shows `path` selected in a Finder window.
 #[tauri::command(async)]
 pub fn reveal_path(path: &Path) -> Result<(), String> {
-    let out = Command::new("open").arg("-R").arg(path).output().map_err(|e| format!("open: {e}"))?;
+    open(Command::new("open").arg("-R").arg(path))
+}
+
+/// Opens a web address in the default browser. Anything else is refused: `open` would start apps and files too.
+#[tauri::command(async)]
+pub fn open_url(url: &str) -> Result<(), String> {
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err(format!("not a web address: {url}"));
+    }
+    open(Command::new("open").arg(url))
+}
+
+fn open(command: &mut Command) -> Result<(), String> {
+    let out = command.output().map_err(|e| format!("open: {e}"))?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).into_owned());
     }
@@ -274,6 +293,22 @@ pub(crate) mod tests {
         let hidden = path_exists(&locked.join("x"));
         mode(0o755);
         assert!(hidden);
+    }
+
+    #[test]
+    fn is_file_is_true_only_for_a_file() {
+        let dir = folder(&[("sub/x", "")]);
+
+        assert!(is_file(&dir.path().join("sub/x")));
+        assert!(!is_file(&dir.path().join("sub")));
+        assert!(!is_file(&dir.path().join("gone")));
+    }
+
+    #[test]
+    fn open_url_refuses_anything_but_a_web_address() {
+        for url in ["file:///etc/hosts", "/Applications/Calculator.app", "-a Calculator"] {
+            assert_eq!(open_url(url), Err(format!("not a web address: {url}")));
+        }
     }
 
     #[test]

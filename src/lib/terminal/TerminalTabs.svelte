@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import { openFile } from "../editor/files.svelte";
   import Terminal from "./Terminal.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -49,6 +50,10 @@
         onexit={() => terminals.close(tab.key)}
         ontitle={(title) => terminals.rename(tab.key, title)}
         onring={() => terminals.ring(tab.key)}
+        onopen={(path, line, column) => {
+          terminals.shown = false;
+          void openFile(workspace, path, line, false, column);
+        }}
       />
     {/each}
   </section>

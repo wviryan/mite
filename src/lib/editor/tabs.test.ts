@@ -125,6 +125,11 @@ test("revealing a line moves the tab's cursor to its start, clamped to the last 
 
   tabs.reveal("/a", 9);
   expect(tabs.active!.state.selection.main.head).toBe(8);
+
+  tabs.reveal("/a", 2, 3);
+  expect(tabs.active!.state.selection.main.head).toBe(6);
+  tabs.reveal("/a", 2, 30);
+  expect(tabs.active!.state.selection.main.head).toBe(7);
 });
 
 test("an edit leaves the tab unsaved, and one undo brings the old text back", () => {
