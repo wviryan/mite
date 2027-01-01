@@ -3,9 +3,9 @@
 # The main checkout, whose node_modules and Rust build cache a worktree starts from.
 MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
 
-.PHONY: all setup test test-front test-back check dev build
+.PHONY: all setup test test-front test-back check lint lint-back dev build
 
-all: check test
+all: check lint test
 
 # Copy-on-write clones (APFS, no extra disk) of the main checkout's caches where this worktree has none, so cargo
 # only compiles mite itself; then npm brings node_modules in line with this worktree's lockfile.
@@ -26,6 +26,11 @@ test-back:
 
 check:
 	npm run check
+
+lint: lint-back
+
+lint-back:
+	cargo fmt --manifest-path src-tauri/Cargo.toml --check
 
 dev:
 	npm run tauri dev
