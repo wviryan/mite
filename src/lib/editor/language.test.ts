@@ -31,6 +31,9 @@ test.each([
   ["/x/tsconfig.app.json", "JSONC"],
   ["/x/.vscode/settings.json", "JSONC"],
   ["/x/package.json", "JSON"],
+  ["/x/Makefile", "Makefile"],
+  ["/x/GNUmakefile", "Makefile"],
+  ["/x/rules.mk", "Makefile"],
 ])("%s is %s", (path, name) => {
   expect(languageFor(path)?.name).toBe(name);
 });
