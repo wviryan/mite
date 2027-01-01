@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { languageFor } from "./language";
+import { languageFor, languageForFence } from "./language";
 
 test("picks the language from the file name", () => {
   expect(languageFor("/src/main.ts")?.name).toBe("TypeScript");
@@ -75,4 +75,27 @@ test.each(["echo\n#!/bin/sh\n", "#!/usr/bin/awk -f\n", "#!\nsh\n"])("a file star
 test("a name match wins over the #! line", () => {
   expect(languageFor("/x/tool.py", "#!/bin/sh\n")?.name).toBe("Python");
   expect(languageFor("/x/.env", "#!/usr/bin/env node\n")?.name).toBe("Shell");
+});
+
+test.each([
+  ["ts", "TypeScript"],
+  ["rust", "Rust"],
+  ["rs", "Rust"],
+  ["sh", "Shell"],
+  ["ts title", "TypeScript"],
+])("a code block marked %j is %s", (info, name) => {
+  expect(languageForFence(info)?.name).toBe(name);
+});
+
+test("a code block marked with an unknown name has no language", () => {
+  expect(languageForFence("nope")).toBeNull();
+});
+
+test("a Markdown file colours its code blocks", async () => {
+  const description = languageFor("/x/README.md")!;
+  expect(description.name).toBe("Markdown");
+  const { language } = await description.load();
+  await languageForFence("ts")!.load();
+  const tree = language.parser.parse("```ts\nconst a = 1;\n```\n");
+  expect(tree.resolveInner(7, 1).name).toBe("const");
 });
