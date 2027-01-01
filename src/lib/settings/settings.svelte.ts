@@ -71,7 +71,7 @@ export async function loadSettings() {
 export async function setSetting(key: Setting, value: number | string): Promise<boolean> {
   if (!accepts(key, value)) return false;
   if (value === defaults[key]) await resetOverride("settings", key);
-  else await write(api.setOverride("settings", key, value));
+  else await write(() => api.setOverride("settings", key, value));
   return true;
 }
 
@@ -89,21 +89,27 @@ export async function setShortcut(command: string, chord: string) {
 async function writeShortcut(command: string, chord: string, pass: boolean) {
   const file = "keybindings";
   if (!pass && chord === defaultKeymap[command]) await resetOverride(file, command);
-  else await write(api.setOverride(file, command, pass ? { chord, passToTerminal: true } : chord));
+  else await write(() => api.setOverride(file, command, pass ? { chord, passToTerminal: true } : chord));
 }
 
 export async function resetOverride(file: "settings" | "keybindings", key: string) {
-  await write(api.resetOverride(file, key));
+  await write(() => api.resetOverride(file, key));
 }
 
+let writes = Promise.resolve();
+
+// One write at a time: each rewrites the whole file, and the backend may run two at once in either order.
 // The config watcher reloads what was written, so the screen and the app follow the files.
-async function write(writing: Promise<void>) {
-  try {
-    await writing;
-    screen.error = "";
-  } catch (error) {
-    screen.error = String(error);
-  }
+function write(writing: () => Promise<void>) {
+  writes = writes.then(async () => {
+    try {
+      await writing();
+      screen.error = "";
+    } catch (error) {
+      screen.error = String(error);
+    }
+  });
+  return writes;
 }
 
 // A file changed while a shortcut was recorded, when reloads pause.

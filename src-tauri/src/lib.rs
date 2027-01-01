@@ -108,27 +108,9 @@ mod tests {
 
     use super::*;
 
-    /// Sync commands that stall the window while they run; a new command must be async, not added here.
-    const SYNC_EXCEPTIONS: [&str; 18] = [
-        "cancel_search",
-        "keep_watched",
-        "kill_pty",
-        "list_config_targets",
-        "load_keymap",
-        "load_session",
-        "load_settings",
-        "quit_app",
-        "read_config_dir",
-        "read_initial_root",
-        "reset_override",
-        "resize_pty",
-        "save_session",
-        "set_override",
-        "spawn_pty",
-        "unwatch_folder",
-        "watch_folder",
-        "write_pty",
-    ];
+    /// Commands that only queue or set something in memory, so they don't stall the window and their calls stay in order;
+    /// one that touches the disk or a process must be async, not added here.
+    const SYNC_EXCEPTIONS: [&str; 5] = ["cancel_search", "keep_watched", "quit_app", "resize_pty", "write_pty"];
 
     /// A plain sync command answers on the thread that delivers it, which in the app is the window's main thread.
     #[test]

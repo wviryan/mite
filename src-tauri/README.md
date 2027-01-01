@@ -16,8 +16,8 @@ meet it yet: follow it in new code.
   spawn, switch, trash, unwatch, watch, write.
 - Anything that touches the disk, git or a process is async (`#[tauri::command(async)]` or `async fn`), so the window
   never stalls. A test in `lib.rs` fails on a sync command that its `SYNC_EXCEPTIONS` doesn't name.
-  **(pending:** the commands in `config.rs`, `session.rs`, `pty.rs` and `watch.rs`, and `read_initial_root`, are still sync.
-  Terminal writes must stay in order when they move.**)**
+- A command that only queues or sets something in memory stays sync, so its calls run in order (`write_pty`). Async
+  commands may run at once and finish out of order: a caller whose order matters awaits one before the next.
 - Take a single path as `&Path`; own it only when it moves into a thread.
 - Managed state is a `Default` struct with a plural name (`Ptys`, `Watchers`, `Searches`), registered in `lib.rs`.
 - Streams go through `tauri::ipc::Channel`; events are only for app-wide signals (`quit-requested`).

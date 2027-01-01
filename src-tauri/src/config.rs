@@ -9,37 +9,37 @@ use crate::error::Error;
 
 /// The user's shortcut overrides (command id -> chord or `{ chord, passToTerminal }`) from
 /// `<app config dir>/keybindings.json`; the frontend checks them and merges them over its defaults.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_keymap<R: Runtime>(app: AppHandle<R>) -> Result<BTreeMap<String, Value>, Error> {
     read_json(&app_dir(&app)?.join("keybindings.json"))
 }
 
 /// The user's setting overrides from `<app config dir>/settings.json`; the frontend checks them.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_settings<R: Runtime>(app: AppHandle<R>) -> Result<BTreeMap<String, Value>, Error> {
     read_json(&app_dir(&app)?.join("settings.json"))
 }
 
 /// Sets `key` in `settings.json` or `keybindings.json`, keeping the other keys.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_override<R: Runtime>(app: AppHandle<R>, file: &str, key: &str, value: Value) -> Result<(), Error> {
     change_override(&app_dir(&app)?, file, key, Some(value))
 }
 
 /// Removes `key` from `settings.json` or `keybindings.json`, so its default applies again.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reset_override<R: Runtime>(app: AppHandle<R>, file: &str, key: &str) -> Result<(), Error> {
     change_override(&app_dir(&app)?, file, key, None)
 }
 
 /// Where the symlinked ones of `settings.json` and `keybindings.json` point, so edits there can be watched too.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_config_targets<R: Runtime>(app: AppHandle<R>) -> Result<Vec<String>, Error> {
     Ok(link_targets(&app_dir(&app)?))
 }
 
 /// The app config dir, created when missing so it can be watched.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_config_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, Error> {
     let dir = app_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| Error::Path {

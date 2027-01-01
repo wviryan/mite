@@ -139,7 +139,7 @@ fn is_kept(path: &Path, kept: &[PathBuf]) -> bool {
 
 /// Watches the folder `path`, without its subfolders when `shallow`; `on_change` gets the paths changed in each
 /// 200 ms burst.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn watch_folder(
     watchers: State<Watchers>,
     path: &Path,
@@ -157,7 +157,7 @@ pub fn keep_watched(watchers: State<Watchers>, id: u32, paths: Vec<PathBuf>) {
     watchers.keep(id, paths)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn unwatch_folder(watchers: State<Watchers>, id: u32) {
     watchers.stop(id)
 }

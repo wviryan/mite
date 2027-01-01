@@ -103,3 +103,26 @@ test("nothing is saved until the session is restored, then changes are saved a s
   expect(saves.map((session) => session.active)).toEqual(["/later", "/early"]);
   vi.useRealTimers();
 });
+
+test("a save waits for the one before it, so quitting can't be overtaken by an older save", async () => {
+  // Saving is on since the test above.
+  const saves: Session[] = [];
+  let finish!: () => void;
+  vi.mocked(invoke).mockImplementation((command, args) => {
+    if (command !== "save_session") return Promise.resolve(null);
+    saves.push((args as { session: Session }).session);
+    return saves.length === 1 ? new Promise<void>((resolve) => (finish = resolve)) : Promise.resolve();
+  });
+
+  open.open("/first");
+  const first = saveNow();
+  await vi.waitFor(() => expect(saves).toHaveLength(1));
+  open.open("/second");
+  const second = saveNow();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(saves).toHaveLength(1);
+
+  finish();
+  await Promise.all([first, second]);
+  expect(saves.map((session) => session.active)).toEqual(["/first", "/second"]);
+});

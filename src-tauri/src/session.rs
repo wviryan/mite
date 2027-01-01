@@ -33,13 +33,13 @@ pub struct OpenTab {
 }
 
 /// The session from `<app config dir>/session.json`, without what is gone from disk since.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_session<R: Runtime>(app: AppHandle<R>) -> Result<Option<Session>, Error> {
     let dir = app.path().app_config_dir()?;
     read_session(&dir.join("session.json"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_session<R: Runtime>(app: AppHandle<R>, session: Session) -> Result<(), Error> {
     let dir = app.path().app_config_dir()?;
     write_json(&dir.join("session.json"), &session)

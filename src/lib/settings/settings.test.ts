@@ -219,3 +219,17 @@ test("the terminal box writes the chord with passToTerminal, and unticking it on
   await passThrough("file.save", false);
   expect(invoke).toHaveBeenLastCalledWith("reset_override", { file, key: "file.save" });
 });
+
+test("a setting is written only after the one before it, so the last change wins", async () => {
+  let finish!: () => void;
+  vi.mocked(invoke).mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+
+  const first = setSetting("editor.fontSize", 18);
+  const second = setSetting("editor.fontSize", 19);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalled());
+  expect(invoke).toHaveBeenCalledOnce();
+
+  finish();
+  await Promise.all([first, second]);
+  expect(invoke).toHaveBeenLastCalledWith("set_override", { file: "settings", key: "editor.fontSize", value: 19 });
+});

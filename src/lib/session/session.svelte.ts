@@ -77,10 +77,16 @@ export async function saveNow() {
   await save(snapshot(openFolders));
 }
 
-async function save(session: Session) {
-  try {
-    await saveSession(session);
-  } catch (error) {
-    editorStatus.error = String(error);
-  }
+let saves = Promise.resolve();
+
+// One save at a time: the backend may run two at once, and an older one must not land last.
+function save(session: Session) {
+  saves = saves.then(async () => {
+    try {
+      await saveSession(session);
+    } catch (error) {
+      editorStatus.error = String(error);
+    }
+  });
+  return saves;
 }
