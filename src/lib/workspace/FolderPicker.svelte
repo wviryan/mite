@@ -90,9 +90,16 @@
 </script>
 
 {#if picker.from}
-  <div class="backdrop" role="presentation" onclick={close}>
+  <div class="popup-backdrop centered" role="presentation" onclick={close}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div class="picker" role="listbox" tabindex="-1" bind:this={list} {onkeydown} onclick={(e) => e.stopPropagation()}>
+    <div
+      class="popup picker"
+      role="listbox"
+      tabindex="-1"
+      bind:this={list}
+      {onkeydown}
+      onclick={(e) => e.stopPropagation()}
+    >
       {#if picker.naming}
         <form
           onsubmit={(e) => {
@@ -101,6 +108,7 @@
           }}
         >
           <input
+            class="popup-input"
             bind:value={branch}
             placeholder="Branch name for the new worktree"
             spellcheck="false"
@@ -124,25 +132,10 @@
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 15vh;
-  }
-
   .picker {
     display: flex;
     flex-direction: column;
     width: min(560px, 90vw);
-    padding: 4px;
-    border: 1px solid var(--control-border);
-    border-radius: 6px;
-    background: var(--panel);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     outline: none;
   }
 
@@ -161,24 +154,10 @@
     cursor: default;
   }
 
-  /* .picker outranks the app-wide hover color. */
-  .picker button:hover,
+  /* Focus is the selection here; .picker outranks the app-wide hover color, so it stays on a hovered button. */
   .picker button:focus {
     outline: none;
     background: var(--selection);
-  }
-
-  input {
-    box-sizing: border-box;
-    width: 100%;
-    padding: 6px 8px;
-    border: 1px solid var(--control-border);
-    border-radius: 4px;
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-    background: var(--bg);
-    outline: none;
   }
 
   .branch {

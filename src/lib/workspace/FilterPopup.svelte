@@ -77,10 +77,11 @@
   }
 </script>
 
-<div class="backdrop" role="presentation" onclick={close}></div>
+<div class="popup-backdrop" role="presentation" onclick={close}></div>
 <!-- Focusable, so a click on the list or its scrollbar keeps the keys working. -->
-<div class="panel" role="dialog" tabindex="-1" bind:this={panel} {onkeydown} {onfocusout}>
+<div class="popup panel" role="dialog" tabindex="-1" bind:this={panel} {onkeydown} {onfocusout}>
   <input
+    class="popup-input"
     bind:this={input}
     bind:value={query}
     oninput={() => (selected = matches.length ? key(matches[0]) : undefined)}
@@ -89,7 +90,7 @@
     autocomplete="off"
     autocapitalize="off"
   />
-  <ul role="listbox" bind:this={list}>
+  <ul class="popup-list" role="listbox" bind:this={list}>
     {#each matches as item (key(item))}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <li role="option" aria-selected={key(item) === selected} title={label(item)} onclick={() => pick(item)}>
@@ -102,64 +103,18 @@
 </div>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-  }
-
   .panel {
     position: absolute;
     bottom: calc(100% + 8px);
     left: 50%;
     z-index: 10;
     width: min(480px, 90vw);
-    padding: 4px;
-    border: 1px solid var(--control-border);
-    border-radius: 6px;
-    color: var(--text);
-    background: var(--panel);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     transform: translateX(-50%);
-  }
-
-  input {
-    box-sizing: border-box;
-    width: 100%;
-    padding: 6px 8px;
-    border: 1px solid var(--control-border);
-    border-radius: 4px;
-    color: var(--text);
-    font-size: 14px;
-    background: var(--bg);
-    outline: none;
   }
 
   /* About ten rows. */
   ul {
     max-height: 265px;
-    margin: 4px 0 0;
-    padding: 0;
-    overflow-y: auto;
-  }
-
-  li {
-    display: flex;
-    gap: 6px;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 14px;
-    white-space: nowrap;
-    list-style: none;
-    cursor: default;
-  }
-
-  li:hover {
-    background: var(--hover);
-  }
-
-  li[aria-selected="true"] {
-    background: var(--selection);
   }
 
   .check {

@@ -74,10 +74,11 @@
 </script>
 
 {#if search}
-  <div class="backdrop" role="presentation" onclick={close}>
+  <div class="popup-backdrop centered" role="presentation" onclick={close}>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="panel" onclick={(e) => e.stopPropagation()}>
+    <div class="popup panel" onclick={(e) => e.stopPropagation()}>
       <input
+        class="popup-input"
         bind:this={input}
         bind:value={search.query}
         oninput={() => search && (search.selected = 0)}
@@ -87,7 +88,7 @@
         autocomplete="off"
         autocapitalize="off"
       />
-      <ul role="listbox" bind:this={list}>
+      <ul class="popup-list" role="listbox" bind:this={list}>
         {#each matches as file, i (file)}
           {const slash = $derived(file.lastIndexOf("/"))}
           {const name = $derived(file.slice(slash + 1))}
@@ -103,62 +104,12 @@
 {/if}
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 15vh;
-  }
-
   .panel {
     width: min(560px, 90vw);
-    padding: 4px;
-    border: 1px solid var(--control-border);
-    border-radius: 6px;
-    background: var(--panel);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  }
-
-  input {
-    box-sizing: border-box;
-    width: 100%;
-    padding: 6px 8px;
-    border: 1px solid var(--control-border);
-    border-radius: 4px;
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-    background: var(--bg);
-    outline: none;
   }
 
   ul {
     max-height: 50vh;
-    margin: 4px 0 0;
-    padding: 0;
-    overflow-y: auto;
-  }
-
-  li {
-    display: flex;
-    gap: 8px;
-    padding: 4px 10px;
-    border-radius: 4px;
-    font-size: 14px;
-    white-space: nowrap;
-    list-style: none;
-    cursor: default;
-  }
-
-  li:hover {
-    background: var(--hover);
-  }
-
-  li[aria-selected="true"] {
-    background: var(--selection);
   }
 
   img {
