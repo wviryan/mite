@@ -8,13 +8,10 @@ import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
 import { closeFocused, closeTab, editorStatus, openFile, refreshBases, reloadChanged } from "./files.svelte";
 import { markedLines } from "./gutter";
+import { failReread } from "./testing";
 import { isDirty } from "./tabs.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-const listeners = vi.hoisted(() => new Map<string, () => void>());
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: (event: string, handler: () => void) => void listeners.set(event, handler),
-}));
 
 test("closes the shown terminal, and the file only while the editor shows", async () => {
   const workspace = new Workspace("/a");
@@ -170,26 +167,6 @@ test("a failed reread of a clean file shows its error and still rereads the othe
   expect(workspace.tabs.list[1].state.doc.toString()).toBe("changed\n");
 });
 
-/** Opens `/<name>/x` as "old" and fails its reread after a disk change; `disk.answer` answers the overwrite question. */
-async function failReread(name: string, typed?: string) {
-  workspaces.open(`/${name}`);
-  const workspace = workspaces.active!;
-  const path = `/${name}/x`;
-  workspace.tabs.open(path, EditorState.create({ doc: "old" }));
-  if (typed) workspace.tabs.edit(path, typed);
-  const disk = { readable: false, answer: false, written: [] as string[] };
-  vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "read_file" && !disk.readable) throw "cannot read";
-    if (command === "write_file") disk.written.push((args as { contents: string }).contents);
-    if (command === "ask_overwrite") return disk.answer;
-    if (command === "ask_unsaved") return "save";
-    return command === "read_file" ? "newer" : command === "path_exists";
-  });
-  reloadChanged(workspace, [path]);
-  await new Promise((resolve) => setTimeout(resolve));
-  return { workspace, path, disk };
-}
-
 test.each([
   ["a clean", undefined],
   ["an edited", "typed"],
@@ -259,16 +236,6 @@ test("a save while a failed reread is still being handled asks first", async () 
   expect(commands).not.toContain("write_file");
   // Lets the batch finish, as later reloads queue behind it.
   answerExists(true);
-});
-
-test("with several folders, the overwrite question on quit names the file's folder", async () => {
-  for (const { root } of [...workspaces.list]) workspaces.close(root);
-  await failReread("one", "typed");
-  await failReread("two", "typed");
-
-  listeners.get("quit-requested")!();
-
-  await vi.waitFor(() => expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("ask_overwrite", { name: "one/x" }));
 });
 
 // Rust commands run off the main thread, so their replies can overtake each other.
@@ -368,27 +335,6 @@ test("a preview that loads after a later click was opened is dropped", async () 
   await slow;
 
   expect(workspace.tabs.list.map((tab) => tab.path)).toEqual(["/p/fast"]);
-});
-
-test("quitting waits for a write that is still running", async () => {
-  workspaces.open("/q");
-  const workspace = workspaces.active!;
-  workspace.tabs.open("/q/x", EditorState.create({ doc: "one" }));
-  let finishWrite = () => {};
-  const commands: string[] = [];
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    commands.push(command);
-    if (command === "write_file") await new Promise<void>((resolve) => (finishWrite = resolve));
-    return command === "ask_unsaved" ? "discard" : null;
-  });
-
-  runCommand("file.save");
-  listeners.get("quit-requested")!();
-  await new Promise((resolve) => setTimeout(resolve));
-  expect(commands).not.toContain("quit");
-
-  finishWrite();
-  await vi.waitFor(() => expect(commands).toContain("quit"));
 });
 
 test.each(["another open", "a tab pick"])("a file that loads after %s doesn't take the focus back", async (later) => {

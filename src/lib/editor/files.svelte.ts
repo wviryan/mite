@@ -1,9 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { EditorState } from "@codemirror/state";
 import { untrack } from "svelte";
 import { register } from "../keys/commands";
-import { saveNow } from "../session/session.svelte";
 import { screen } from "../settings/settings.svelte";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
@@ -19,7 +17,6 @@ register("file.save", () => void saveActive());
 register("tab.close", () => workspaces.active && void closeFocused(workspaces.active));
 register("tab.next", () => stepTab(1));
 register("tab.previous", () => stepTab(-1));
-void listen("quit-requested", () => void quit());
 
 // Open tabs take up font, font size and indentation changes too.
 $effect.root(() => {
@@ -196,31 +193,8 @@ function stepTab(delta: 1 | -1) {
   workspaces.active?.stepTab(delta);
 }
 
-/** Closes `workspace`, asking once for all its tabs with unsaved edits. */
-export async function closeWorkspace(workspace: Workspace) {
-  if (await confirmClose(unsavedIn(workspace))) workspaces.close(workspace.root);
-}
-
-let quitting = false;
-
-/** Quits mite, asking once for the unsaved tabs of every folder; Rust asks on Cmd+Q and window close.
- *  A request while one is still being answered is ignored, so the dialogs don't stack. */
-async function quit() {
-  if (quitting) return;
-  quitting = true;
-  try {
-    if (!(await confirmClose(workspaces.unsaved()))) return;
-    await saveNow();
-    // Quitting during a write would leave the file empty or cut off.
-    await writes;
-    await invoke("quit");
-  } finally {
-    quitting = false;
-  }
-}
-
 /** Whether the `unsaved` tabs may close: none, the user discards, or every one saved. */
-async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
+export async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
   if (unsaved.length === 0) return true;
   // Tabs from several folders are named with their folder, so equal relative paths stay apart.
   const severalFolders = new Set(unsaved.map(({ workspace }) => workspace)).size > 1;
@@ -241,6 +215,9 @@ async function confirmClose(unsaved: Unsaved[]): Promise<boolean> {
 
 /** The last save's write. Writes run one at a time: two at once can leave the file mixed. */
 let writes: Promise<unknown> = Promise.resolve();
+
+/** Settles once every write started so far has ended. */
+export const writesDone = (): Promise<unknown> => writes;
 
 /** Writes the tab's text to its file; a stale tab asks first, calling it `name`. False when the overwrite was
  *  refused. */

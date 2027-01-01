@@ -4,6 +4,7 @@
   import TabBar from "./lib/editor/TabBar.svelte";
   import QuickOpen from "./lib/quickopen/QuickOpen.svelte";
   import { initialRoot } from "./lib/app/api";
+  import "./lib/app/lifecycle";
   import SearchPanel from "./lib/search/SearchPanel.svelte";
   import { startSession } from "./lib/session/session.svelte";
   import { fontStack, loadSettings, screen, settings, watchConfig } from "./lib/settings/settings.svelte";

@@ -2,8 +2,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { closeWorkspace } from "../editor/files.svelte";
   import { register } from "../keys/commands";
+  import { closeWorkspace } from "./lifecycle";
   import { drag } from "../tree/drag.svelte";
   import { workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
   import BranchLabel from "../git/BranchLabel.svelte";
