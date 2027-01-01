@@ -5,7 +5,7 @@
 MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
 CARGO_TOML := --manifest-path src-tauri/Cargo.toml
 
-VERBS := all setup lint test dev build bench release help
+VERBS := all setup lint test dev build bench release tag help
 SELECTED := $(filter web rust,$(MAKECMDGOALS))
 AREAS := $(or $(SELECTED),web rust)
 # The one area asked for, else `app`: dev and build treat both as the whole app.
@@ -104,6 +104,9 @@ bench.baseline: ## compare, then save as the baseline
 
 release: ## bump the version on a release/vX.Y.Z branch (make release X.Y.Z)
 	@scripts/make/release.sh $(VERSION)
+
+tag: ## tag main with its version, for the release workflow
+	@scripts/make/tag.sh
 
 help: ## list the verbs and areas
 	@echo "make <verb> [web|rust]   no area means both"

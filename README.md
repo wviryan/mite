@@ -39,6 +39,8 @@ first launch of a downloaded copy: right-click it and choose Open, or, if macOS 
 
 1. On a clean, up-to-date `main`, run `make release X.Y.Z`. It commits the new version on a `release/vX.Y.Z` branch.
 2. Push that branch, open a PR and merge it.
+3. Run `git switch main && git pull --ff-only`, then `make tag`. It tags `main` with its version as `vX.Y.Z`.
+4. Push the tag with the `git push origin vX.Y.Z` line it prints.
 
 ## Folders and git
 
