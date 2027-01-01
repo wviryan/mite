@@ -209,7 +209,8 @@
 
   .editor {
     display: grid;
-    grid-template-rows: auto 1fr;
+    /* A column sized to its content would let long lines push the editor past the window. */
+    grid-template: auto 1fr / minmax(0, 1fr);
     min-height: 0;
   }
 

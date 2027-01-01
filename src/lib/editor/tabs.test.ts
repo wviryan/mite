@@ -254,3 +254,26 @@ test("a preview tab reloaded from disk stays a preview", () => {
 
   expect(paths(tabs)).toEqual(["/b"]);
 });
+
+test("only a Markdown tab switches to the reading view and back", () => {
+  const tabs = new Tabs();
+  tabs.open("/a.ts", state(""));
+  expect(tabs.toggleReading()).toBe(false);
+  expect(tabs.active!.reading).toBeFalsy();
+
+  tabs.open("/notes.md", state(""));
+  expect(tabs.toggleReading()).toBe(true);
+  expect(tabs.active!.reading).toBe(true);
+  tabs.toggleReading();
+  expect(tabs.active!.reading).toBe(false);
+});
+
+test("revealing a line leaves the reading view, where there is no cursor to show", () => {
+  const tabs = new Tabs();
+  tabs.open("/notes.md", state("one\ntwo"));
+  tabs.toggleReading();
+
+  tabs.reveal("/notes.md", 2);
+
+  expect(tabs.active!.reading).toBe(false);
+});

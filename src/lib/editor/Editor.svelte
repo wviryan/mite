@@ -5,6 +5,7 @@
   import { register } from "../keys/commands";
   import { screen } from "../settings/settings.svelte";
   import { refreshBases } from "./files.svelte";
+  import MarkdownView from "./MarkdownView.svelte";
   import type { Tab } from "./tabs.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
@@ -12,6 +13,10 @@
 
   let host: HTMLDivElement;
   let view: EditorView | undefined;
+  let page = $state<HTMLElement>();
+
+  // The reading view covers the editor, which stays mounted so its scroll position and cursor come back.
+  const reading = $derived(workspace.tabs.active?.reading ? workspace.tabs.active : undefined);
 
   // One view for all of the workspace's tabs: every change is written back to its active tab's state.
   $effect(() => {
@@ -44,7 +49,12 @@
       if (!view?.hasFocus || screen.shown) return false;
       command(view);
     };
-    const unregister = [register("edit.undo", whenFocused(undo)), register("edit.redo", whenFocused(redo))];
+    const toggleReading = () => !workspace.terminals.shown && !screen.shown && workspace.tabs.toggleReading();
+    const unregister = [
+      register("edit.undo", whenFocused(undo)),
+      register("edit.redo", whenFocused(redo)),
+      register("markdown.toggle", toggleReading),
+    ];
     return () => unregister.forEach((off) => off());
   });
 
@@ -70,19 +80,31 @@
     }
   });
 
-  // Coming back from the terminals or the settings, or to this folder, puts the cursor back in the editor.
+  // Coming back from the terminals or the settings, or to this folder, puts the focus back in the editor or reading view.
   // Only whether a tab is shown matters here, so renaming its file leaves focus in the tree.
   const hasTab = $derived(workspace.tabs.active !== undefined);
   $effect(() => {
     const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown;
-    if (visible && hasTab) view?.focus();
+    if (visible && hasTab) (reading ? page : view)?.focus();
   });
 </script>
 
-<div bind:this={host} class={{ hidden: !workspace.tabs.active }}></div>
+<div bind:this={host} class={["host", { hidden: !workspace.tabs.active || reading }]}></div>
+{#if reading}
+  <!-- Keyed by tab, not path, so renaming the file leaves focus in the tree. -->
+  {#key reading}
+    <MarkdownView text={reading.state.doc.toString()} bind:element={page} />
+  {/key}
+{/if}
 
 <style>
-  div {
+  /* Both take the area under the tab bar. */
+  .host,
+  :global(.editor > article) {
+    grid-area: 2 / 1;
+  }
+
+  .host {
     min-height: 0;
   }
 
