@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { FitAddon } from "@xterm/addon-fit";
+  import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { untrack } from "svelte";
@@ -11,6 +12,38 @@
   let host: HTMLDivElement;
   let term: Terminal | undefined;
   const fit = new FitAddon();
+
+  // Zed's One Dark terminal colors, so Claude Code and other TUIs look as they do there.
+  const ansi = {
+    black: "#282c34",
+    red: "#e06c75",
+    green: "#98c379",
+    yellow: "#e5c07b",
+    blue: "#61afef",
+    magenta: "#c678dd",
+    cyan: "#56b6c2",
+    white: "#abb2bf",
+    brightBlack: "#636d83",
+    brightRed: "#ea858b",
+    brightGreen: "#aad581",
+    brightYellow: "#ffd885",
+    brightBlue: "#85c1ff",
+    brightMagenta: "#d398eb",
+    brightCyan: "#6ed5de",
+    brightWhite: "#fafafa",
+  };
+
+  /** The GPU renderer draws box-drawing characters without gaps; if it can't start or loses its context, xterm's
+   * default DOM renderer takes over. */
+  function useWebgl(term: Terminal) {
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
+    } catch {
+      // No WebGL2: the DOM renderer stays.
+    }
+  }
 
   /** Shift+Enter sends ESC+CR, which Claude Code and zsh read as a newline instead of submit. */
   function shiftEnterAsNewline(term: Terminal, send: (data: string) => void) {
@@ -33,10 +66,17 @@
       fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
-      theme: { background: color("--bg"), foreground: color("--code-text"), cursor: color("--accent") },
+      theme: {
+        ...ansi,
+        background: color("--bg"),
+        foreground: color("--code-text"),
+        cursor: color("--accent"),
+        selectionBackground: color("--selection"),
+      },
     });
     terminal.loadAddon(fit);
     terminal.open(host);
+    useWebgl(terminal);
     fit.fit();
     term = terminal;
 
@@ -107,5 +147,12 @@
 
   .hidden {
     display: none;
+  }
+
+  /* xterm.css shows an arrow over the text and in mouse mode (Claude Code turns it on); a text cursor like Zed's,
+     except over a link, where xterm's pointer stays. */
+  div :global(.xterm:not(.xterm-cursor-pointer)),
+  div :global(.xterm:not(.xterm-cursor-pointer) .xterm-viewport) {
+    cursor: text;
   }
 </style>
