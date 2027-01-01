@@ -2,3 +2,4 @@ src-tauri/
 dist/
 *.md
 scripts/smoke/
+.claude/worktrees/
