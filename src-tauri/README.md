@@ -36,5 +36,4 @@ meet it yet: follow it in new code.
 
 ## Format and lint
 
-- `cargo fmt` (width 120) is clean; `make lint` checks it.
-- `cargo clippy --all-targets -- -D warnings` is clean. **(pending)**
+- `cargo fmt` (width 120) and `cargo clippy --all-targets -- -D warnings` are clean; `make lint` checks both.

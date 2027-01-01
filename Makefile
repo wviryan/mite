@@ -31,6 +31,7 @@ lint: lint-back
 
 lint-back:
 	cargo fmt --manifest-path src-tauri/Cargo.toml --check
+	cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
 dev:
 	npm run tauri dev
