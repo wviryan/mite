@@ -19,7 +19,7 @@ const forbid = (regex, message) => ({
 const into = (areas) => `^(\\.\\./)+(${areas.join("|")})(/|$)`;
 
 export default defineConfig(
-  globalIgnores(["dist/", "src-tauri/", ".local/", ".claude/"]),
+  globalIgnores(["dist/", "src-tauri/", ".local/", ".claude/", "scripts/smoke/"]),
   js.configs.recommended,
   ts.configs.recommended,
   svelte.configs.recommended,
