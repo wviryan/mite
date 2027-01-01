@@ -1,9 +1,9 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./lib/fonts/fonts.css";
-import "./lib/tabs.css";
-import "./lib/popup.css";
-import "./lib/find.css";
+import "./lib/ui/tabs.css";
+import "./lib/ui/popup.css";
+import "./lib/ui/find.css";
 
 // The terminal and editor measure character cells when they are created, so the bundled fonts load first; settings
 // may pick either one. A font that fails to load leaves the fallback; the app still starts.

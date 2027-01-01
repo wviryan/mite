@@ -1,5 +1,5 @@
 <script lang="ts">
-  import FilterPopup from "./FilterPopup.svelte";
+  import FilterPopup from "../ui/FilterPopup.svelte";
   import { baseLabel, filterCommits, type Workspace } from "./workspaces.svelte";
 
   // The commit the folder's tree colors and gutter marks compare against.

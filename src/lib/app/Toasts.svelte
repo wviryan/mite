@@ -1,6 +1,6 @@
 <script lang="ts">
   import { editorStatus } from "../editor/files.svelte";
-  import { workspaceStatus } from "./workspaces.svelte";
+  import { workspaceStatus } from "../workspace/workspaces.svelte";
   import { keymapStatus } from "../keys/bindings.svelte";
   import { settingsStatus } from "../settings/settings.svelte";
 

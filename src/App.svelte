@@ -12,7 +12,7 @@
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
   import FolderPicker, { openFolder } from "./lib/workspace/FolderPicker.svelte";
   import StatusBar from "./lib/workspace/StatusBar.svelte";
-  import Toasts from "./lib/workspace/Toasts.svelte";
+  import Toasts from "./lib/app/Toasts.svelte";
   import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
   import { workspaces, workspaceStatus } from "./lib/workspace/workspaces.svelte";
 

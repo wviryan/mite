@@ -1,6 +1,6 @@
 <script lang="ts">
   import BranchLabel from "./BranchLabel.svelte";
-  import FilterPopup from "./FilterPopup.svelte";
+  import FilterPopup from "../ui/FilterPopup.svelte";
   import {
     branchLabel,
     filterBranches,
