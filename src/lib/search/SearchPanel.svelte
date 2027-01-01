@@ -113,21 +113,23 @@
     {#each search.results as file (file.path)}
       {const { relative, name, folder, matches } = $derived(header(file))}
       {const shown = $derived(!search.folded.has(file.path))}
-      <button class="file" title={relative} aria-expanded={shown} onclick={() => search.fold(file.path)}>
-        <span class="chevron">{shown ? "▾" : "▸"}</span>
-        <span class="name">{name}</span>
-        <span class="folder">{folder}</span>
-        <span class="count">{matches}</span>
-      </button>
-      {#if shown}
-        {#each file.lines as { line, text, ranges } (line)}
-          <button class="line" onclick={() => open(file.path, line)}>
-            {#each segments(text, ranges) as part}
-              {#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
-            {/each}
-          </button>
-        {/each}
-      {/if}
+      <div class="card">
+        <button class="file" title={relative} aria-expanded={shown} onclick={() => search.fold(file.path)}>
+          <span class="chevron">{shown ? "▾" : "▸"}</span>
+          <span class="name">{name}</span>
+          <span class="folder">{folder}</span>
+          <span class="count">{matches}</span>
+        </button>
+        {#if shown}
+          {#each file.lines as { line, text, ranges } (line)}
+            <button class="line" onclick={() => open(file.path, line)}>
+              {#each segments(text, ranges) as part}
+                {#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}
+              {/each}
+            </button>
+          {/each}
+        {/if}
+      </div>
     {/each}
   </div>
 </section>
@@ -209,6 +211,15 @@
   .results {
     flex: 1;
     overflow: auto;
+  }
+
+  .card {
+    margin: 0 6px 6px;
+    padding-bottom: 2px;
+    overflow: hidden;
+    border: 1px solid var(--control-border);
+    border-radius: 6px;
+    background: var(--bg);
   }
 
   .file {
