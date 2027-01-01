@@ -78,7 +78,10 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
 
 #[tauri::command(async)]
 pub fn read_file(path: &Path) -> Result<String, Error> {
-    Ok(std::fs::read_to_string(path)?)
+    std::fs::read_to_string(path).map_err(|e| Error::Path {
+        path: path.to_path_buf(),
+        source: e.into(),
+    })
 }
 
 /// The length of `path` in bytes.
@@ -262,6 +265,16 @@ pub(crate) mod tests {
             listed(dir.path()),
             [(".gitignore".to_string(), false), ("app.log".to_string(), false)]
         );
+    }
+
+    #[test]
+    fn read_error_names_the_file() {
+        let dir = folder(&[]);
+        let path = dir.path().join("gone");
+
+        let error = read_file(&path).unwrap_err().to_string();
+
+        assert!(error.starts_with(&format!("{}: ", path.display())), "{error}");
     }
 
     #[test]

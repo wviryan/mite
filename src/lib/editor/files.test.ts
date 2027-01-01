@@ -133,7 +133,7 @@ test("previewed files share one tab, and opening a previewed file without previe
 test("a file gone from disk closes its clean tab; an edited one stays as unsaved, an unreadable one clean", async () => {
   const workspace = new Workspace("/a");
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === "read_file") throw "cannot read";
+    if (command === "read_file") throw `${(args as { path: string }).path}: cannot read`;
     return (args as { path: string }).path === "/a/locked";
   });
   for (const path of ["/a/clean", "/a/edited", "/a/locked"]) workspace.tabs.open(path, EditorState.create());
@@ -142,7 +142,7 @@ test("a file gone from disk closes its clean tab; an edited one stays as unsaved
 
   reloadChanged(workspace, ["/a"]);
 
-  await vi.waitFor(() => expect(editorStatus.error).toBe("locked: cannot read"));
+  await vi.waitFor(() => expect(editorStatus.error).toBe("/a/locked: cannot read"));
   expect(workspace.tabs.list.map((tab) => [tab.path, isDirty(tab)])).toEqual([
     ["/a/edited", true],
     ["/a/locked", false],
@@ -155,14 +155,14 @@ test("a failed reread of a clean file shows its error and still rereads the othe
     if (command === "check_path_exists") return true;
     const { path } = args as { path: string };
     if (path === "/a/y") return "changed\n";
-    throw "cannot read";
+    throw `${path}: cannot read`;
   });
   for (const path of ["/a/x", "/a/y", "/a/z"]) workspace.tabs.open(path, EditorState.create());
   editorStatus.error = "";
 
   reloadChanged(workspace, ["/a"]);
 
-  await vi.waitFor(() => expect(editorStatus.error).toBe("x: cannot read"));
+  await vi.waitFor(() => expect(editorStatus.error).toBe("/a/x: cannot read"));
   expect(workspace.tabs.list.map(isDirty)).toEqual([false, false, false]);
   expect(workspace.tabs.list[1].state.doc.toString()).toBe("changed\n");
 });
