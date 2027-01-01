@@ -3,7 +3,7 @@
 # The main checkout, whose node_modules and Rust build cache a worktree starts from.
 MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir))
 
-.PHONY: all setup test test-front test-back check lint lint-back dev build
+.PHONY: all setup test test-front test-back check lint lint-front lint-back dev build
 
 all: check lint test
 
@@ -27,7 +27,10 @@ test-back:
 check:
 	npm run check
 
-lint: lint-back
+lint: lint-front lint-back
+
+lint-front:
+	npx prettier --check .
 
 lint-back:
 	cargo fmt --manifest-path src-tauri/Cargo.toml --check

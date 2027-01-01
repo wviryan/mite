@@ -15,7 +15,7 @@ Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cm
 
 - New worktree: `make setup` first; it clones the main checkout's node_modules and Rust build cache (copy-on-write)
 - Typecheck, lint and all tests: `make`
-- Lint: `make lint` (Rust format check and clippy)
+- Lint: `make lint` (Prettier, Rust format check and clippy)
 - Frontend tests: `make test-front` (`npm test`)
 - Backend tests: `make test-back` (`cargo test --manifest-path src-tauri/Cargo.toml`)
 - Typecheck: `make check` (`npm run check`)
