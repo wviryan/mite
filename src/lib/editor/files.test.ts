@@ -451,3 +451,54 @@ test("saving follows a line ending changed on disk", async () => {
 
   await vi.waitFor(() => expect(written).toBe("a\r\n"));
 });
+
+test.each([
+  ["yes takes the disk text", true, "newer", false],
+  ["no keeps the edits", false, "typed", true],
+])("a file changed on disk under unsaved edits asks to reload: %s", async (_, reload, text, dirty) => {
+  const workspace = new Workspace("/a");
+  workspace.tabs.open("/a/x", EditorState.create({ doc: "old" }));
+  workspace.tabs.edit("/a/x", "typed");
+  let asked = 0;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command !== "ask_reload") return "newer";
+    asked++;
+    return reload;
+  });
+
+  reloadChanged(workspace, ["/a/x"]);
+  await new Promise((resolve) => setTimeout(resolve));
+
+  const tab = () => workspace.tabs.active!;
+  expect([asked, tab().state.doc.toString(), isDirty(tab())]).toEqual([1, text, dirty]);
+
+  // The same disk text has been answered for.
+  reloadChanged(workspace, ["/a/x"]);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(asked).toBe(1);
+});
+
+test("a failed write shows its error and leaves the tab unsaved, and a later save still writes", async () => {
+  workspaces.open("/full");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/full/x", EditorState.create({ doc: "old" }));
+  workspace.tabs.edit("/full/x", "typed");
+  let full = true;
+  const written: unknown[] = [];
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "write_file") return null;
+    if (full) throw "disk full";
+    written.push((args as { contents: string }).contents);
+  });
+  editorStatus.error = "";
+
+  runCommand("file.save");
+  await vi.waitFor(() => expect(editorStatus.error).toBe("disk full"));
+  expect(isDirty(workspace.tabs.active!)).toBe(true);
+
+  full = false;
+  runCommand("file.save");
+  await vi.waitFor(() => expect(written).toEqual(["typed"]));
+  await vi.waitFor(() => expect(isDirty(workspace.tabs.active!)).toBe(false));
+  expect(editorStatus.error).toBe("");
+});

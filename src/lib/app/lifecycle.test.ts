@@ -42,3 +42,23 @@ test("quitting waits for a write that is still running", async () => {
   finishWrite();
   await vi.waitFor(() => expect(commands).toContain("quit_app"));
 });
+
+test("cancelling the unsaved question keeps mite running, and the next quit asks again", async () => {
+  for (const { root } of [...workspaces.list]) workspaces.close(root);
+  workspaces.open("/c");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/c/x", EditorState.create({ doc: "old" }));
+  workspace.tabs.edit("/c/x", "typed");
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    return command === "ask_unsaved" ? "cancel" : null;
+  });
+
+  listeners.get("quit-requested")!();
+  await new Promise((resolve) => setTimeout(resolve));
+  listeners.get("quit-requested")!();
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(commands).toEqual(["ask_unsaved", "ask_unsaved"]);
+});
