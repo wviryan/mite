@@ -7,6 +7,7 @@ Personal macOS editor/IDE: Tauri 2 (Rust backend) + Svelte 5 + TypeScript, plain
 - `src/lib/<area>/`: frontend, one folder per feature; shared state in rune stores (`*.svelte.ts`).
 - `src-tauri/src/<area>.rs`: Rust commands, registered in the `invoke_handler` in `src-tauri/src/lib.rs`.
 - The frontend calls Rust with `invoke`; streams use `tauri::ipc::Channel`.
+- Standards (layout, layers, naming, rules): [frontend](src/README.md), [backend](src-tauri/README.md).
 
 ## Commands
 
@@ -22,4 +23,5 @@ Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cm
 ## Rules
 
 - Work on a branch, never commit on `main`.
+- Follow the standards in `src/README.md` and `src-tauri/README.md` for code under those folders.
 - Decisions live in `TODO.md` (Inferences & Decisions), the plan in `.local/plans/mite.md`.
