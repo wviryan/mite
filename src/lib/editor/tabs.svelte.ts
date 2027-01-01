@@ -171,13 +171,14 @@ export class Tabs {
     for (const tab of this.list) tab.state = tab.state.update({ effects }).state;
   }
 
-  /** Notes that the tab's file is gone from disk, so the tab counts as unsaved. */
-  markGone(path: string) {
+  /** Notes that the tab's file is gone from disk, so the tab counts as unsaved. A `stale` one is still there but
+   *  couldn't be reread. */
+  markGone(path: string, stale = false) {
     const tab = this.find(path);
     if (!tab) return;
     tab.saved = null;
     tab.preview = false;
-    tab.stale = false;
+    tab.stale = stale;
   }
 
   /** Notes that the tab's file couldn't be reread after a change on disk. */

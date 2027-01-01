@@ -139,10 +139,9 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
       tabs.markStale(path);
       // An edited tab keeps its text and counts as unsaved; a clean one closes if its file is deleted.
       const exists = await checkPathExists(path);
-      if (isDirty(tab)) tabs.markGone(path);
+      if (isDirty(tab)) tabs.markGone(path, exists);
       else if (exists) failure ??= error;
       else tabs.close(path);
-      if (exists && isDirty(tab)) tabs.markStale(path); // markGone cleared it
       continue;
     }
     if (tabs.reload(path, text) !== "conflict") continue;

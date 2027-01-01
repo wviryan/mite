@@ -115,6 +115,17 @@ test("a tab whose file is gone from disk is dirty", () => {
   expect(isDirty(tabs.active!)).toBe(true);
 });
 
+test("a gone file's tab is stale only when marked so", () => {
+  const tabs = new Tabs();
+  tabs.open("/a", state(""));
+
+  tabs.markGone("/a", true);
+  expect(tabs.active!.stale).toBe(true);
+
+  tabs.markGone("/a");
+  expect(tabs.active!.stale).toBe(false);
+});
+
 test("revealing a line moves the tab's cursor to its start, clamped to the last line", () => {
   const tabs = new Tabs();
   tabs.open("/a", EditorState.create({ doc: "one\ntwo\nthree" }));
