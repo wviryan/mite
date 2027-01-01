@@ -86,9 +86,10 @@ export class GitState {
     await Promise.all([this.refreshBranch(), this.refreshBranches()]);
   }
 
-  /** The revision the tree colors and gutter marks compare against. */
+  /** The revision the tree colors and gutter marks compare against: HEAD, or the picked commit's parent, so the
+   *  commit's own changes show with those made since. */
   get baseRev(): string {
-    return this.base.kind === "commit" ? this.base.hash : "HEAD";
+    return this.base.kind === "commit" ? this.base.parent : "HEAD";
   }
 
   /** The listed commit the base stands for: HEAD's leads the list, none for a pick no longer listed. */
@@ -98,8 +99,8 @@ export class GitState {
     return this.commits[0];
   }
 
-  chooseBase({ kind, hash }: BaseCommit) {
-    this.base = kind === "commit" ? { kind, hash } : { kind };
+  chooseBase({ kind, hash, parent }: BaseCommit) {
+    this.base = kind === "commit" ? { kind, hash, parent } : { kind };
   }
 
   /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */

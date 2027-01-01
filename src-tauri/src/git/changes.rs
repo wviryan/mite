@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::{git, inside_work_tree, list, output};
+use super::{git, inside_work_tree, list, output, stdout};
 use crate::error::Error;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -19,6 +19,9 @@ pub struct BaseCommit {
     short: String,
     subject: String,
     kind: BaseKind,
+    /// What picking the commit compares against, so its own changes show: its first parent (`parentless_base` for
+    /// a commit without one).
+    parent: String,
 }
 
 /// The commits the folder at `path` can compare against: the last 50, newest first, so HEAD leads.
@@ -34,24 +37,47 @@ pub fn list_base_commits(path: &Path) -> Result<Vec<BaseCommit>, Error> {
 /// The commits `git log` selects with `range`, newest first, HEAD marked as such.
 fn log(dir: &Path, range: &[&str]) -> Result<Vec<BaseCommit>, Error> {
     let head = output(dir, &["rev-parse", "HEAD"])?;
-    let format = ["log", "--no-show-signature", "--format=%H%x00%h%x00%s"];
+    let format = ["log", "--no-show-signature", "--format=%H%x00%h%x00%P%x00%s"];
     let out = list(dir, &[&format[..], range].concat())?;
-    let commits = out.lines().filter_map(|line| {
-        let mut fields = line.splitn(3, '\0');
-        let (hash, short, subject) = (fields.next()?, fields.next()?, fields.next()?);
+    let mut commits = Vec::new();
+    for line in out.lines() {
+        let mut fields = line.splitn(4, '\0');
+        let (Some(hash), Some(short), Some(parents), Some(subject)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        let parent = match parents.split(' ').next().filter(|first| !first.is_empty()) {
+            Some(first) => first.to_owned(),
+            None => parentless_base(dir, hash)?,
+        };
         let kind = if head.as_deref() == Some(hash) {
             BaseKind::Head
         } else {
             BaseKind::Commit
         };
-        Some(BaseCommit {
+        commits.push(BaseCommit {
             hash: hash.to_owned(),
             short: short.to_owned(),
             subject: subject.to_owned(),
             kind,
-        })
-    });
-    Ok(commits.collect())
+            parent,
+        });
+    }
+    Ok(commits)
+}
+
+/// What picking `hash`, a commit git lists without parents, compares against: the empty tree for a root commit. A
+/// shallow clone's oldest commits list none though they have them, so their own changes are unknown: they compare
+/// against themselves.
+fn parentless_base(dir: &Path, hash: &str) -> Result<String, Error> {
+    if stdout(dir, &["rev-parse", "--is-shallow-repository"])?.starts_with("true") {
+        return Ok(hash.to_owned());
+    }
+    // Its hash depends on the repository's hash function.
+    Ok(stdout(dir, &["hash-object", "-t", "tree", "/dev/null"])?
+        .trim()
+        .to_owned())
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -62,14 +88,14 @@ pub enum Change {
     Deleted,
 }
 
-/// How the files under `path` differ from the commit `base`, untracked ones counting as added; keys are spelled
-/// under `path`. Outside a git work tree, or when `base` names no commit, there is none.
+/// How the files under `path` differ from the commit or tree `base`, untracked ones counting as added; keys are
+/// spelled under `path`. Outside a git work tree, or when `base` names neither, there is none.
 #[tauri::command(async)]
 pub fn list_changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, Error> {
-    let commit = format!("{base}^{{commit}}");
+    let tree = format!("{base}^{{tree}}");
     // The listings take long in a large repository, so they and the check run at the same time.
     let (checked, diffed, untracked) = std::thread::scope(|scope| {
-        let checked = scope.spawn(|| output(path, &["rev-parse", "--is-inside-work-tree", "--verify", "-q", &commit]));
+        let checked = scope.spawn(|| output(path, &["rev-parse", "--is-inside-work-tree", "--verify", "-q", &tree]));
         let untracked = scope.spawn(|| list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."]));
         let diffed = diff(path, &base);
         (
@@ -78,7 +104,7 @@ pub fn list_changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf,
             untracked.join().expect("untracked listing panicked"),
         )
     });
-    // Outside a work tree or without the commit the listings fail, which is not an error to report.
+    // Outside a work tree or without the tree the listings fail, which is not an error to report.
     if !checked?.is_some_and(|out| out.starts_with("true")) {
         return Ok(None);
     }
@@ -356,6 +382,45 @@ mod tests {
         assert_eq!(picks(dir.path()), history);
         let head = &list_base_commits(dir.path()).unwrap()[0];
         assert!(head.hash.starts_with(&head.short) && head.hash.len() > head.short.len());
+    }
+
+    #[test]
+    fn a_picked_commit_compares_against_its_parent_so_its_own_changes_show() {
+        let dir = committed();
+        let repo = dir.path();
+        std::fs::write(repo.join("edited"), "new\n").unwrap();
+        run(repo, &["add", "-A"]);
+        commit(repo, "two");
+        let [two, one] = &list_base_commits(repo).unwrap()[..] else {
+            panic!("two commits")
+        };
+
+        assert_eq!(
+            list_changes(repo, two.parent.clone()).unwrap().unwrap(),
+            HashMap::from([(repo.join("edited"), Change::Modified)])
+        );
+        // The first commit has no parent: all its files count as added.
+        let first = list_changes(repo, one.parent.clone()).unwrap().unwrap();
+        assert_eq!(first.len(), 4);
+        assert!(first.values().all(|change| *change == Change::Added));
+        assert_eq!(
+            read_base_text(repo, &repo.join("kept"), one.parent.clone()).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn the_oldest_commit_of_a_shallow_clone_compares_against_itself_not_the_empty_tree() {
+        let dir = committed();
+        let clone = tempfile::tempdir().unwrap();
+        let url = format!("file://{}", dir.path().display());
+        run(clone.path(), &["clone", "-q", "--depth", "1", &url, "."]);
+
+        let [oldest] = &list_base_commits(clone.path()).unwrap()[..] else {
+            panic!("one commit")
+        };
+
+        assert_eq!(oldest.parent, oldest.hash);
     }
 
     #[test]

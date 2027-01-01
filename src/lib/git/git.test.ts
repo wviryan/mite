@@ -6,14 +6,14 @@ import { GitState } from "./git.svelte";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 test("names a base commit by its subject, HEAD marked as such", () => {
-  const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "Fix tabs" };
+  const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "Fix tabs", parent: "f0" };
 
   expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD\u2002·\u2002Fix tabs");
   expect(baseLabel({ ...commit, kind: "commit" })).toBe("Fix tabs");
 });
 
 test("names a base commit without a subject by its short hash", () => {
-  const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "" };
+  const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "", parent: "f0" };
 
   expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD\u2002·\u2002a1b2c3d");
   expect(baseLabel({ ...commit, kind: "commit" })).toBe("a1b2c3d");
@@ -25,6 +25,7 @@ test("filters the base commits by subject word or hash prefix; an empty query ke
     short: hash.slice(0, 7),
     subject,
     kind: "commit" as const,
+    parent: "f0",
   });
   const commits = [commit("abc1234def", "Add toasts"), commit("9f8e7d6c5b", "Fix the Gear size")];
   const subjects = (query: string) => filterCommits(commits, query).map((c) => c.subject);
@@ -99,24 +100,24 @@ test("git's composed names match paths spelled decomposed on disk", async () => 
   expect(git.changedUnder("/a/ne\u0301")).toBe(true);
 });
 
-test("the diff base is HEAD or the picked commit", async () => {
+test("the diff base is HEAD or the picked commit's parent, so the commit's own changes show", async () => {
   const git = new GitState("/a");
   expect(git.baseRev).toBe("HEAD");
 
-  git.base = { kind: "commit", hash: "h1" };
-  expect(git.baseRev).toBe("h1");
+  git.base = { kind: "commit", hash: "h1", parent: "h0" };
+  expect(git.baseRev).toBe("h0");
   git.base = { kind: "head" };
   expect(git.baseRev).toBe("HEAD");
 });
 
 test("reads the changes against the chosen base", async () => {
   const git = new GitState("/a");
-  git.base = { kind: "commit", hash: "h1" };
+  git.base = { kind: "commit", hash: "h1", parent: "h0" };
   vi.mocked(invoke).mockReset().mockResolvedValue({});
 
   await git.refreshChanges();
 
-  expect(invoke).toHaveBeenCalledWith("list_changes", { path: "/a", base: "h1" });
+  expect(invoke).toHaveBeenCalledWith("list_changes", { path: "/a", base: "h0" });
 });
 
 test("picking a listed commit sets the base by its kind and selects it", () => {
@@ -126,18 +127,19 @@ test("picking a listed commit sets the base by its kind and selects it", () => {
     short: kind,
     subject: kind,
     kind,
+    parent: `${kind}~1`,
   }));
   git.commits = [head, commit];
 
   git.chooseBase(commit);
-  expect(git.base).toEqual({ kind: "commit", hash: "commit" });
+  expect(git.base).toEqual({ kind: "commit", hash: "commit", parent: "commit~1" });
   expect(git.selectedBase).toEqual(commit);
   git.chooseBase(head);
   expect(git.base).toEqual({ kind: "head" });
 
   // A pinned commit no longer listed has no entry.
   expect(git.selectedBase).toEqual(head);
-  git.base = { kind: "commit", hash: "gone" };
+  git.base = { kind: "commit", hash: "gone", parent: "gone~1" };
   expect(git.selectedBase).toBeUndefined();
 });
 

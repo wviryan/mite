@@ -1,11 +1,12 @@
 /** The folder's checked-out branch (null when detached), short commit hash. */
 export type BranchInfo = { branch: string | null; head: string };
 
-/** A commit the folder can compare against, as listed by git. */
-export type BaseCommit = { hash: string; short: string; subject: string; kind: "head" | "commit" };
+/** A commit the folder can compare against, as listed by git; `parent` is what picking it compares against, so its own
+ *  changes show (the empty tree for a root commit, itself for a shallow clone's oldest). */
+export type BaseCommit = { hash: string; short: string; subject: string; kind: "head" | "commit"; parent: string };
 
-/** The picked diff base; HEAD follows the repository, a commit stays pinned. */
-export type BaseChoice = { kind: "head" } | { kind: "commit"; hash: string };
+/** The picked diff base; HEAD follows the repository, a commit stays pinned and compares against its `parent`. */
+export type BaseChoice = { kind: "head" } | { kind: "commit"; hash: string; parent: string };
 
 /** A commit as the diff base is named, HEAD's marked as such; en spaces keep the mark apart, as HTML collapses plain ones. */
 export function baseLabel({ kind, short, subject }: BaseCommit): string {
