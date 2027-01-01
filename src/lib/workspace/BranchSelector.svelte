@@ -1,7 +1,6 @@
 <script lang="ts">
   import BranchLabel from "./BranchLabel.svelte";
   import FilterPopup from "./FilterPopup.svelte";
-  import { folderStatus } from "./FolderPicker.svelte";
   import {
     branchLabel,
     filterBranches,
@@ -9,6 +8,7 @@
     type Branch,
     type BranchInfo,
     type Workspace,
+    workspaceStatus,
   } from "./workspaces.svelte";
 
   // The checked-out branch, switched from a list of the folder's branches.
@@ -26,9 +26,9 @@
     open = true;
     try {
       await workspace.refreshBranches();
-      if (folderStatus.error.startsWith("Branches: ")) folderStatus.error = "";
+      if (workspaceStatus.error.startsWith("Branches: ")) workspaceStatus.error = "";
     } catch (error) {
-      folderStatus.error = `Branches: ${error}`;
+      workspaceStatus.error = `Branches: ${error}`;
     }
   }
 
@@ -36,18 +36,18 @@
     try {
       await workspace.fetchBranches();
       // Only an earlier fetch failure is this one's to clear.
-      if (folderStatus.error.startsWith("Fetch: ")) folderStatus.error = "";
+      if (workspaceStatus.error.startsWith("Fetch: ")) workspaceStatus.error = "";
     } catch (error) {
-      folderStatus.error = `Fetch: ${error}`;
+      workspaceStatus.error = `Fetch: ${error}`;
     }
   }
 
   async function switchTo(branch: Branch) {
     try {
       await workspaces.switchBranch(workspace, branch);
-      folderStatus.error = "";
+      workspaceStatus.error = "";
     } catch (error) {
-      folderStatus.error = String(error);
+      workspaceStatus.error = String(error);
     }
   }
 </script>

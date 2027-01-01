@@ -272,3 +272,6 @@ export class Workspaces {
 }
 
 export const workspaces = new Workspaces();
+
+/** The last failed action on a folder or its tree, such as opening, renaming or switching branch. */
+export const workspaceStatus = $state({ error: "" });

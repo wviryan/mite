@@ -3,8 +3,7 @@
   import { openFile } from "../editor/files.svelte";
   import { iconFor } from "../icons/icons";
   import { register } from "../keys/commands";
-  import { folderStatus } from "../workspace/FolderPicker.svelte";
-  import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
+  import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
   import { rank } from "./fuzzy";
 
   type Search = { workspace: Workspace; query: string; selected: number };
@@ -29,7 +28,7 @@
       const listed = await invoke<string[]>("list_files", { path: workspace.root });
       if (search === opened) files = [...new Set([...tabs, ...listed.map(relative)])];
     } catch (error) {
-      folderStatus.error = String(error);
+      workspaceStatus.error = String(error);
     }
   }
 

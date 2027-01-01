@@ -5,8 +5,7 @@
   import { closeWorkspace } from "../editor/files.svelte";
   import { register } from "../keys/commands";
   import { drag } from "../tree/drag.svelte";
-  import { folderStatus } from "./FolderPicker.svelte";
-  import { workspaces } from "./workspaces.svelte";
+  import { workspaces, workspaceStatus } from "./workspaces.svelte";
   import BranchLabel from "./BranchLabel.svelte";
 
   // Closing unmounts the folder's terminals, which kills their shells; unsaved edits ask first.
@@ -31,8 +30,10 @@
       const tree = under?.closest<HTMLElement>("[data-tree]");
       if (!tree) return;
       const dir = under!.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? tree.dataset.tree;
-      folderStatus.error = "";
-      await invoke("copy_into", { paths: payload.paths, dir }).catch((error) => (folderStatus.error = String(error)));
+      workspaceStatus.error = "";
+      await invoke("copy_into", { paths: payload.paths, dir }).catch(
+        (error) => (workspaceStatus.error = String(error)),
+      );
     });
     return () => void unlisten.then((stop) => stop());
   });

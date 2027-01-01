@@ -10,11 +10,11 @@
   import SettingsScreen from "./lib/settings/SettingsScreen.svelte";
   import TerminalTabs from "./lib/terminal/TerminalTabs.svelte";
   import FileTree, { refreshBranch } from "./lib/tree/FileTree.svelte";
-  import FolderPicker, { folderStatus, openFolder } from "./lib/workspace/FolderPicker.svelte";
+  import FolderPicker, { openFolder } from "./lib/workspace/FolderPicker.svelte";
   import StatusBar from "./lib/workspace/StatusBar.svelte";
   import Toasts from "./lib/workspace/Toasts.svelte";
   import WorkspaceBar from "./lib/workspace/WorkspaceBar.svelte";
-  import { workspaces } from "./lib/workspace/workspaces.svelte";
+  import { workspaces, workspaceStatus } from "./lib/workspace/workspaces.svelte";
 
   // Focus rereads branch labels and git colors: a linked worktree's git dir lives outside its folder, so the
   // watcher misses commits and switches there.
@@ -29,14 +29,14 @@
 
   loadKeymap();
   loadSettings();
-  watchConfig().catch((error) => (folderStatus.error = `Watching settings: ${error}`));
+  watchConfig().catch((error) => (workspaceStatus.error = `Watching settings: ${error}`));
   // The command line's folder opens after the session, so it ends up focused.
   startSession()
-    .catch((error) => (folderStatus.error = String(error)))
+    .catch((error) => (workspaceStatus.error = String(error)))
     .then(() => initialRoot)
     .then(
       (root) => root && workspaces.open(root),
-      (error) => (folderStatus.error = String(error)),
+      (error) => (workspaceStatus.error = String(error)),
     );
 </script>
 

@@ -1,5 +1,4 @@
-import { folderStatus } from "../workspace/FolderPicker.svelte";
-import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
+import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
 import type { Entry } from "./entry";
 import { edgeStep } from "./scroll";
 
@@ -36,14 +35,14 @@ function targetAt(x: number, y: number, paths: string[]): string | null {
 /** Opens the dragged folders as folder tabs if dropped on the folder bar, else moves the rows into the folder. */
 function drop({ workspace, paths, target }: Drag) {
   if (!target) return;
-  folderStatus.error = "";
+  workspaceStatus.error = "";
   if (target === "bar") {
     for (const row of workspace.tree.visible()) {
       if (row.is_dir && !row.deleted && paths.includes(row.path)) workspaces.open(row.path);
     }
     return;
   }
-  workspace.tree.moveInto(paths, target).catch((error) => (folderStatus.error = String(error)));
+  workspace.tree.moveInto(paths, target).catch((error) => (workspaceStatus.error = String(error)));
 }
 
 /** Arms a drag of the selection, or of `row` alone if it isn't selected, from a press on `row`. Past the threshold

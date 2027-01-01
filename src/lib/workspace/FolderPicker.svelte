@@ -1,10 +1,8 @@
 <script module lang="ts">
   import { register } from "../keys/commands";
   import { createWorktree, listWorktrees, pickFolder, type Worktree } from "../root";
-  import { workspaces } from "./workspaces.svelte";
+  import { workspaces, workspaceStatus } from "./workspaces.svelte";
 
-  /** The last failure to open a folder, at startup or from the picker. */
-  export const folderStatus = $state({ error: "" });
   /**
    * `from` is the folder a new worktree is cut from, null while the picker is closed; `choices` are the worktrees it
    * offers and `naming` is set while it asks for the new branch's name.
@@ -55,9 +53,9 @@
   async function reportingErrors(run: () => Promise<void>) {
     try {
       await run();
-      folderStatus.error = "";
+      workspaceStatus.error = "";
     } catch (error) {
-      folderStatus.error = String(error);
+      workspaceStatus.error = String(error);
     }
   }
 

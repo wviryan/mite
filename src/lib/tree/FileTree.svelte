@@ -1,8 +1,7 @@
 <script module lang="ts">
   import { openFile, reloadChanged } from "../editor/files.svelte";
   import { register } from "../keys/commands";
-  import { folderStatus } from "../workspace/FolderPicker.svelte";
-  import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
+  import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
 
   register("tree.toggleIgnored", () => {
     const workspace = workspaces.active;
@@ -50,12 +49,12 @@
     if (row) tree.startRename(row);
   });
   registerInTree("tree.trash", ({ tree }) => {
-    tree.trash().catch((error) => (folderStatus.error = String(error)));
+    tree.trash().catch((error) => (workspaceStatus.error = String(error)));
   });
 
   /** Rereads the folder's branch label, showing a git failure in the status line. */
   export function refreshBranch(workspace: Workspace) {
-    workspace.refreshBranch().catch((error) => (folderStatus.error = `Branch of ${workspace.root}: ${error}`));
+    workspace.refreshBranch().catch((error) => (workspaceStatus.error = `Branch of ${workspace.root}: ${error}`));
   }
 </script>
 
@@ -123,7 +122,7 @@
     if (event.target instanceof HTMLInputElement) return;
     event.preventDefault();
     workspace.tree.selected.clear();
-    openMenu(workspace, null).catch((error) => (folderStatus.error = String(error)));
+    openMenu(workspace, null).catch((error) => (workspaceStatus.error = String(error)));
   }
 
   // The offered bases follow HEAD; a base that moved makes the colors outdated.
@@ -132,7 +131,7 @@
   $effect(() => {
     void head;
     untrack(() => workspace.refreshCommits()).catch(
-      (error) => (folderStatus.error = `Commits of ${workspace.root}: ${error}`),
+      (error) => (workspaceStatus.error = `Commits of ${workspace.root}: ${error}`),
     );
   });
   $effect(() => {
@@ -144,7 +143,7 @@
   $effect(() => {
     if (workspaces.activeRoot !== workspace.root || !workspace.changesStale) return;
     workspace.changesStale = false;
-    workspace.refreshChanges().catch((error) => (folderStatus.error = `Changes of ${workspace.root}: ${error}`));
+    workspace.refreshChanges().catch((error) => (workspaceStatus.error = `Changes of ${workspace.root}: ${error}`));
   });
 
   let watchId = $state<number>();
@@ -175,7 +174,7 @@
         if (closed) invoke("unwatch", { id });
         else watchId = id;
       })
-      .catch((error) => (folderStatus.error = `Watching ${watched.root}: ${error}`));
+      .catch((error) => (workspaceStatus.error = `Watching ${watched.root}: ${error}`));
     return () => {
       closed = true;
       if (id !== undefined) invoke("unwatch", { id });

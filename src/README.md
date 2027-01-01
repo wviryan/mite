@@ -39,7 +39,6 @@ helpers below them:
 - `$state.raw` for big lists.
 - Drop stale replies with call counters or `sharedRuns`.
 - Errors shown to the user go in the area's `<area>Status = $state({ error: "" })`, which the toasts list.
-  **(pending:** the workspace's is `folderStatus`, in `FolderPicker.svelte`**)**
 
 ## Names
 

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { workspaceStatus } from "../workspace/workspaces.svelte";
 import { Menu, type MenuItemOptions, type PredefinedMenuItemOptions } from "@tauri-apps/api/menu";
-import { folderStatus } from "../workspace/FolderPicker.svelte";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import type { Entry } from "./entry";
 
@@ -11,10 +11,10 @@ type Item = MenuItemOptions | PredefinedMenuItemOptions;
 export async function openMenu(workspace: Workspace, row: Entry | null) {
   const { tree } = workspace;
   const run = (action: () => unknown) => () => {
-    folderStatus.error = "";
+    workspaceStatus.error = "";
     Promise.resolve()
       .then(action)
-      .catch((error) => (folderStatus.error = String(error)));
+      .catch((error) => (workspaceStatus.error = String(error)));
   };
   const items: Item[] = [
     { text: "New File", action: run(() => tree.startCreate("file")) },

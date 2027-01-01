@@ -1,6 +1,6 @@
 <script lang="ts">
   import { iconFor } from "../icons/icons";
-  import { folderStatus } from "../workspace/FolderPicker.svelte";
+  import { workspaceStatus } from "../workspace/workspaces.svelte";
   import { drag, press } from "./drag.svelte";
   import { openMenu } from "./menu";
   import NameInput from "./NameInput.svelte";
@@ -53,19 +53,19 @@
     event.preventDefault();
     event.stopPropagation();
     workspace.tree.contextSelect(entry.path);
-    openMenu(workspace, entry).catch((e) => (folderStatus.error = String(e)));
+    openMenu(workspace, entry).catch((e) => (workspaceStatus.error = String(e)));
   }
 
   function rename(name: string | null) {
-    folderStatus.error = "";
-    workspace.tree.rename(name).catch((e) => (folderStatus.error = String(e)));
+    workspaceStatus.error = "";
+    workspace.tree.rename(name).catch((e) => (workspaceStatus.error = String(e)));
   }
 
   function create(name: string | null) {
-    folderStatus.error = "";
+    workspaceStatus.error = "";
     workspace.tree.create(name).then(
       (file) => file && onopen(file),
-      (e) => (folderStatus.error = String(e)),
+      (e) => (workspaceStatus.error = String(e)),
     );
   }
 </script>

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { editorStatus } from "../editor/files.svelte";
+  import { workspaceStatus } from "./workspaces.svelte";
   import { keymapStatus } from "../keys/bindings.svelte";
   import { settingsStatus } from "../settings/settings.svelte";
-  import { folderStatus } from "./FolderPicker.svelte";
 
   const sources = [
-    { status: folderStatus, label: "" },
+    { status: workspaceStatus, label: "" },
     { status: editorStatus, label: "" },
     { status: keymapStatus, label: "keybindings.json: " },
     { status: settingsStatus, label: "settings.json: " },
