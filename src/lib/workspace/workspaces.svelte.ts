@@ -15,9 +15,9 @@ export type BaseCommit = { hash: string; short: string; subject: string; kind: "
 /** The picked diff base; HEAD follows the repository, a commit stays pinned. */
 export type BaseChoice = { kind: "head" } | { kind: "commit"; hash: string };
 
-/** A commit as the diff base is named, HEAD's marked as such. */
+/** A commit as the diff base is named, HEAD's marked as such; en spaces keep the mark apart, as HTML collapses plain ones. */
 export function baseLabel({ kind, short, subject }: BaseCommit): string {
-  return `${kind === "head" ? "HEAD · " : ""}${subject || short}`;
+  return `${kind === "head" ? "HEAD\u2002·\u2002" : ""}${subject || short}`;
 }
 
 /** The commits whose hash or subject matches `query`, ignoring case; an empty query keeps all. */

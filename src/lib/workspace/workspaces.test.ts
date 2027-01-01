@@ -201,14 +201,14 @@ test("picking a listed commit sets the base by its kind and selects it", () => {
 test("names a base commit by its subject, HEAD marked as such", () => {
   const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "Fix tabs" };
 
-  expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD · Fix tabs");
+  expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD\u2002·\u2002Fix tabs");
   expect(baseLabel({ ...commit, kind: "commit" })).toBe("Fix tabs");
 });
 
 test("names a base commit without a subject by its short hash", () => {
   const commit = { hash: "a1b2c3d4e5", short: "a1b2c3d", subject: "" };
 
-  expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD · a1b2c3d");
+  expect(baseLabel({ ...commit, kind: "head" })).toBe("HEAD\u2002·\u2002a1b2c3d");
   expect(baseLabel({ ...commit, kind: "commit" })).toBe("a1b2c3d");
 });
 
