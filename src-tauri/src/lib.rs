@@ -10,8 +10,8 @@ mod session;
 mod shell;
 mod walk;
 mod watch;
-mod worktree;
 
+use git::worktrees;
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -68,7 +68,7 @@ pub fn run() {
             search::cancel_search,
             search::replace_in_text,
             search::replace_in_files,
-            git::list_worktrees,
+            worktrees::list_worktrees,
             git::branch_info,
             git::changes,
             git::base_text,
@@ -76,7 +76,7 @@ pub fn run() {
             git::list_branches,
             git::fetch_branches,
             git::switch_branch,
-            worktree::create_worktree,
+            worktrees::create_worktree,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
@@ -97,6 +97,8 @@ mod tests {
 
     use tauri::test::{INVOKE_KEY, mock_builder, mock_context, noop_assets};
     use tauri::webview::InvokeRequest;
+
+    use crate::git::worktrees;
 
     use super::*;
 
@@ -125,7 +127,7 @@ mod tests {
             shell::reveal_path,
             shell::open_url,
             shell::copy_text,
-            git::list_worktrees,
+            worktrees::list_worktrees,
             git::branch_info,
             git::changes,
             git::base_text,
@@ -133,7 +135,7 @@ mod tests {
             git::list_branches,
             git::fetch_branches,
             git::switch_branch,
-            worktree::create_worktree,
+            worktrees::create_worktree,
         ];
         let app = builder.build(mock_context(noop_assets())).unwrap();
         let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
