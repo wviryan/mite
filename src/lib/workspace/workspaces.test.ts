@@ -120,6 +120,14 @@ test("lists the deleted files of a folder spelled decomposed on disk, whose name
   ]);
 });
 
+test("names a deleted entry as git spells it, so its committed text is found", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockReset().mockResolvedValue({ "/a/cafe\u0301": "deleted" });
+  await workspace.git.refreshChanges();
+
+  expect(workspace.deletedIn("/a", []).map((entry) => entry.path)).toEqual(["/a/cafe\u0301"]);
+});
+
 test("picking a branch another worktree holds focuses that worktree's folder instead of switching", async () => {
   const workspaces = new Workspaces();
   workspaces.open("/a");

@@ -44,10 +44,12 @@ export class GitState {
   /** Committed-text reads per file: a reply overtaken by a later one is dropped. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   readonly baseCalls = new Map<string, number>();
-  /** The files under the root changed since the diff base, paths `composed`; empty outside a git repository or before
-   *  its first commit. */
+  /** The files under the root changed since the diff base, spelled as git lists them; empty outside a git repository or
+   *  before its first commit. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
   changes = $state<Map<string, Change>>(new Map());
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- derived whole, never mutated
+  private composedChanges = $derived(new Map([...this.changes].map(([path, change]) => [composed(path), change])));
   /** Set when `changes` may be outdated; WorkspaceSync rereads them once the folder is focused. */
   changesStale = $state(true);
 
@@ -111,17 +113,17 @@ export class GitState {
   readonly refreshChanges = sharedRuns(async () => {
     const changed = await listChanges(this.root, this.baseRev);
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
-    this.changes = new Map(Object.entries(changed ?? {}).map(([path, change]) => [composed(path), change]));
+    this.changes = new Map(Object.entries(changed ?? {}));
   });
 
   /** How the file or folder at `path` differs from the base, as git lists it. */
   changeOf(path: string): Change | undefined {
-    return this.changes.get(composed(path));
+    return this.composedChanges.get(composed(path));
   }
 
   /** Whether any changed file lies under the folder `dir`. */
   changedUnder(dir: string): boolean {
     const prefix = composed(`${dir}/`);
-    return [...this.changes.keys()].some((path) => path.startsWith(prefix));
+    return [...this.composedChanges.keys()].some((path) => path.startsWith(prefix));
   }
 }
