@@ -157,7 +157,7 @@ pub fn unwatch_folder(watchers: State<Watchers>, id: u32) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::{self, Receiver};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
     use std::time::{Duration, Instant};
 
     use super::*;
@@ -181,6 +181,88 @@ mod tests {
         false
     }
 
+    /// Writes `marker` and returns what is reported up to the batch holding it. Earlier writes are reported no later
+    /// than that, so one that is missing is left out, not late.
+    fn reported_until(rx: &Receiver<Vec<String>>, marker: &Path) -> Vec<PathBuf> {
+        std::fs::write(marker, "x").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut seen = Vec::new();
+        while !seen.iter().any(|path| path == marker) {
+            let batch = rx
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .unwrap_or_else(|e| panic!("no {marker:?} ({e}): {seen:?}"));
+            assert!(!batch.is_empty(), "sent an empty batch");
+            seen.extend(batch.into_iter().map(PathBuf::from));
+        }
+        seen
+    }
+
+    #[test]
+    fn ignores_churn_in_build_output_and_git_folders() {
+        for (path, expected) in [
+            ("", false),
+            ("a.txt", false),
+            ("node_modules", false),
+            ("web/target", false),
+            ("node_modules/pkg/x", true),
+            ("web/node_modules/x", true),
+            ("target/debug/x", true),
+            ("targets/x", false),
+            (".gitignore", false),
+            (".git", false),
+            (".git/HEAD", false),
+            (".git/index.lock", true),
+            (".git/objects/x", true),
+            ("sub/.git/index", false),
+            ("sub/.git/objects/x", true),
+        ] {
+            assert_eq!(ignored(Path::new(path)), expected, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn follows_only_the_git_state_that_views_show() {
+        for (path, expected) in [
+            ("HEAD", true),
+            ("index", true),
+            ("packed-refs", true),
+            ("info/exclude", true),
+            ("refs/heads/main", true),
+            ("reftable/tables.list", true),
+            ("modules/lib/HEAD", true),
+            ("modules/lib/index", true),
+            ("modules/lib/packed-refs", true),
+            ("modules/lib/refs/main", true),
+            ("modules/lib/info/exclude", true),
+            ("HEAD.lock", false),
+            ("index.lock", false),
+            ("config", false),
+            ("logs/HEAD", false),
+            ("objects/ab/cd", false),
+            ("modules/lib/objects/x", false),
+            ("modules/lib/config", false),
+        ] {
+            assert_eq!(followed_by_git_views(Path::new(path)), expected, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn keeps_open_paths_and_what_is_directly_in_open_folders() {
+        // An open file and an expanded folder.
+        let kept = [PathBuf::from("/r/a/open.js"), PathBuf::from("/r/b")];
+        for (path, expected) in [
+            ("/r/a/open.js", true),
+            ("/r/a", true),
+            ("/r/b", true),
+            ("/r/b/x", true),
+            ("/r/b/x/y", false),
+            ("/r/a/other.js", false),
+            ("/r/c", false),
+        ] {
+            assert_eq!(is_kept(Path::new(path), &kept), expected, "{path}");
+        }
+    }
+
     #[test]
     fn reports_a_written_file() {
         let dir = tempfile::tempdir().unwrap();
@@ -198,68 +280,21 @@ mod tests {
     fn drops_build_output_and_git_internals() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let dirs = [
-            "node_modules/pkg",
-            "target",
-            ".git/objects",
-            ".git/refs/heads",
-            ".git/info",
-            ".git/reftable",
-        ];
-        for sub in dirs.into_iter().chain([
-            ".git/modules/lib/objects",
-            ".git/modules/lib/refs",
-            ".git/modules/lib/info",
-        ]) {
+        for sub in ["node_modules/pkg", "target", ".git/objects"] {
             std::fs::create_dir_all(root.join(sub)).unwrap();
         }
         let watchers = Watchers::default();
         let (_, rx) = start(&watchers, root);
-        let write = |names: &[&str]| {
-            names
-                .iter()
-                .for_each(|name| std::fs::write(root.join(name), "x").unwrap())
-        };
-        let batches = || {
-            std::thread::sleep(Duration::from_secs(1));
-            rx.try_iter().collect::<Vec<_>>()
-        };
-        let ignored = [
-            "node_modules/pkg/x",
-            "target/x",
-            ".git/objects/x",
-            ".git/index.lock",
-            ".git/modules/lib/objects/x",
-        ];
+        let ignored = ["node_modules/pkg/x", "target/x", ".git/objects/x", ".git/index.lock"];
 
-        write(&ignored);
-        for batch in batches() {
-            assert!(!batch.is_empty(), "sent an empty batch");
-            for name in ignored {
-                assert!(
-                    !batch.contains(&root.join(name).display().to_string()),
-                    "reported {name}"
-                );
-            }
+        for name in ignored.into_iter().chain([".git/HEAD"]) {
+            std::fs::write(root.join(name), "x").unwrap();
         }
+        let seen = reported_until(&rx, &root.join("a.txt"));
 
-        let kept = [
-            ".git/HEAD",
-            ".git/index",
-            ".git/packed-refs",
-            ".git/refs/heads/main",
-            ".git/info/exclude",
-            ".git/reftable/tables.list",
-            ".git/modules/lib/HEAD",
-            ".git/modules/lib/index",
-            ".git/modules/lib/refs/main",
-            ".git/modules/lib/info/exclude",
-            "a.txt",
-        ];
-        write(&kept);
-        let seen = batches().concat();
-        for name in kept {
-            assert!(seen.contains(&root.join(name).display().to_string()), "missed {name}");
+        assert!(seen.contains(&root.join(".git/HEAD")), "missed .git/HEAD");
+        for name in ignored {
+            assert!(!seen.contains(&root.join(name)), "reported {name}");
         }
     }
 
@@ -274,17 +309,13 @@ mod tests {
         let (id, rx) = start(&watchers, root);
         // An open tab and an expanded folder.
         watchers.keep(id, vec![root.join("node_modules/pkg/index.js"), root.join("target")]);
-        let seen = || {
-            std::thread::sleep(Duration::from_secs(1));
-            rx.try_iter().flatten().map(PathBuf::from).collect::<Vec<_>>()
-        };
         let kept = ["node_modules/pkg/index.js", "target/x"];
         let unopened = ["node_modules/pkg/other.js", "node_modules/other/x", "target/debug/x"];
 
         for name in kept.iter().chain(&unopened) {
             std::fs::write(root.join(name), "x").unwrap();
         }
-        let written = seen();
+        let written = reported_until(&rx, &root.join("a.txt"));
         for name in kept {
             assert!(written.contains(&root.join(name)), "missed {name}");
         }
@@ -295,7 +326,7 @@ mod tests {
         // Moving a folder reports only the folder, yet takes the open file with it.
         std::fs::rename(root.join("node_modules/pkg"), root.join("node_modules/old")).unwrap();
         assert!(
-            seen().contains(&root.join("node_modules/pkg")),
+            reported(&rx, &root.join("node_modules/pkg"), Duration::from_secs(2)),
             "missed the moved folder"
         );
     }
@@ -324,11 +355,9 @@ mod tests {
         let nested = dir.path().join("sub").join("a.txt");
 
         std::fs::write(&nested, "x").unwrap();
-        assert!(!reported(&rx, &nested, Duration::from_secs(1)));
+        let seen = reported_until(&rx, &dir.path().join("a.txt"));
 
-        let file = dir.path().join("a.txt");
-        std::fs::write(&file, "x").unwrap();
-        assert!(reported(&rx, &file, Duration::from_secs(2)));
+        assert!(!seen.contains(&nested), "reported {nested:?}");
     }
 
     #[test]
@@ -341,7 +370,11 @@ mod tests {
         watchers.stop(id);
         std::fs::write(&file, "x").unwrap();
 
-        assert!(!reported(&rx, &file, Duration::from_secs(1)));
+        // Stopping drops the callback; a live watcher would report the file, or time out.
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(2)),
+            Err(RecvTimeoutError::Disconnected)
+        );
     }
 
     #[test]
