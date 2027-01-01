@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ignore::WalkBuilder;
+use ignore::{DirEntry, WalkBuilder};
 
 /// The one walk over a folder's files, for quick open and search: hidden files are in, only git's ignore
 /// rules apply (not `.ignore` files), also outside a repo, and `.git` is skipped.
@@ -14,13 +14,18 @@ pub fn walker(root: &Path) -> WalkBuilder {
     walker
 }
 
-/// Every file under `path`, sorted; what can't be read is left out.
+/// Whether the entry is a file itself, not a link to one. The walk knows this without asking the disk again.
+pub fn is_file(entry: &DirEntry) -> bool {
+    entry.file_type().is_some_and(|kind| kind.is_file())
+}
+
+/// Every file and link to a file under `path`, sorted; what can't be read is left out.
 #[tauri::command(async)]
 pub fn list_files(path: &Path) -> Vec<String> {
     let mut files: Vec<String> = walker(path)
         .build()
         .flatten()
-        .filter(|entry| entry.path().is_file())
+        .filter(|entry| is_file(entry) || (entry.path_is_symlink() && entry.path().is_file()))
         .map(|entry| entry.path().to_string_lossy().into_owned())
         .collect();
     files.sort();
@@ -45,6 +50,7 @@ mod tests {
     fn lists_nested_files_dotfiles_and_linked_files_without_the_git_folder() {
         let dir = repo(&[("src/deep/a.rs", ""), (".env.example", ""), ("b.txt", "")]);
         std::os::unix::fs::symlink("b.txt", dir.path().join("link")).unwrap();
+        std::os::unix::fs::symlink("src", dir.path().join("linked-folder")).unwrap();
 
         assert_eq!(listed(dir.path()), [".env.example", "b.txt", "link", "src/deep/a.rs"]);
     }

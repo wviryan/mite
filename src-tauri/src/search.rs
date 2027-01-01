@@ -12,7 +12,7 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::error::Error;
-use crate::walk::walker;
+use crate::walk::{is_file, walker};
 
 /// A search stops after this many matches.
 const MAX_MATCHES: usize = 5000;
@@ -215,7 +215,7 @@ fn find(
                 .sort_by_file_name(Ord::cmp)
                 .build()
                 .flatten()
-                .filter(|entry| !entry.path_is_symlink() && entry.path().is_file())
+                .filter(is_file)
                 .map(|entry| entry.into_path());
             for number in 0.. {
                 let chunk: Vec<PathBuf> = files.by_ref().take(CHUNK).collect();
