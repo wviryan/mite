@@ -61,9 +61,13 @@ fn drop_missing(session: &mut Session) {
     session.folders.retain(|folder| Path::new(&folder.root).is_dir());
     for folder in &mut session.folders {
         folder.tabs.retain(|tab| Path::new(&tab.path).is_file());
-        folder.active_tab.take_if(|path| !folder.tabs.iter().any(|tab| tab.path == *path));
+        folder
+            .active_tab
+            .take_if(|path| !folder.tabs.iter().any(|tab| tab.path == *path));
     }
-    session.active.take_if(|root| !session.folders.iter().any(|folder| folder.root == *root));
+    session
+        .active
+        .take_if(|root| !session.folders.iter().any(|folder| folder.root == *root));
 }
 
 #[cfg(test)]
@@ -74,7 +78,13 @@ mod tests {
         let text = |path: &Path| path.to_str().unwrap().to_string();
         Folder {
             root: text(root),
-            tabs: files.iter().map(|file| OpenTab { path: text(file), cursor: 3 }).collect(),
+            tabs: files
+                .iter()
+                .map(|file| OpenTab {
+                    path: text(file),
+                    cursor: 3,
+                })
+                .collect(),
             active_tab: Some(text(active_tab)),
             terminals: 2,
             shown: true,
@@ -128,7 +138,13 @@ mod tests {
 
         let mut kept = folder(dir.path(), &[&file], &file);
         kept.active_tab = None;
-        assert_eq!(read_session(&path), Ok(Some(Session { folders: vec![kept], active: None })));
+        assert_eq!(
+            read_session(&path),
+            Ok(Some(Session {
+                folders: vec![kept],
+                active: None
+            }))
+        );
     }
 
     #[test]

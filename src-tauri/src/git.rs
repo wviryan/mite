@@ -40,9 +40,16 @@ fn parse_worktrees(porcelain: &str) -> Vec<Worktree> {
         if lines.contains(&"bare") {
             continue;
         }
-        let Some(path) = lines.iter().find_map(|l| l.strip_prefix("worktree ")) else { continue };
-        let Ok(path) = Path::new(path).canonicalize() else { continue };
-        let branch = lines.iter().find_map(|l| l.strip_prefix("branch refs/heads/")).map(String::from);
+        let Some(path) = lines.iter().find_map(|l| l.strip_prefix("worktree ")) else {
+            continue;
+        };
+        let Ok(path) = Path::new(path).canonicalize() else {
+            continue;
+        };
+        let branch = lines
+            .iter()
+            .find_map(|l| l.strip_prefix("branch refs/heads/"))
+            .map(String::from);
         worktrees.push(Worktree { path, branch });
     }
     worktrees
@@ -61,7 +68,9 @@ pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, String> {
     if !inside_work_tree(path)? {
         return Ok(None);
     }
-    let Some(head) = output(path, &["rev-parse", "--short", "HEAD"])? else { return Ok(None) };
+    let Some(head) = output(path, &["rev-parse", "--short", "HEAD"])? else {
+        return Ok(None);
+    };
     let branch = output(path, &["symbolic-ref", "--short", "-q", "HEAD"])?;
     Ok(Some(BranchInfo { branch, head }))
 }
@@ -83,13 +92,26 @@ pub fn list_branches(path: &Path) -> Result<Vec<Branch>, String> {
         return Ok(Vec::new());
     }
     let format = "--format=%(refname)%00%(HEAD)%00%(worktreepath)";
-    let out = list(path, &["for-each-ref", "--sort=-committerdate", format, "refs/heads", "refs/remotes"])?;
+    let out = list(
+        path,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            format,
+            "refs/heads",
+            "refs/remotes",
+        ],
+    )?;
     Ok(parse_branches(&out))
 }
 
 fn parse_branches(refs: &str) -> Vec<Branch> {
     let mut branches: Vec<Branch> = refs.lines().filter_map(parse_branch).collect();
-    let local: HashSet<String> = branches.iter().filter(|b| b.remote.is_none()).map(|b| b.name.clone()).collect();
+    let local: HashSet<String> = branches
+        .iter()
+        .filter(|b| b.remote.is_none())
+        .map(|b| b.name.clone())
+        .collect();
     branches.retain(|b| b.remote.is_none() || !local.contains(&b.name));
     branches
 }
@@ -109,15 +131,26 @@ fn parse_branch(line: &str) -> Option<Branch> {
         return None;
     }
     let current = head == "*";
-    let worktree = if current || worktree.is_empty() { None } else { Path::new(worktree).canonicalize().ok() };
-    Some(Branch { name: name.to_owned(), remote, current, worktree })
+    let worktree = if current || worktree.is_empty() {
+        None
+    } else {
+        Path::new(worktree).canonicalize().ok()
+    };
+    Some(Branch {
+        name: name.to_owned(),
+        remote,
+        current,
+        worktree,
+    })
 }
 
 /// Fetches every remote of the repository holding `path`, dropping refs of branches deleted there.
 /// Async, as a fetch can take seconds and a sync command would block the main thread.
 #[tauri::command]
 pub async fn fetch_branches(path: PathBuf) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || fetch(&path)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || fetch(&path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 fn fetch(path: &Path) -> Result<(), String> {
@@ -166,8 +199,17 @@ fn log(dir: &Path, range: &[&str]) -> Result<Vec<BaseCommit>, String> {
     let commits = out.lines().filter_map(|line| {
         let mut fields = line.splitn(3, '\0');
         let (hash, short, subject) = (fields.next()?, fields.next()?, fields.next()?);
-        let kind = if head.as_deref() == Some(hash) { BaseKind::Head } else { BaseKind::Commit };
-        Some(BaseCommit { hash: hash.to_owned(), short: short.to_owned(), subject: subject.to_owned(), kind })
+        let kind = if head.as_deref() == Some(hash) {
+            BaseKind::Head
+        } else {
+            BaseKind::Commit
+        };
+        Some(BaseCommit {
+            hash: hash.to_owned(),
+            short: short.to_owned(),
+            subject: subject.to_owned(),
+            kind,
+        })
     });
     Ok(commits.collect())
 }
@@ -207,7 +249,9 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
     }
     for file in untracked?.split_terminator('\0') {
         // A nested repository is listed as a folder, with a trailing slash.
-        changes.entry(path.join(file.trim_end_matches('/'))).or_insert(Change::Added);
+        changes
+            .entry(path.join(file.trim_end_matches('/')))
+            .or_insert(Change::Added);
     }
     Ok(Some(changes))
 }
@@ -217,7 +261,12 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
 /// stat data alone changed: `--numstat` leaves out the text ones, and binary ones are compared by hash.
 fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, String> {
     let options = ["--raw", "--numstat", "--no-abbrev", "-z", "--no-renames", "--relative"];
-    let args = [&["-c", "diff.autoRefreshIndex=false", "diff"][..], &options, &[base, "--", "."]].concat();
+    let args = [
+        &["-c", "diff.autoRefreshIndex=false", "diff"][..],
+        &options,
+        &[base, "--", "."],
+    ]
+    .concat();
     let out = list(dir, &args)?;
     let mut raw = Vec::new();
     // Whether each file with a line count is binary.
@@ -234,7 +283,9 @@ fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, String> {
     let mut files = Vec::new();
     let mut binaries = Vec::new();
     for (entry, file) in raw {
-        let [old_mode, new_mode, old_hash, _, code] = entry.split(' ').collect::<Vec<_>>()[..] else { continue };
+        let [old_mode, new_mode, old_hash, _, code] = entry.split(' ').collect::<Vec<_>>()[..] else {
+            continue;
+        };
         let Some(&binary) = counted.get(file) else { continue };
         if binary && code == "M" && old_mode == new_mode {
             binaries.push((file, old_hash));
@@ -262,9 +313,15 @@ fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a st
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
 #[tauri::command(async)]
 pub fn base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, String> {
-    let file = file.strip_prefix(path).map_err(|e| format!("{}: {e}", file.display()))?;
+    let file = file
+        .strip_prefix(path)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
     let out = git(path, &["cat-file", "blob", &format!("{base}:./{}", file.display())], "")?;
-    Ok(out.status.success().then(|| String::from_utf8(out.stdout).ok()).flatten())
+    Ok(out
+        .status
+        .success()
+        .then(|| String::from_utf8(out.stdout).ok())
+        .flatten())
 }
 
 /// Runs a git command for its effect; a failure is what git wrote to stderr.
@@ -334,7 +391,10 @@ pub(crate) mod tests {
     }
 
     fn worktree(path: &Path, branch: Option<&str>) -> Worktree {
-        Worktree { path: path.canonicalize().unwrap(), branch: branch.map(String::from) }
+        Worktree {
+            path: path.canonicalize().unwrap(),
+            branch: branch.map(String::from),
+        }
     }
 
     #[test]
@@ -355,8 +415,24 @@ pub(crate) mod tests {
         let linked = dir.path().join("linked");
         std::fs::create_dir(&main).unwrap();
         run(&main, &["init", "-q", "-b", "trunk"]);
-        run(&main, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]);
-        run(&main, &["worktree", "add", "-q", "-b", "feature", linked.to_str().unwrap()]);
+        run(
+            &main,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "x",
+            ],
+        );
+        run(
+            &main,
+            &["worktree", "add", "-q", "-b", "feature", linked.to_str().unwrap()],
+        );
 
         assert_eq!(
             list_worktrees(&linked).unwrap(),
@@ -365,7 +441,20 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn commit(dir: &Path, message: &str) {
-        run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message]);
+        run(
+            dir,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+        );
     }
 
     /// A repository with `main` two commits deep and `feature`, checked out, one commit past it.
@@ -381,7 +470,12 @@ pub(crate) mod tests {
     }
 
     fn branch(name: &str, remote: Option<&str>) -> Branch {
-        Branch { name: name.into(), remote: remote.map(String::from), current: false, worktree: None }
+        Branch {
+            name: name.into(),
+            remote: remote.map(String::from),
+            current: false,
+            worktree: None,
+        }
     }
 
     #[test]
@@ -391,7 +485,17 @@ pub(crate) mod tests {
         let status = Command::new("git")
             .arg("-C")
             .arg(source.path())
-            .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "old"])
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "old",
+            ])
             .env("GIT_COMMITTER_DATE", "2000-01-01T00:00:00Z")
             .status();
         assert!(status.unwrap().success());
@@ -403,7 +507,10 @@ pub(crate) mod tests {
         assert_eq!(
             list_branches(clone.path()).unwrap(),
             [
-                Branch { current: true, ..branch("feature", None) },
+                Branch {
+                    current: true,
+                    ..branch("feature", None)
+                },
                 branch("main", Some("origin")),
                 branch("aged", Some("origin")),
             ]
@@ -414,13 +521,22 @@ pub(crate) mod tests {
     fn marks_a_branch_another_worktree_holds() {
         let dir = branches();
         let linked = tempfile::tempdir().unwrap();
-        run(dir.path(), &["worktree", "add", "-q", linked.path().to_str().unwrap(), "main"]);
+        run(
+            dir.path(),
+            &["worktree", "add", "-q", linked.path().to_str().unwrap(), "main"],
+        );
 
         let branches = list_branches(dir.path()).unwrap();
 
-        let held = Branch { worktree: Some(linked.path().canonicalize().unwrap()), ..branch("main", None) };
+        let held = Branch {
+            worktree: Some(linked.path().canonicalize().unwrap()),
+            ..branch("main", None)
+        };
         assert!(branches.contains(&held));
-        assert!(branches.contains(&Branch { current: true, ..branch("feature", None) }));
+        assert!(branches.contains(&Branch {
+            current: true,
+            ..branch("feature", None)
+        }));
     }
 
     #[test]
@@ -446,7 +562,10 @@ pub(crate) mod tests {
         std::fs::write(dir.path().join("file"), "x").unwrap();
         run(dir.path(), &["add", "file"]);
         let ran = dir.path().join("ran");
-        run(dir.path(), &["config", "core.fsmonitor", &format!("touch '{}'; false", ran.display())]);
+        run(
+            dir.path(),
+            &["config", "core.fsmonitor", &format!("touch '{}'; false", ran.display())],
+        );
 
         changes(dir.path(), "HEAD".into()).unwrap();
 
@@ -458,7 +577,10 @@ pub(crate) mod tests {
         let dir = branches();
         let ran = dir.path().join("ran");
         run(dir.path(), &["config", "protocol.ext.allow", "always"]);
-        run(dir.path(), &["remote", "add", "origin", &format!("ext::touch {}", ran.display())]);
+        run(
+            dir.path(),
+            &["remote", "add", "origin", &format!("ext::touch {}", ran.display())],
+        );
 
         assert!(fetch(dir.path()).is_err());
 
@@ -490,7 +612,10 @@ pub(crate) mod tests {
     fn refuses_to_switch_to_a_branch_another_worktree_holds() {
         let dir = branches();
         let linked = tempfile::tempdir().unwrap();
-        run(dir.path(), &["worktree", "add", "-q", linked.path().to_str().unwrap(), "main"]);
+        run(
+            dir.path(),
+            &["worktree", "add", "-q", linked.path().to_str().unwrap(), "main"],
+        );
 
         let refusal = switch_branch(dir.path(), "main".into(), None).unwrap_err();
 
@@ -505,7 +630,13 @@ pub(crate) mod tests {
 
         fetch(clone.path()).unwrap();
 
-        assert_eq!(list_branches(clone.path()).unwrap(), [Branch { current: true, ..branch("feature", None) }]);
+        assert_eq!(
+            list_branches(clone.path()).unwrap(),
+            [Branch {
+                current: true,
+                ..branch("feature", None)
+            }]
+        );
     }
 
     #[test]
@@ -615,7 +746,10 @@ pub(crate) mod tests {
         let found = changes(repo, "HEAD".into()).unwrap().unwrap();
 
         assert_eq!(found, HashMap::from([(repo.join("photo"), Change::Modified)]));
-        assert!(std::fs::read(repo.join(".git/index")).unwrap() == index, "the index was rewritten");
+        assert!(
+            std::fs::read(repo.join(".git/index")).unwrap() == index,
+            "the index was rewritten"
+        );
     }
 
     #[test]
@@ -634,7 +768,12 @@ pub(crate) mod tests {
         std::fs::write(sub.join("with space"), "new\n").unwrap();
         std::fs::write(sub.join("untracked"), "new\n").unwrap();
 
-        assert_eq!(base_text(&sub, &sub.join("with space"), "HEAD".into()).unwrap().as_deref(), Some("old\n"));
+        assert_eq!(
+            base_text(&sub, &sub.join("with space"), "HEAD".into())
+                .unwrap()
+                .as_deref(),
+            Some("old\n")
+        );
         assert_eq!(base_text(&sub, &sub.join("untracked"), "HEAD".into()).unwrap(), None);
     }
 
@@ -686,8 +825,12 @@ pub(crate) mod tests {
     #[test]
     fn offers_the_last_commits_as_bases() {
         let dir = branches();
-        let history = [(BaseKind::Head, "three"), (BaseKind::Commit, "two"), (BaseKind::Commit, "one")]
-            .map(|(kind, subject)| (kind, subject.to_owned()));
+        let history = [
+            (BaseKind::Head, "three"),
+            (BaseKind::Commit, "two"),
+            (BaseKind::Commit, "one"),
+        ]
+        .map(|(kind, subject)| (kind, subject.to_owned()));
 
         assert_eq!(picks(dir.path()), history);
         let head = &base_commits(dir.path()).unwrap()[0];

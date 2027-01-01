@@ -60,8 +60,10 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
         _ if !inside_work_tree(dir)? => return Ok(HashSet::new()),
         _ => return Err(String::from_utf8_lossy(&out.stderr).into_owned()),
     }
-    let mut ignored: HashSet<String> =
-        String::from_utf8_lossy(&out.stdout).split_terminator('\0').map(String::from).collect();
+    let mut ignored: HashSet<String> = String::from_utf8_lossy(&out.stdout)
+        .split_terminator('\0')
+        .map(String::from)
+        .collect();
     if !ignored.is_empty() {
         let tracked = git(dir, &["ls-files", "-z", "--", "."], "")?;
         if !tracked.status.success() {
@@ -108,7 +110,10 @@ pub fn folders(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
 #[tauri::command(async)]
 pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), String> {
     for path in paths {
-        let to = dir.join(path.file_name().ok_or_else(|| format!("{} has no name", path.display()))?);
+        let to = dir.join(
+            path.file_name()
+                .ok_or_else(|| format!("{} has no name", path.display()))?,
+        );
         if to.symlink_metadata().is_ok() {
             return Err(format!("{} already exists", to.display()));
         }
@@ -117,7 +122,12 @@ pub fn copy_into(paths: Vec<PathBuf>, dir: &Path) -> Result<(), String> {
             return Err("cannot copy a folder into itself".into());
         }
         // `cp` copies folders whole and links as links.
-        let out = Command::new("cp").arg("-R").arg(&path).arg(&to).output().map_err(|e| format!("cp: {e}"))?;
+        let out = Command::new("cp")
+            .arg("-R")
+            .arg(&path)
+            .arg(&to)
+            .output()
+            .map_err(|e| format!("cp: {e}"))?;
         if !out.status.success() {
             return Err(String::from_utf8_lossy(&out.stderr).into_owned());
         }
@@ -191,7 +201,10 @@ fn open(command: &mut Command) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn copy_text(text: &str) -> Result<(), String> {
-    let mut child = Command::new("pbcopy").stdin(Stdio::piped()).spawn().map_err(|e| format!("pbcopy: {e}"))?;
+    let mut child = Command::new("pbcopy")
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("pbcopy: {e}"))?;
     let mut pipe = child.stdin.take().expect("stdin is piped");
     pipe.write_all(text.as_bytes()).map_err(|e| format!("pbcopy: {e}"))?;
     drop(pipe);
@@ -220,13 +233,21 @@ pub(crate) mod tests {
 
     pub(crate) fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = folder(files);
-        let init = Command::new("git").arg("-C").arg(dir.path()).args(["init", "-q"]).status();
+        let init = Command::new("git")
+            .arg("-C")
+            .arg(dir.path())
+            .args(["init", "-q"])
+            .status();
         assert!(init.unwrap().success());
         dir
     }
 
     fn listed(path: &Path) -> Vec<(String, bool)> {
-        list_dir(path).unwrap().into_iter().map(|e| (e.name, e.ignored)).collect()
+        list_dir(path)
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.name, e.ignored))
+            .collect()
     }
 
     fn names(path: &Path) -> Vec<String> {
@@ -251,7 +272,10 @@ pub(crate) mod tests {
         let yes = |name: &str| (name.to_string(), true);
         let no = |name: &str| (name.to_string(), false);
 
-        assert_eq!(listed(dir.path()), [yes("out"), no(".gitignore"), yes("app.log"), no("kept")]);
+        assert_eq!(
+            listed(dir.path()),
+            [yes("out"), no(".gitignore"), yes("app.log"), no("kept")]
+        );
         assert_eq!(listed(&dir.path().join("out")), [yes("nested")]);
         assert_eq!(listed(&dir.path().join("out/nested")), [yes("x")]);
     }
@@ -263,14 +287,20 @@ pub(crate) mod tests {
         fs::write(dir.path().join(".gitignore"), "*.log\nout/\n").unwrap();
 
         assert_eq!(listed(dir.path()).iter().filter(|(_, ignored)| *ignored).count(), 0);
-        assert_eq!(listed(&dir.path().join("out")), [("kept".to_string(), false), ("new".to_string(), true)]);
+        assert_eq!(
+            listed(&dir.path().join("out")),
+            [("kept".to_string(), false), ("new".to_string(), true)]
+        );
     }
 
     #[test]
     fn flags_nothing_outside_a_git_repository() {
         let dir = folder(&[(".gitignore", "*.log\n"), ("app.log", "")]);
 
-        assert_eq!(listed(dir.path()), [(".gitignore".to_string(), false), ("app.log".to_string(), false)]);
+        assert_eq!(
+            listed(dir.path()),
+            [(".gitignore".to_string(), false), ("app.log".to_string(), false)]
+        );
     }
 
     #[test]
@@ -315,7 +345,11 @@ pub(crate) mod tests {
     fn folders_keeps_only_the_directories() {
         let dir = folder(&[("a.txt", ""), ("sub/x", "")]);
 
-        let kept = folders(vec![dir.path().join("a.txt"), dir.path().join("sub"), dir.path().join("gone")]);
+        let kept = folders(vec![
+            dir.path().join("a.txt"),
+            dir.path().join("sub"),
+            dir.path().join("gone"),
+        ]);
 
         assert_eq!(kept, [dir.path().join("sub")]);
     }

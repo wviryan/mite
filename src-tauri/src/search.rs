@@ -77,7 +77,9 @@ impl Sink for FileSink<'_> {
     type Error = std::io::Error;
 
     fn matched(&mut self, _: &Searcher, found: &SinkMatch<'_>) -> Result<bool, Self::Error> {
-        let text = String::from_utf8_lossy(found.bytes()).trim_end_matches(['\r', '\n']).to_string();
+        let text = String::from_utf8_lossy(found.bytes())
+            .trim_end_matches(['\r', '\n'])
+            .to_string();
         let mut ranges = Vec::new();
         self.matcher
             .find_iter(text.as_bytes(), |range| {
@@ -95,7 +97,11 @@ impl Sink for FileSink<'_> {
             })
             .map_err(std::io::Error::other)?;
         if !ranges.is_empty() {
-            self.lines.push(LineMatch { line: found.line_number().unwrap_or(0), text, ranges });
+            self.lines.push(LineMatch {
+                line: found.line_number().unwrap_or(0),
+                text,
+                ranges,
+            });
         }
         Ok(!self.truncated)
     }
@@ -113,7 +119,14 @@ fn search_file<'a>(
     path: &Path,
     room: usize,
 ) -> Option<FileSink<'a>> {
-    let mut sink = FileSink { matcher, room, lines: Vec::new(), matches: 0, truncated: false, binary: false };
+    let mut sink = FileSink {
+        matcher,
+        room,
+        lines: Vec::new(),
+        matches: 0,
+        truncated: false,
+        binary: false,
+    };
     let read = searcher.search_path(matcher, path, &mut sink).is_ok();
     (read && !sink.binary).then_some(sink)
 }
@@ -154,7 +167,10 @@ fn find(
     cancelled: &AtomicBool,
     mut on_file: impl FnMut(FileMatches),
 ) -> Result<SearchSummary, String> {
-    let mut summary = SearchSummary { matches: 0, truncated: false };
+    let mut summary = SearchSummary {
+        matches: 0,
+        truncated: false,
+    };
     if query.is_empty() {
         return Ok(summary);
     }
@@ -190,13 +206,18 @@ fn find(
             let room = MAX_MATCHES - summary.matches;
             // The threads don't know how much room is left: the file that passes the cap is searched again.
             if sink.matches > room {
-                let Some(cut) = search_file(&mut searcher(), &matcher, &path, room) else { continue };
+                let Some(cut) = search_file(&mut searcher(), &matcher, &path, room) else {
+                    continue;
+                };
                 sink = cut;
             }
             summary.matches += sink.matches;
             summary.truncated = sink.truncated;
             if !sink.lines.is_empty() {
-                on_file(FileMatches { path: path.to_string_lossy().into_owned(), lines: sink.lines });
+                on_file(FileMatches {
+                    path: path.to_string_lossy().into_owned(),
+                    lines: sink.lines,
+                });
             }
         }
         over.store(true, Ordering::Relaxed);
@@ -261,7 +282,10 @@ fn replace(
     out.extend_from_slice(&contents[..contents.len() - body.len()]);
     let mut captures = matcher.new_captures().map_err(|e| e.to_string())?;
     for line in body.split_inclusive(|&byte| byte == b'\n') {
-        let end = line.iter().rposition(|byte| !b"\r\n".contains(byte)).map_or(0, |last| last + 1);
+        let end = line
+            .iter()
+            .rposition(|byte| !b"\r\n".contains(byte))
+            .map_or(0, |last| last + 1);
         let text = &line[..end];
         let mut copied = 0;
         matcher
@@ -288,12 +312,7 @@ fn replace(
 
 /// Replaces every match in `text`, an open tab's contents.
 #[tauri::command(async)]
-pub fn replace_in_text(
-    text: &str,
-    query: &str,
-    options: SearchOptions,
-    replacement: &str,
-) -> Result<Replaced, String> {
+pub fn replace_in_text(text: &str, query: &str, options: SearchOptions, replacement: &str) -> Result<Replaced, String> {
     let (out, count) = replace(text.as_bytes(), &matcher(query, &options)?, &options, replacement)?;
     let text = String::from_utf8(out).map_err(|e| e.to_string())?;
     Ok(Replaced { text, count })
@@ -347,7 +366,11 @@ mod tests {
         let mut lines = Vec::new();
         let summary = find(root, query, &options, &AtomicBool::new(false), |file| {
             let path = file.path.strip_prefix(&prefix).unwrap();
-            lines.extend(file.lines.into_iter().map(|l| (path.to_string(), l.line, l.text, l.ranges)));
+            lines.extend(
+                file.lines
+                    .into_iter()
+                    .map(|l| (path.to_string(), l.line, l.text, l.ranges)),
+            );
         });
         (lines, summary.unwrap())
     }
@@ -369,7 +392,13 @@ mod tests {
                 ("b.txt".to_string(), 1, "a.b".to_string(), vec![(0, 3)]),
             ]
         );
-        assert_eq!(summary, SearchSummary { matches: 3, truncated: false });
+        assert_eq!(
+            summary,
+            SearchSummary {
+                matches: 3,
+                truncated: false
+            }
+        );
     }
 
     #[test]
@@ -377,26 +406,61 @@ mod tests {
         let dir = folder(&[("a", "Word\nword\n")]);
 
         assert_eq!(texts(dir.path(), "word", SearchOptions::default()), ["Word", "word"]);
-        assert_eq!(texts(dir.path(), "word", SearchOptions { case: true, ..Default::default() }), ["word"]);
+        assert_eq!(
+            texts(
+                dir.path(),
+                "word",
+                SearchOptions {
+                    case: true,
+                    ..Default::default()
+                }
+            ),
+            ["word"]
+        );
     }
 
     #[test]
     fn matches_whole_words_when_asked() {
         let dir = folder(&[("a", "sword\na word.\n")]);
 
-        assert_eq!(texts(dir.path(), "word", SearchOptions { word: true, ..Default::default() }), ["a word."]);
+        assert_eq!(
+            texts(
+                dir.path(),
+                "word",
+                SearchOptions {
+                    word: true,
+                    ..Default::default()
+                }
+            ),
+            ["a word."]
+        );
     }
 
     #[test]
     fn takes_the_query_as_a_regex_when_asked() {
         let dir = folder(&[("a", "fn one\r\nfn two()\r\n")]);
 
-        assert_eq!(texts(dir.path(), r"fn \w+$", SearchOptions { regex: true, ..Default::default() }), ["fn one"]);
+        assert_eq!(
+            texts(
+                dir.path(),
+                r"fn \w+$",
+                SearchOptions {
+                    regex: true,
+                    ..Default::default()
+                }
+            ),
+            ["fn one"]
+        );
     }
 
     #[test]
     fn skips_ignored_and_binary_files() {
-        let dir = repo(&[(".gitignore", "*.log\n"), ("app.log", "hit"), ("image", "hit\n\0"), ("kept", "hit")]);
+        let dir = repo(&[
+            (".gitignore", "*.log\n"),
+            ("app.log", "hit"),
+            ("image", "hit\n\0"),
+            ("kept", "hit"),
+        ]);
 
         let (lines, _) = found(dir.path(), "hit", SearchOptions::default());
 
@@ -419,14 +483,23 @@ mod tests {
 
         assert_eq!(
             found(dir.path(), "x", SearchOptions::default()).1,
-            SearchSummary { matches: MAX_MATCHES, truncated: false }
+            SearchSummary {
+                matches: MAX_MATCHES,
+                truncated: false
+            }
         );
 
         std::fs::write(dir.path().join("b"), "x x").unwrap();
         let (lines, summary) = found(dir.path(), "x", SearchOptions::default());
 
         assert_eq!(lines.len(), MAX_MATCHES);
-        assert_eq!(summary, SearchSummary { matches: MAX_MATCHES, truncated: true });
+        assert_eq!(
+            summary,
+            SearchSummary {
+                matches: MAX_MATCHES,
+                truncated: true
+            }
+        );
     }
 
     #[test]
@@ -442,8 +515,17 @@ mod tests {
         let paths: Vec<&str> = lines.iter().map(|line| line.0.as_str()).collect();
         assert_eq!(paths[..names.len()], names);
         assert!(paths[names.len()..paths.len() - 1].iter().all(|path| *path == "a-b"));
-        assert_eq!(lines.last().unwrap(), &("a.txt".to_string(), 1, "x x".to_string(), vec![(0, 1)]));
-        assert_eq!(summary, SearchSummary { matches: MAX_MATCHES, truncated: true });
+        assert_eq!(
+            lines.last().unwrap(),
+            &("a.txt".to_string(), 1, "x x".to_string(), vec![(0, 1)])
+        );
+        assert_eq!(
+            summary,
+            SearchSummary {
+                matches: MAX_MATCHES,
+                truncated: true
+            }
+        );
     }
 
     #[test]
@@ -472,7 +554,12 @@ mod tests {
             jobs.send((dir.path().join("a"), reply)).unwrap();
             drop(jobs);
 
-            work(&matcher, &Mutex::new(queued), &AtomicBool::new(cancelled), &AtomicBool::new(over));
+            work(
+                &matcher,
+                &Mutex::new(queued),
+                &AtomicBool::new(cancelled),
+                &AtomicBool::new(over),
+            );
 
             assert!(result.recv().is_err());
         }
@@ -481,7 +568,10 @@ mod tests {
     #[test]
     fn an_empty_query_finds_nothing_and_a_bad_regex_is_an_error() {
         let dir = folder(&[("a", "x")]);
-        let regex = SearchOptions { regex: true, ..Default::default() };
+        let regex = SearchOptions {
+            regex: true,
+            ..Default::default()
+        };
 
         assert_eq!(texts(dir.path(), "", SearchOptions::default()), Vec::<String>::new());
         assert!(find(dir.path(), "(", &regex, &AtomicBool::new(false), |_| {}).is_err());
@@ -501,14 +591,24 @@ mod tests {
 
     #[test]
     fn replaces_only_what_the_toggles_match() {
-        let options = SearchOptions { case: true, word: true, ..Default::default() };
+        let options = SearchOptions {
+            case: true,
+            word: true,
+            ..Default::default()
+        };
 
-        assert_eq!(replaced("word Word sword", "word", options, "x"), ("x Word sword".to_string(), 1));
+        assert_eq!(
+            replaced("word Word sword", "word", options, "x"),
+            ("x Word sword".to_string(), 1)
+        );
     }
 
     #[test]
     fn expands_groups_in_a_regex_replacement_line_by_line() {
-        let options = SearchOptions { regex: true, ..Default::default() };
+        let options = SearchOptions {
+            regex: true,
+            ..Default::default()
+        };
 
         let result = replaced("fn one\r\nfn two\n", r"^fn (\w+)$", options, "$1()");
 
@@ -520,8 +620,16 @@ mod tests {
         let dir = folder(&[("hit", "\u{feff}old\nold\n"), ("miss", "new\n"), ("binary", "old\0")]);
         let paths = ["hit", "miss", "binary"].map(|name| dir.path().join(name));
         let past = SystemTime::UNIX_EPOCH;
-        std::fs::File::options().write(true).open(&paths[1]).unwrap().set_modified(past).unwrap();
-        let options = SearchOptions { regex: true, ..Default::default() };
+        std::fs::File::options()
+            .write(true)
+            .open(&paths[1])
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+        let options = SearchOptions {
+            regex: true,
+            ..Default::default()
+        };
 
         let summary = replace_in_files(paths.to_vec(), "^old", options, "new").unwrap();
 

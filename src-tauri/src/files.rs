@@ -6,7 +6,11 @@ use ignore::WalkBuilder;
 /// rules apply (not `.ignore` files), also outside a repo, and `.git` is skipped.
 pub fn walker(root: &Path) -> WalkBuilder {
     let mut walker = WalkBuilder::new(root);
-    walker.hidden(false).ignore(false).require_git(false).filter_entry(|entry| entry.file_name() != ".git");
+    walker
+        .hidden(false)
+        .ignore(false)
+        .require_git(false)
+        .filter_entry(|entry| entry.file_name() != ".git");
     walker
 }
 
@@ -31,7 +35,10 @@ mod tests {
     /// The listed files, relative to the folder.
     fn listed(root: &Path) -> Vec<String> {
         let prefix = format!("{}/", root.display());
-        list_files(root).iter().map(|file| file.strip_prefix(&prefix).unwrap().to_string()).collect()
+        list_files(root)
+            .iter()
+            .map(|file| file.strip_prefix(&prefix).unwrap().to_string())
+            .collect()
     }
 
     #[test]

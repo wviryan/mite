@@ -19,7 +19,11 @@ pub async fn ask_unsaved(app: AppHandle, names: Vec<String>) -> &'static str {
         .message(names.join("\n"))
         .title("Save changes before closing?")
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::YesNoCancelCustom(SAVE.into(), DISCARD.into(), CANCEL.into()))
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            SAVE.into(),
+            DISCARD.into(),
+            CANCEL.into(),
+        ))
         .blocking_show_with_result();
     choice(&result)
 }
@@ -29,7 +33,9 @@ pub async fn ask_unsaved(app: AppHandle, names: Vec<String>) -> &'static str {
 pub async fn ask_reload(app: AppHandle, name: String) -> bool {
     let result = app
         .dialog()
-        .message(format!("{name} changed on disk. Reload it and lose your unsaved edits?"))
+        .message(format!(
+            "{name} changed on disk. Reload it and lose your unsaved edits?"
+        ))
         .title("File changed on disk")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(RELOAD.into(), KEEP.into()))
@@ -42,7 +48,9 @@ pub async fn ask_reload(app: AppHandle, name: String) -> bool {
 pub async fn ask_overwrite(app: AppHandle, name: String) -> bool {
     let result = app
         .dialog()
-        .message(format!("{name} changed on disk and couldn't be reread. Overwrite it with your text?"))
+        .message(format!(
+            "{name} changed on disk and couldn't be reread. Overwrite it with your text?"
+        ))
         .title("File changed on disk")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(OVERWRITE.into(), CANCEL.into()))

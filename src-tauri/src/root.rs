@@ -6,7 +6,10 @@ use tauri_plugin_dialog::DialogExt;
 /// The folder given as the first CLI argument, opened at startup; `None` without one.
 #[tauri::command]
 pub fn initial_root() -> Result<Option<PathBuf>, String> {
-    std::env::args_os().nth(1).map(|arg| canonical(PathBuf::from(arg))).transpose()
+    std::env::args_os()
+        .nth(1)
+        .map(|arg| canonical(PathBuf::from(arg)))
+        .transpose()
 }
 
 /// A folder picked in a dialog; `None` when the dialog is cancelled.

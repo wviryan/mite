@@ -135,7 +135,9 @@ mod tests {
             worktree::create_worktree,
         ];
         let app = builder.build(mock_context(noop_assets())).unwrap();
-        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
 
         // Without arguments no command body runs; only the thread that answers matters.
         let blocking: Vec<&str> = names

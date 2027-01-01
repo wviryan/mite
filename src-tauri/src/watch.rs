@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
@@ -24,7 +24,12 @@ impl Watchers {
     /// Watches `root`, recursively unless `shallow`; `on_change` gets the changed paths, spelled under `root` as given
     /// (FSEvents reports resolved paths, e.g. /private/var for /var). `root` itself means rescan it all. Paths that are
     /// `ignored` are left out, unless kept.
-    fn start(&self, root: &Path, shallow: bool, mut on_change: impl FnMut(Vec<String>) + Send + 'static) -> Result<u32, String> {
+    fn start(
+        &self,
+        root: &Path,
+        shallow: bool,
+        mut on_change: impl FnMut(Vec<String>) + Send + 'static,
+    ) -> Result<u32, String> {
         let resolved = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
         let given = root.to_path_buf();
         let spell = move |path: &Path| match path.strip_prefix(&resolved) {
@@ -54,7 +59,11 @@ impl Watchers {
             Err(e) => eprintln!("watching {root_spelled}: {e}"),
         };
         let mut debouncer = new_debouncer(Duration::from_millis(200), handler).map_err(|e| e.to_string())?;
-        let mode = if shallow { RecursiveMode::NonRecursive } else { RecursiveMode::Recursive };
+        let mode = if shallow {
+            RecursiveMode::NonRecursive
+        } else {
+            RecursiveMode::Recursive
+        };
         debouncer.watcher().watch(root, mode).map_err(|e| e.to_string())?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.watchers.lock().unwrap().insert(id, (debouncer, kept));
@@ -98,7 +107,11 @@ fn ignored(path: &Path) -> bool {
 /// Whether the branch label or git colors depend on `path`, relative to a `.git` folder; submodules keep their own
 /// git folders under `modules`.
 fn followed_by_git_views(path: &Path) -> bool {
-    let is_state = |name: &Path| ["HEAD", "index", "packed-refs"].iter().any(|state| name == Path::new(state));
+    let is_state = |name: &Path| {
+        ["HEAD", "index", "packed-refs"]
+            .iter()
+            .any(|state| name == Path::new(state))
+    };
     let is_refs = |part: &OsStr| part == "refs" || part == "reftable";
     if path.ends_with("info/exclude") {
         true
@@ -111,7 +124,8 @@ fn followed_by_git_views(path: &Path) -> bool {
 
 /// Whether `path` is one of `kept`, holds one, or is directly in one.
 fn is_kept(path: &Path, kept: &[PathBuf]) -> bool {
-    kept.iter().any(|keep| keep.starts_with(path) || path.parent() == Some(keep))
+    kept.iter()
+        .any(|keep| keep.starts_with(path) || path.parent() == Some(keep))
 }
 
 /// Watches the folder `path`, without its subfolders when `shallow`; `on_change` gets the paths changed in each
@@ -148,7 +162,9 @@ mod tests {
 
     fn start(watchers: &Watchers, root: &Path) -> (u32, Receiver<Vec<String>>) {
         let (tx, rx) = mpsc::channel();
-        let id = watchers.start(root, false, move |paths| tx.send(paths).unwrap_or(())).unwrap();
+        let id = watchers
+            .start(root, false, move |paths| tx.send(paths).unwrap_or(()))
+            .unwrap();
         (id, rx)
     }
 
@@ -180,25 +196,48 @@ mod tests {
     fn drops_build_output_and_git_internals() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let dirs = ["node_modules/pkg", "target", ".git/objects", ".git/refs/heads", ".git/info", ".git/reftable"];
-        for sub in dirs.into_iter().chain([".git/modules/lib/objects", ".git/modules/lib/refs", ".git/modules/lib/info"]) {
+        let dirs = [
+            "node_modules/pkg",
+            "target",
+            ".git/objects",
+            ".git/refs/heads",
+            ".git/info",
+            ".git/reftable",
+        ];
+        for sub in dirs.into_iter().chain([
+            ".git/modules/lib/objects",
+            ".git/modules/lib/refs",
+            ".git/modules/lib/info",
+        ]) {
             std::fs::create_dir_all(root.join(sub)).unwrap();
         }
         let watchers = Watchers::default();
         let (_, rx) = start(&watchers, root);
-        let write = |names: &[&str]| names.iter().for_each(|name| std::fs::write(root.join(name), "x").unwrap());
+        let write = |names: &[&str]| {
+            names
+                .iter()
+                .for_each(|name| std::fs::write(root.join(name), "x").unwrap())
+        };
         let batches = || {
             std::thread::sleep(Duration::from_secs(1));
             rx.try_iter().collect::<Vec<_>>()
         };
-        let ignored =
-            ["node_modules/pkg/x", "target/x", ".git/objects/x", ".git/index.lock", ".git/modules/lib/objects/x"];
+        let ignored = [
+            "node_modules/pkg/x",
+            "target/x",
+            ".git/objects/x",
+            ".git/index.lock",
+            ".git/modules/lib/objects/x",
+        ];
 
         write(&ignored);
         for batch in batches() {
             assert!(!batch.is_empty(), "sent an empty batch");
             for name in ignored {
-                assert!(!batch.contains(&root.join(name).display().to_string()), "reported {name}");
+                assert!(
+                    !batch.contains(&root.join(name).display().to_string()),
+                    "reported {name}"
+                );
             }
         }
 
@@ -253,7 +292,10 @@ mod tests {
 
         // Moving a folder reports only the folder, yet takes the open file with it.
         std::fs::rename(root.join("node_modules/pkg"), root.join("node_modules/old")).unwrap();
-        assert!(seen().contains(&root.join("node_modules/pkg")), "missed the moved folder");
+        assert!(
+            seen().contains(&root.join("node_modules/pkg")),
+            "missed the moved folder"
+        );
     }
 
     #[test]
@@ -274,7 +316,9 @@ mod tests {
         std::fs::create_dir(dir.path().join("sub")).unwrap();
         let watchers = Watchers::default();
         let (tx, rx) = mpsc::channel();
-        watchers.start(dir.path(), true, move |paths| tx.send(paths).unwrap_or(())).unwrap();
+        watchers
+            .start(dir.path(), true, move |paths| tx.send(paths).unwrap_or(()))
+            .unwrap();
         let nested = dir.path().join("sub").join("a.txt");
 
         std::fs::write(&nested, "x").unwrap();

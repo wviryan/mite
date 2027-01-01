@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tauri::State;
@@ -62,7 +62,12 @@ impl Ptys {
         mut on_message: impl FnMut(InvokeResponseBody) + Send + 'static,
     ) -> Result<u32, String> {
         let pair = native_pty_system()
-            .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .openpty(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(|e| e.to_string())?;
         let child = pair.slave.spawn_command(command).map_err(|e| e.to_string())?;
         // The output only ends once every handle on the slave side is closed, ours included.
@@ -79,7 +84,11 @@ impl Ptys {
             }
         });
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let session = Session { master: pair.master, input, child };
+        let session = Session {
+            master: pair.master,
+            input,
+            child,
+        };
         self.sessions.lock().unwrap().insert(id, session);
         let sessions = Arc::clone(&self.sessions);
         std::thread::spawn(move || {
@@ -107,7 +116,12 @@ impl Ptys {
         let session = sessions.get(&id).ok_or_else(|| format!("no shell {id}"))?;
         session
             .master
-            .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
+            .resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(|e| e.to_string())
     }
 
@@ -140,13 +154,7 @@ fn login_shell(cwd: Option<&Path>) -> CommandBuilder {
 /// The user's login shell in `cwd` (no folder open: the home folder). `on_data` gets output as raw bytes, then the exit
 /// code; one channel keeps them in order.
 #[tauri::command]
-pub fn pty_spawn(
-    ptys: State<Ptys>,
-    cwd: Option<&Path>,
-    cols: u16,
-    rows: u16,
-    on_data: Channel,
-) -> Result<u32, String> {
+pub fn pty_spawn(ptys: State<Ptys>, cwd: Option<&Path>, cols: u16, rows: u16, on_data: Channel) -> Result<u32, String> {
     ptys.spawn(login_shell(cwd), cols, rows, move |message| {
         let _ = on_data.send(message);
     })
@@ -213,7 +221,11 @@ mod tests {
         let command = login_shell(None);
 
         // Only what mite sets, not what it inherited: opened from Finder, mite has no COLORTERM to pass on.
-        assert!(command.iter_extra_env_as_str().any(|entry| entry == ("COLORTERM", "truecolor")));
+        assert!(
+            command
+                .iter_extra_env_as_str()
+                .any(|entry| entry == ("COLORTERM", "truecolor"))
+        );
     }
 
     #[test]

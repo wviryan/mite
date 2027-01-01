@@ -10,13 +10,19 @@ use crate::git::{git, list_worktrees, output};
 pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, String> {
     let worktrees = list_worktrees(path)?;
     let main = worktrees.first().ok_or("not a git repository")?.path();
-    if !git(path, &["check-ref-format", "--branch", &branch], "")?.status.success() {
+    if !git(path, &["check-ref-format", "--branch", &branch], "")?
+        .status
+        .success()
+    {
         return Err(format!("invalid branch name: {branch}"));
     }
     if output(path, &["rev-parse", "--verify", "-q", &format!("refs/heads/{branch}")])?.is_some() {
         return Err(format!("branch {branch} already exists"));
     }
-    let mut name = main.file_name().ok_or("the main checkout has no folder name")?.to_owned();
+    let mut name = main
+        .file_name()
+        .ok_or("the main checkout has no folder name")?
+        .to_owned();
     name.push(format!("-{}", branch.replace('/', "-")));
     let target = main.with_file_name(name);
     // git would take over an existing empty folder.
@@ -43,7 +49,10 @@ fn copy_included(main: &Path, target: &Path) -> Result<(), String> {
     let included = builder.build().map_err(|e| e.to_string())?;
     let ignored = run(main, &["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])?;
     // A name ending in / is a repository nested in an ignored folder, not a file.
-    for file in String::from_utf8_lossy(&ignored).split_terminator('\0').filter(|f| !f.ends_with('/')) {
+    for file in String::from_utf8_lossy(&ignored)
+        .split_terminator('\0')
+        .filter(|f| !f.ends_with('/'))
+    {
         let to = target.join(file);
         if !included.matched_path_or_any_parents(file, false).is_ignore() || to.symlink_metadata().is_ok() {
             continue;
