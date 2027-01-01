@@ -9,7 +9,7 @@ import type { Entry } from "./entry";
 export type Row = { entry: Entry; depth: number; kind?: "new" | "error" };
 
 /** A workspace's file tree: which folders are open and what they list. */
-export class TreeState {
+export class Tree {
   readonly root: Entry;
   readonly open: SvelteSet<string>;
   /** The last listing on disk of each folder that has been open. */

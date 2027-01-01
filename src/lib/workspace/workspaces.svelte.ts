@@ -3,7 +3,7 @@ import type { Branch } from "../git/git";
 import { GitState } from "../git/git.svelte";
 import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
 import type { Entry } from "../tree/entry";
-import { TreeState } from "../tree/tree.svelte";
+import { Tree } from "../tree/tree.svelte";
 import { Search } from "../search/search.svelte";
 import { Terminals } from "../terminal/terminals.svelte";
 
@@ -13,7 +13,7 @@ export class Workspace {
   readonly tabs = new Tabs();
   readonly terminals = new Terminals();
   readonly search: Search;
-  readonly tree: TreeState;
+  readonly tree: Tree;
   readonly git: GitState;
   sidebar = $state<"tree" | "search">("tree");
   showIgnored = $state(true);
@@ -24,7 +24,7 @@ export class Workspace {
     this.root = root;
     this.search = new Search(root);
     this.git = new GitState(root);
-    this.tree = new TreeState(this);
+    this.tree = new Tree(this);
   }
 
   /** The expanded folders and open tabs' files: what on screen follows the disk. */
