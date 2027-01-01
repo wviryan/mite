@@ -4,6 +4,7 @@ use ignore::gitignore::GitignoreBuilder;
 use serde::Serialize;
 
 use super::{git, inside_work_tree, output};
+use crate::error::Error;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Worktree {
@@ -20,13 +21,13 @@ impl Worktree {
 /// The worktrees of the repository holding `path`, main one first; detached ones have no branch.
 /// Outside a git work tree the list is empty.
 #[tauri::command(async)]
-pub fn list_worktrees(path: &Path) -> Result<Vec<Worktree>, String> {
+pub fn list_worktrees(path: &Path) -> Result<Vec<Worktree>, Error> {
     if !inside_work_tree(path)? {
         return Ok(Vec::new());
     }
     let out = git(path, &["worktree", "list", "--porcelain", "-z"], "")?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned()));
     }
     Ok(parse_worktrees(&String::from_utf8_lossy(&out.stdout)))
 }
@@ -58,46 +59,54 @@ fn parse_worktrees(porcelain: &str) -> Vec<Worktree> {
 /// Creates a worktree on a new `branch` cut from the HEAD of `path`, in `<main checkout>-<branch>` beside the main
 /// checkout, and copies the main checkout's files listed in `.worktreeinclude`. Returns the new folder.
 #[tauri::command(async)]
-pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, String> {
+pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, Error> {
     let worktrees = list_worktrees(path)?;
-    let main = worktrees.first().ok_or("not a git repository")?.path();
+    let main = worktrees
+        .first()
+        .ok_or_else(|| Error::Message("not a git repository".into()))?
+        .path();
     if !git(path, &["check-ref-format", "--branch", &branch], "")?
         .status
         .success()
     {
-        return Err(format!("invalid branch name: {branch}"));
+        return Err(Error::Message(format!("invalid branch name: {branch}")));
     }
     if output(path, &["rev-parse", "--verify", "-q", &format!("refs/heads/{branch}")])?.is_some() {
-        return Err(format!("branch {branch} already exists"));
+        return Err(Error::Message(format!("branch {branch} already exists")));
     }
     let mut name = main
         .file_name()
-        .ok_or("the main checkout has no folder name")?
+        .ok_or_else(|| Error::Message("the main checkout has no folder name".into()))?
         .to_owned();
     name.push(format!("-{}", branch.replace('/', "-")));
     let target = main.with_file_name(name);
     // git would take over an existing empty folder.
     if target.symlink_metadata().is_ok() {
-        return Err(format!("{} already exists", target.display()));
+        return Err(Error::Message(format!("{} already exists", target.display())));
     }
-    let target_arg = target.to_str().ok_or("the worktree path is not UTF-8")?;
+    let target_arg = target
+        .to_str()
+        .ok_or_else(|| Error::Message("the worktree path is not UTF-8".into()))?;
     run(path, &["worktree", "add", "-q", "-b", &branch, target_arg, "HEAD"])?;
     copy_included(main, &target)?;
-    target.canonicalize().map_err(|e| format!("{}: {e}", target.display()))
+    target.canonicalize().map_err(|e| Error::Path {
+        path: target,
+        source: e.into(),
+    })
 }
 
 /// Copies the files of `main` that git ignores and its `.worktreeinclude` (gitignore syntax) lists to the same place
 /// in `target`, keeping what is already there.
-fn copy_included(main: &Path, target: &Path) -> Result<(), String> {
+fn copy_included(main: &Path, target: &Path) -> Result<(), Error> {
     let list = main.join(".worktreeinclude");
     if !list.exists() {
         return Ok(());
     }
     let mut builder = GitignoreBuilder::new(main);
     if let Some(e) = builder.add(list) {
-        return Err(e.to_string());
+        return Err(Error::Message(e.to_string()));
     }
-    let included = builder.build().map_err(|e| e.to_string())?;
+    let included = builder.build().map_err(|e| Error::Message(e.to_string()))?;
     let ignored = run(main, &["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])?;
     // A name ending in / is a repository nested in an ignored folder, not a file.
     for file in String::from_utf8_lossy(&ignored)
@@ -108,10 +117,12 @@ fn copy_included(main: &Path, target: &Path) -> Result<(), String> {
         if !included.matched_path_or_any_parents(file, false).is_ignore() || to.symlink_metadata().is_ok() {
             continue;
         }
-        let parent = to.parent().ok_or("a copied file has no folder")?;
+        let parent = to
+            .parent()
+            .ok_or_else(|| Error::Message("a copied file has no folder".into()))?;
         std::fs::create_dir_all(parent)
             .and_then(|()| copy_or_link(&main.join(file), &to))
-            .map_err(|e| format!("copying {file}: {e}"))?;
+            .map_err(|e| Error::Message(format!("copying {file}: {e}")))?;
     }
     Ok(())
 }
@@ -127,10 +138,10 @@ fn copy_or_link(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// Runs a git command in `dir` and returns its stdout, failing with what it wrote to stderr.
-fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+fn run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
     let out = git(dir, args, "")?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned()));
     }
     Ok(out.stdout)
 }
@@ -289,7 +300,7 @@ mod tests {
         let (dir, repo) = repo();
         std::fs::create_dir(repo.with_file_name("repo-taken")).unwrap();
         run(&repo, &["branch", "old"]);
-        let error = |path: &Path, branch: &str| create_worktree(path, branch.into()).unwrap_err();
+        let error = |path: &Path, branch: &str| create_worktree(path, branch.into()).unwrap_err().to_string();
 
         assert!(error(&repo, "taken").ends_with("already exists"));
         assert_eq!(error(&repo, "old"), "branch old already exists");

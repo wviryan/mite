@@ -2,44 +2,46 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use crate::error::Error;
+
 pub(crate) mod branches;
 pub(crate) mod changes;
 pub(crate) mod worktrees;
 
 /// Runs a git command for its effect; a failure is what git wrote to stderr.
-fn succeed(dir: &Path, args: &[&str]) -> Result<(), String> {
+fn succeed(dir: &Path, args: &[&str]) -> Result<(), Error> {
     let out = git(dir, args, "")?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).trim().to_owned()));
     }
     Ok(())
 }
 
 /// Stdout of a git command that lists files. No optional locks: it must not rewrite the index under a running
 /// git command or wake the watcher.
-fn list(dir: &Path, args: &[&str]) -> Result<String, String> {
+fn list(dir: &Path, args: &[&str]) -> Result<String, Error> {
     let out = git(dir, &[&["--no-optional-locks"], args].concat(), "")?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+        return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned()));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Trimmed stdout of a git command that succeeded with output; none when it failed or printed nothing.
-pub(crate) fn output(dir: &Path, args: &[&str]) -> Result<Option<String>, String> {
+pub(crate) fn output(dir: &Path, args: &[&str]) -> Result<Option<String>, Error> {
     let out = git(dir, args, "")?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
     Ok((out.status.success() && !text.is_empty()).then_some(text))
 }
 
-pub(crate) fn inside_work_tree(dir: &Path) -> Result<bool, String> {
+pub(crate) fn inside_work_tree(dir: &Path) -> Result<bool, Error> {
     let out = git(dir, &["rev-parse", "--is-inside-work-tree"], "")?;
     Ok(out.status.success() && out.stdout.starts_with(b"true"))
 }
 
 /// Runs git in `dir`, feeding it `stdin`. mite has no terminal to answer a password prompt, so git fails instead.
 /// Opening a folder runs git in it, so its config can't name an fsmonitor command or enable `ext::` remotes.
-pub(crate) fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, String> {
+pub(crate) fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, Error> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -50,15 +52,17 @@ pub(crate) fn git(dir: &Path, args: &[&str], stdin: &str) -> Result<Output, Stri
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("git: {e}"))?;
+        .map_err(|e| Error::Message(format!("git: {e}")))?;
     // Write from another thread: git may fill its stdout pipe before it has read all of stdin.
     let mut pipe = child.stdin.take().expect("stdin is piped");
     let stdin = stdin.to_owned();
     let writer = std::thread::spawn(move || pipe.write_all(stdin.as_bytes()));
-    let out = child.wait_with_output().map_err(|e| format!("git: {e}"))?;
+    let out = child
+        .wait_with_output()
+        .map_err(|e| Error::Message(format!("git: {e}")))?;
     match writer.join().expect("stdin writer panicked") {
         // Git exited without reading all of it: its own status and output say why.
-        Err(e) if e.kind() != ErrorKind::BrokenPipe => Err(format!("git: {e}")),
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => Err(Error::Message(format!("git: {e}"))),
         _ => Ok(out),
     }
 }

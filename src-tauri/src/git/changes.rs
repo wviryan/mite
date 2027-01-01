@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::{git, inside_work_tree, list, output};
+use crate::error::Error;
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -23,7 +24,7 @@ pub struct BaseCommit {
 /// The commits the folder at `path` can compare against: the last 50, newest first, so HEAD leads.
 /// Outside a git work tree, or before the first commit, the list is empty.
 #[tauri::command(async)]
-pub fn base_commits(path: &Path) -> Result<Vec<BaseCommit>, String> {
+pub fn base_commits(path: &Path) -> Result<Vec<BaseCommit>, Error> {
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", "HEAD"])?.is_none() {
         return Ok(Vec::new());
     }
@@ -31,7 +32,7 @@ pub fn base_commits(path: &Path) -> Result<Vec<BaseCommit>, String> {
 }
 
 /// The commits `git log` selects with `range`, newest first, HEAD marked as such.
-fn log(dir: &Path, range: &[&str]) -> Result<Vec<BaseCommit>, String> {
+fn log(dir: &Path, range: &[&str]) -> Result<Vec<BaseCommit>, Error> {
     let head = output(dir, &["rev-parse", "HEAD"])?;
     let format = ["log", "--no-show-signature", "--format=%H%x00%h%x00%s"];
     let out = list(dir, &[&format[..], range].concat())?;
@@ -64,7 +65,7 @@ pub enum Change {
 /// How the files under `path` differ from the commit `base`, untracked ones counting as added; keys are spelled
 /// under `path`. Outside a git work tree, or when `base` names no commit, there is none.
 #[tauri::command(async)]
-pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, String> {
+pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, Error> {
     let commit = format!("{base}^{{commit}}");
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", &commit])?.is_none() {
         return Ok(None);
@@ -98,7 +99,7 @@ pub fn changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Chan
 /// The files under `dir` that differ from `base`, each with its status letter and named from `dir`.
 /// Diff would refresh the index itself, even without optional locks, so that is off. It then also lists files whose
 /// stat data alone changed: `--numstat` leaves out the text ones, and binary ones are compared by hash.
-fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, String> {
+fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, Error> {
     let options = ["--raw", "--numstat", "--no-abbrev", "-z", "--no-renames", "--relative"];
     let args = [
         &["-c", "diff.autoRefreshIndex=false", "diff"][..],
@@ -137,7 +138,7 @@ fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, String> {
 }
 
 /// Those of `files`, each with the hash it had, that still have it.
-fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a str>, String> {
+fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a str>, Error> {
     let mut unchanged = HashSet::new();
     // Chunked to stay under the limit on argument length.
     for chunk in files.chunks(500) {
@@ -151,10 +152,11 @@ fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a st
 
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
 #[tauri::command(async)]
-pub fn base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, String> {
-    let file = file
-        .strip_prefix(path)
-        .map_err(|e| format!("{}: {e}", file.display()))?;
+pub fn base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, Error> {
+    let file = file.strip_prefix(path).map_err(|e| Error::Path {
+        path: file.to_path_buf(),
+        source: e.into(),
+    })?;
     let out = git(path, &["cat-file", "blob", &format!("{base}:./{}", file.display())], "")?;
     Ok(out
         .status

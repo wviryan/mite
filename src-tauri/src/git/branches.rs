@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::{inside_work_tree, list, output, succeed};
+use crate::error::Error;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct BranchInfo {
@@ -14,7 +15,7 @@ pub struct BranchInfo {
 /// The checked-out branch of the work tree at `path` (none when detached) and its short commit hash.
 /// Outside a git work tree, or before the first commit, there is none.
 #[tauri::command(async)]
-pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, String> {
+pub fn branch_info(path: &Path) -> Result<Option<BranchInfo>, Error> {
     if !inside_work_tree(path)? {
         return Ok(None);
     }
@@ -37,7 +38,7 @@ pub struct Branch {
 /// The local and remote branches of the repository holding `path`, newest commit first; a remote one is left out
 /// when a local one has its name. Outside a git work tree the list is empty.
 #[tauri::command(async)]
-pub fn list_branches(path: &Path) -> Result<Vec<Branch>, String> {
+pub fn list_branches(path: &Path) -> Result<Vec<Branch>, Error> {
     if !inside_work_tree(path)? {
         return Ok(Vec::new());
     }
@@ -97,19 +98,19 @@ fn parse_branch(line: &str) -> Option<Branch> {
 /// Fetches every remote of the repository holding `path`, dropping refs of branches deleted there.
 /// Async, as a fetch can take seconds and a sync command would block the main thread.
 #[tauri::command]
-pub async fn fetch_branches(path: PathBuf) -> Result<(), String> {
+pub async fn fetch_branches(path: PathBuf) -> Result<(), Error> {
     tauri::async_runtime::spawn_blocking(move || fetch(&path))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| Error::Message(e.to_string()))?
 }
 
-fn fetch(path: &Path) -> Result<(), String> {
+fn fetch(path: &Path) -> Result<(), Error> {
     succeed(path, &["fetch", "--all", "--prune", "--quiet"])
 }
 
 /// Checks out the local branch `name`, or with `remote` a new local one tracking it; a refusal is git's own words.
 #[tauri::command(async)]
-pub fn switch_branch(path: &Path, name: String, remote: Option<String>) -> Result<(), String> {
+pub fn switch_branch(path: &Path, name: String, remote: Option<String>) -> Result<(), Error> {
     match remote {
         Some(remote) => succeed(path, &["switch", "-q", "--track", &format!("{remote}/{name}")]),
         None => succeed(path, &["switch", "-q", &name]),
@@ -257,7 +258,7 @@ mod tests {
 
         let refusal = switch_branch(dir.path(), "main".into(), None).unwrap_err();
 
-        assert!(refusal.contains("worktree"), "{refusal}");
+        assert!(refusal.to_string().contains("worktree"), "{refusal}");
     }
 
     #[test]
@@ -285,7 +286,7 @@ mod tests {
 
         let error = fetch(clone.path()).unwrap_err();
 
-        assert!(error.contains("no-such-repository"), "{error}");
+        assert!(error.to_string().contains("no-such-repository"), "{error}");
     }
 
     #[test]

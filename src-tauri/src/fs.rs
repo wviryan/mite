@@ -53,21 +53,21 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
         stdin.push('\0');
     }
     // Without `--no-index` git searches its whole index once per name: ~0.9 s for a big folder.
-    let out = git(dir, &["check-ignore", "--no-index", "--stdin", "-z"], &stdin).map_err(Error::Message)?;
+    let out = git(dir, &["check-ignore", "--no-index", "--stdin", "-z"], &stdin)?;
     // Exit 1 means no name is ignored; anything else but 0 is a failure, unless dir is not in a repo.
     match out.status.code() {
         Some(0) | Some(1) => {}
-        _ if !inside_work_tree(dir).map_err(Error::Message)? => return Ok(HashSet::new()),
-        _ => return Err(Error::Message(String::from_utf8_lossy(&out.stderr).into_owned())),
+        _ if !inside_work_tree(dir)? => return Ok(HashSet::new()),
+        _ => return Err(Error::Git(String::from_utf8_lossy(&out.stderr).into_owned())),
     }
     let mut ignored: HashSet<String> = String::from_utf8_lossy(&out.stdout)
         .split_terminator('\0')
         .map(String::from)
         .collect();
     if !ignored.is_empty() {
-        let tracked = git(dir, &["ls-files", "-z", "--", "."], "").map_err(Error::Message)?;
+        let tracked = git(dir, &["ls-files", "-z", "--", "."], "")?;
         if !tracked.status.success() {
-            return Err(Error::Message(String::from_utf8_lossy(&tracked.stderr).into_owned()));
+            return Err(Error::Git(String::from_utf8_lossy(&tracked.stderr).into_owned()));
         }
         for file in String::from_utf8_lossy(&tracked.stdout).split_terminator('\0') {
             ignored.remove(file.split_once('/').map_or(file, |(folder, _)| folder));
