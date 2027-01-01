@@ -1,6 +1,6 @@
 # Backend standards
 
-Rust, Tauri 2. A rule marked **(pending)** is the target of the `arch` task or its follow-ups and today's code doesn't
+Rust, Tauri 2. A rule marked **(pending)** is the target of a follow-up task and today's code doesn't
 meet it yet: follow it in new code.
 
 ## Layout
