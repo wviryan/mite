@@ -17,6 +17,7 @@ import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
 import { editorSetup } from "./setup";
 import { darkTheme, fromSettings, highlighting, readOnly, settingsExtensions } from "./theme";
+import { wrapLines } from "./wrap";
 import { isDirty, lineEnding, type Tab } from "./tabs.svelte";
 import { baseName, relativeTo } from "../workspace/paths";
 import { type Unsaved, unsavedIn, type Workspace, workspaces } from "../workspace/workspaces.svelte";
@@ -72,7 +73,7 @@ async function load(workspace: Workspace, path: string, deleted: boolean, previe
     const shown = workspace.tabs.activePath;
     const marks = deleted ? readOnly : diffGutter;
     const configured = fromSettings.of(settingsExtensions());
-    const extensions = [editorSetup, marks, darkTheme, highlighting, language ?? [], configured];
+    const extensions = [editorSetup, wrapLines, marks, darkTheme, highlighting, language ?? [], configured];
     const state = EditorState.create({ doc, extensions });
     workspace.tabs.open(path, state, deleted, preview, lineEnding(doc));
     if (overtaken && shown) workspace.tabs.activePath = shown;

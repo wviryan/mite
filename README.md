@@ -69,6 +69,7 @@ status bar to pick one of the last 50.
   read-only.
 - The editor margin shows green (added) and yellow (changed) bars and red triangles (deleted lines). Files missing from
   the base, or over about 1 MB, get none.
+- Long lines wrap, and the wrapped rows start under the line's indentation.
 
 Errors show at the bottom right until closed or until the action succeeds.
 
