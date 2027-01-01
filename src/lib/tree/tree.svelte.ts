@@ -88,7 +88,7 @@ export class Tree {
     const picked = this.selectedRows();
     const [row] = picked;
     let dir = this.root.path;
-    if (picked.length === 1) dir = row.is_dir ? row.path : parentOf(row.path);
+    if (picked.length === 1) dir = dropDir(row);
     this.open.add(dir);
     this.creating = { dir, kind };
   }
