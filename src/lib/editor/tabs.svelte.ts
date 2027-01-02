@@ -2,7 +2,7 @@ import type { EditorState, StateEffect, Text } from "@codemirror/state";
 import { renamedPath } from "../workspace/paths";
 import { setBase, setLines } from "./gutter";
 import { languageFor } from "./language";
-import { isSvg, type MediaKind } from "./media";
+import { isSvg, mediaKind, type MediaKind } from "./media";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
@@ -78,7 +78,7 @@ export class Tabs {
   /** Switches the active tab between editor and reading view; false when it isn't a Markdown or SVG file. */
   toggleReading(): boolean {
     const tab = this.active;
-    if (!tab || tab.media || (languageFor(tab.path)?.name !== "Markdown" && !isSvg(tab.path))) return false;
+    if (!tab || tab.media || !readable(tab.path)) return false;
     tab.reading = !tab.reading;
     return true;
   }
@@ -105,7 +105,9 @@ export class Tabs {
   }
 
   /** Follows a rename of the file or folder `from` to `to`. A clean tab already at a new path gives way; one with
-   *  unsaved edits stays, and the renamed file's tab keeps its old path. Deleted files' tabs stay where they were. */
+   *  unsaved edits stays, and the renamed file's tab keeps its old path. Deleted files' tabs stay where they were.
+   *  A file renamed to another type takes that type's view: a media file without a media extension gets the binary
+   *  placeholder, and a text file renamed to another readable type opens as an SVG tab does. */
   renamed(from: string, to: string) {
     for (const tab of this.list.filter((tab) => !tab.deleted)) {
       const path = renamedPath(tab.path, from, to);
@@ -113,6 +115,8 @@ export class Tabs {
       if (path === tab.path || (there && isDirty(there))) continue;
       const focused = this.activePath === tab.path || this.activePath === path;
       if (there) this.close(there.path);
+      if (tab.media) tab.media = mediaKind(path) ?? "binary";
+      else if (readable(path) !== readable(tab.path)) tab.reading = isSvg(path);
       tab.path = path;
       if (focused) this.activePath = path;
     }
@@ -212,6 +216,12 @@ export class Tabs {
   private find(path: string | null): Tab | undefined {
     return this.list.find((tab) => tab.path === path);
   }
+}
+
+/** Which kind of text `path` has a reading view for, if any. */
+function readable(path: string): "svg" | "markdown" | undefined {
+  if (isSvg(path)) return "svg";
+  return languageFor(path)?.name === "Markdown" ? "markdown" : undefined;
 }
 
 export function isDirty(tab: Tab): boolean {
