@@ -2,7 +2,7 @@ import { indentUnit, language } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
 import { flushSync } from "svelte";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { runCommand } from "../keys/commands";
 import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
@@ -12,6 +12,11 @@ import { failReread } from "./testing";
 import { isDirty } from "./tabs.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+beforeEach(() => {
+  vi.mocked(invoke).mockReset();
+  settings["editor.tabWidth"] = 2;
+});
 
 test("closes the shown terminal, and the file only while the editor shows", async () => {
   const workspace = new Workspace("/a");
@@ -365,13 +370,17 @@ test("a reload rereads a file whose read failed while it was being saved", async
   workspace.tabs.markSaved("/u/x", workspace.tabs.active!.state.doc);
   let finishWrite = () => {};
   let written = false;
+  let rereads = 0;
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "write_file") {
       await new Promise<void>((resolve) => (finishWrite = resolve));
       written = true;
     }
     if (command === "read_file") {
-      if (written) return "new";
+      if (written) {
+        rereads++;
+        return "new";
+      }
       // The save starts under this read, which then finds the file cut off inside a character.
       runCommand("file.save");
       await Promise.resolve();
@@ -385,6 +394,7 @@ test("a reload rereads a file whose read failed while it was being saved", async
   // Not marked as gone while the write is still running.
   expect(workspace.tabs.active!.saved?.toString()).toBe("new");
   finishWrite();
+  await vi.waitFor(() => expect(rereads).toBe(1));
 });
 
 test("a successful background reload keeps the error of a failed save", async () => {

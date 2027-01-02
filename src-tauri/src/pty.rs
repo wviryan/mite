@@ -330,6 +330,27 @@ mod tests {
         assert_eq!(output_until_end(&rx).1, None);
     }
 
+    /// Waits until shell `id`'s process runs `program`.
+    fn wait_for_program(ptys: &Ptys, id: u32, program: &str) {
+        let pid = ptys.sessions.lock().unwrap()[&id]
+            .child
+            .process_id()
+            .unwrap()
+            .to_string();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let ps = std::process::Command::new("ps")
+                .args(["-o", "comm=", "-p", &pid])
+                .output()
+                .unwrap();
+            if String::from_utf8_lossy(&ps.stdout).trim().ends_with(program) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "{program} never started");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn a_shell_that_closed_its_tty_can_still_be_killed() {
         let ptys = Ptys::default();
@@ -337,8 +358,8 @@ mod tests {
         let mut command = CommandBuilder::new("/bin/zsh");
         command.args(["-f", "-c", "exec sleep 30 </dev/null >/dev/null 2>&1"]);
         let (id, rx) = spawn(&ptys, command);
-        // Lets the output end while the process lives on.
-        std::thread::sleep(Duration::from_millis(500));
+        // Once `sleep` runs, nothing holds the tty: the output ends while the process lives on.
+        wait_for_program(&ptys, id, "sleep");
 
         ptys.kill(id);
 
