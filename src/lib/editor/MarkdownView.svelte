@@ -1,11 +1,27 @@
 <script lang="ts">
   import { on } from "svelte/events";
+  import { parentOf } from "../workspace/paths";
+  import { allowAsset } from "./api";
+  import { editorStatus } from "./files.svelte";
   import { renderMarkdown } from "./markdown";
   import { colorFences } from "./markdownCode";
 
-  let { text, element = $bindable() }: { text: string; element?: HTMLElement } = $props();
+  let { text, path, element = $bindable() }: { text: string; path: string; element?: HTMLElement } = $props();
 
-  const html = $derived(renderMarkdown(text));
+  const rendered = $derived(renderMarkdown(text, parentOf(path)));
+  let html = $state("");
+
+  // Set only once the images are allowed, so none loads before that. The text shows even if allowing one fails.
+  $effect(() => {
+    const { html: next, images } = rendered;
+    let stale = false;
+    allowAsset(images)
+      .catch((error: unknown) => (editorStatus.error = String(error)))
+      .then(() => {
+        if (!stale) html = next;
+      });
+    return () => (stale = true);
+  });
 
   // New HTML brings plain code blocks.
   $effect(() => {

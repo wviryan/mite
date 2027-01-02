@@ -107,7 +107,7 @@
 {:else if reading}
   <!-- Keyed by tab, not path, so renaming the file leaves focus in the tree. -->
   {#key reading}
-    <MarkdownView text={reading.state.doc.toString()} bind:element={page} />
+    <MarkdownView text={reading.state.doc.toString()} path={reading.path} bind:element={page} />
   {/key}
 {:else if media}
   {#key media}
