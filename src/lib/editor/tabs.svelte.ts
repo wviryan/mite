@@ -11,7 +11,7 @@ import { isSvg, type MediaKind } from "./media";
  *  lines with "\n" alone; `eol` is the file's own line ending, written back on save. A `stale` tab's file couldn't
  *  be reread after a change on disk, so saving it may overwrite newer text. A `reading` tab shows its Markdown or SVG
  *  rendered in place of the editor; an SVG tab opens so. A `media` tab shows or plays its file itself, or a placeholder for a
- *  `binary` one: its state stays empty and read-only, so it is never
+ *  `binary` one, as a deleted media file's tab is: its state stays empty and read-only, so it is never
  *  unsaved, and `version` counts the file's changes on disk, seen as a new `stamp` (size and modification time). */
 export type Tab = {
   path: string;

@@ -35,7 +35,8 @@
 
   // Allowed here, not on open, so a renamed file's new path is allowed too. The version makes a changed file load anew.
   $effect(() => {
-    if (image) return;
+    // A deleted file's tab has nothing on disk to load.
+    if (image || tab.deleted) return;
     const { path, version = 0 } = tab;
     let stale = false;
     unplayable = false;
@@ -125,10 +126,14 @@
     {#if kind === "binary" || unplayable}
       {#if unplayable}
         <p>Can't play this file</p>
+      {:else if tab.deleted}
+        <p>Deleted binary file</p>
       {:else if bytes !== undefined}
         <p>Binary file, {Math.ceil(bytes / 1024)} KB</p>
       {/if}
-      <button onclick={() => openPath(tab.path).catch(fail)}>Open in default app</button>
+      {#if !tab.deleted}
+        <button onclick={() => openPath(tab.path).catch(fail)}>Open in default app</button>
+      {/if}
     {:else if src && kind === "image"}
       <img
         bind:this={img}

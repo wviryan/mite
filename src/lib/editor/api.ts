@@ -25,6 +25,10 @@ export const checkPathExists = (path: string) => invoke<boolean>("check_path_exi
 export const readBaseText = (path: string, file: string, base: string) =>
   invoke<string | null>("read_base_text", { path, file, base });
 
+/** Whether `file` under `path` holds no text at revision `base`; false when it has none there. */
+export const checkBaseIsBinary = (path: string, file: string, base: string) =>
+  invoke<boolean>("check_base_is_binary", { path, file, base });
+
 /** The numbers, from 1, of the lines of `contents`, the editor's text of `file` under `path`, that the commit with the
  *  full hash `commit` last wrote. */
 export const listCommitLines = (path: string, file: string, commit: string, contents: string): Promise<number[]> =>

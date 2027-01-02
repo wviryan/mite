@@ -69,6 +69,7 @@ macro_rules! with_commands {
         changes::list_commit_changes,
         changes::list_commit_lines,
         changes::read_base_text,
+        changes::check_base_is_binary,
         changes::list_base_commits,
         branches::list_branches,
         branches::fetch_branches,

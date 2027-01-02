@@ -117,7 +117,7 @@ test("opens a deleted file at its committed text, read-only and never written, u
   vi.mocked(invoke).mockImplementation(async (command) => {
     commands.push(command);
     if (command === "check_path_exists") return onDisk;
-    if (command === "check_is_binary") return false;
+    if (command === "check_is_binary" || command === "check_base_is_binary") return false;
     return command === "read_base_text" ? "committed\n" : "restored\n";
   });
 
@@ -128,12 +128,35 @@ test("opens a deleted file at its committed text, read-only and never written, u
   expect(tab.state.readOnly).toBe(true);
   runCommand("file.save");
   await refreshBases(workspace);
-  expect(commands).toEqual(["check_path_exists", "read_base_text"]);
+  expect(commands).toEqual(["check_path_exists", "check_base_is_binary", "read_base_text"]);
 
   onDisk = true;
   await openFile(workspace, "/d/x");
   expect(workspace.tabs.active?.deleted).toBe(false);
   expect(workspace.tabs.active?.state.doc.toString()).toBe("restored\n");
+});
+
+test("a deleted image or other binary file opens as a deleted placeholder, its committed bytes never read as text", async () => {
+  const workspace = new Workspace("/d");
+  workspace.git.changes = new Map([
+    ["/d/logo.png", "deleted"],
+    ["/d/app.bin", "deleted"],
+  ]);
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    return command === "check_base_is_binary";
+  });
+
+  await openFile(workspace, "/d/logo.png");
+  await openFile(workspace, "/d/app.bin");
+
+  const shown = workspace.tabs.list.map((tab) => [tab.path, tab.media, tab.deleted]);
+  expect(shown).toEqual([
+    ["/d/logo.png", "binary", true],
+    ["/d/app.bin", "binary", true],
+  ]);
+  expect(commands).toEqual(["check_path_exists", "check_path_exists", "check_base_is_binary"]);
 });
 
 test("opens a file gone from disk at the picked commit's text, or its parent's when the commit deleted it", async () => {
@@ -145,7 +168,7 @@ test("opens a file gone from disk at the picked commit's text, or its parent's w
     ["/e/removed", "deleted"],
   ]);
   vi.mocked(invoke).mockImplementation(async (command, args) =>
-    command === "check_path_exists" ? false : (args as { base: string }).base,
+    command === "check_path_exists" || command === "check_base_is_binary" ? false : (args as { base: string }).base,
   );
 
   for (const [path, rev] of [

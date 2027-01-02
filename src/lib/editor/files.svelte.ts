@@ -7,6 +7,7 @@ import {
   askOverwrite,
   askReload,
   askUnsaved,
+  checkBaseIsBinary,
   checkIsBinary,
   listCommitLines,
   readBaseText,
@@ -68,7 +69,7 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
     // Only a changed file can have a deleted row: one that is gone from disk opens at its committed text.
     const deleted = workspace.git.changeOf(path) !== undefined && !(await checkPathExists(path));
     // A media or other binary file is never read as text.
-    const media = deleted ? undefined : await shownAs(path);
+    const media = deleted ? await deletedAs(workspace, path) : await shownAs(path);
     if (!deleted && !media && !(await confirmSize(workspace, path))) return;
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const doc = media ? "" : await (deleted ? committedText(workspace, path) : readFile(path));
@@ -87,7 +88,7 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
     workspace.tabs.open(path, state, deleted, preview, lineEnding(doc), media);
     if (overtaken && shown) workspace.tabs.activePath = shown;
     if (!deleted && !media) void loadBase(workspace, path);
-    if (media) workspace.tabs.setStamp(path, await readFileStamp(path));
+    if (media && !deleted) workspace.tabs.setStamp(path, await readFileStamp(path));
   });
 }
 
@@ -97,6 +98,13 @@ async function shownAs(path: string): Promise<Tab["media"]> {
   const kind = mediaKind(path);
   if (kind) return (await checkPathExists(path)) ? kind : undefined;
   return (await checkIsBinary(path)) ? "binary" : undefined;
+}
+
+/** What the tab for the deleted `path` shows: the "binary" placeholder for a media file or committed bytes that
+ *  aren't text, undefined for its committed text. */
+async function deletedAs(workspace: Workspace, path: string): Promise<Tab["media"]> {
+  const binary = mediaKind(path) || (await checkBaseIsBinary(workspace.root, path, workspace.git.goneRev(path)));
+  return binary ? "binary" : undefined;
 }
 
 /** Whether `path` may be read: it is small enough, or the user opens it anyway. */
