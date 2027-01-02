@@ -164,6 +164,7 @@
       fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
+      scrollback: 10_000,
       // The search addon's match highlights need it.
       allowProposedApi: true,
       // Links a program marks itself (OSC 8).
