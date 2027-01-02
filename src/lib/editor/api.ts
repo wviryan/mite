@@ -7,6 +7,9 @@ export const writeFile = (path: string, contents: string) => invoke<void>("write
 /** The size of the file in bytes. */
 export const readFileSize = (path: string) => invoke<number>("read_file_size", { path });
 
+/** A mark of the file's size and modification time, which changes whenever the file is written. */
+export const readFileStamp = (path: string) => invoke<string>("read_file_stamp", { path });
+
 /** Whether the file holds no text. */
 export const checkIsBinary = (path: string) => invoke<boolean>("check_is_binary", { path });
 

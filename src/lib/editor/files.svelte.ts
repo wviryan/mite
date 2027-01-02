@@ -11,6 +11,7 @@ import {
   listCommitLines,
   readBaseText,
   readFileSize,
+  readFileStamp,
   checkPathExists,
   readFile,
   writeFile,
@@ -86,6 +87,7 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
     workspace.tabs.open(path, state, deleted, preview, lineEnding(doc), media);
     if (overtaken && shown) workspace.tabs.activePath = shown;
     if (!deleted && !media) void loadBase(workspace, path);
+    if (media) workspace.tabs.setStamp(path, await readFileStamp(path));
   });
 }
 
@@ -162,9 +164,14 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
   let failure: unknown;
   for (const tab of changed) {
     const { path } = tab;
+    // A folder's change covers its files, so a media tab reloads only when its own file's stamp moved.
     if (tab.media) {
-      if (await checkPathExists(path)) tabs.bumpVersion(path);
-      else tabs.close(path);
+      if (!(await checkPathExists(path))) tabs.close(path);
+      else
+        await readFileStamp(path).then(
+          (stamp) => tabs.setStamp(path, stamp),
+          (error) => (failure ??= error),
+        );
       continue;
     }
     let text: string;

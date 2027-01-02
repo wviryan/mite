@@ -12,7 +12,7 @@ import { isSvg, type MediaKind } from "./media";
  *  be reread after a change on disk, so saving it may overwrite newer text. A `reading` tab shows its Markdown or SVG
  *  rendered in place of the editor; an SVG tab opens so. A `media` tab shows or plays its file itself, or a placeholder for a
  *  `binary` one: its state stays empty and read-only, so it is never
- *  unsaved, and `version` counts the file's changes on disk. */
+ *  unsaved, and `version` counts the file's changes on disk, seen as a new `stamp` (size and modification time). */
 export type Tab = {
   path: string;
   state: EditorState;
@@ -24,6 +24,7 @@ export type Tab = {
   reading?: boolean;
   media?: MediaKind | "binary";
   version?: number;
+  stamp?: string;
   eol: LineEnding;
 };
 
@@ -82,10 +83,12 @@ export class Tabs {
     return true;
   }
 
-  /** Notes that a media tab's file changed on disk. */
-  bumpVersion(path: string) {
+  /** Notes the `stamp` of a media tab's file; one that differs from an earlier one means the file changed on disk. */
+  setStamp(path: string, stamp: string) {
     const tab = this.find(path);
-    if (tab) tab.version = (tab.version ?? 0) + 1;
+    if (!tab || tab.stamp === stamp) return;
+    if (tab.stamp !== undefined) tab.version = (tab.version ?? 0) + 1;
+    tab.stamp = stamp;
   }
 
   keep(path: string) {

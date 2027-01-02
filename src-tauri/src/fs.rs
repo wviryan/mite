@@ -130,6 +130,18 @@ pub fn read_file_size(path: &Path) -> Result<u64, Error> {
     Ok(metadata.len())
 }
 
+/// A mark of `path`'s size and modification time, which changes whenever the file is written.
+#[tauri::command(async)]
+pub fn read_file_stamp(path: &Path) -> Result<String, Error> {
+    let metadata = std::fs::metadata(path).map_err(|e| Error::path(path, e))?;
+    Ok(format!(
+        "{}-{}.{}",
+        metadata.len(),
+        metadata.mtime(),
+        metadata.mtime_nsec()
+    ))
+}
+
 /// Whether something is at `path`; a path that can't be checked counts as there.
 #[tauri::command(async)]
 pub fn check_path_exists(path: &Path) -> bool {

@@ -649,16 +649,27 @@ test("an image opens as a media tab: no size question, no text read, no committe
 
   const tab = workspace.tabs.active!;
   expect([tab.path, tab.media, tab.state.readOnly, isDirty(tab)]).toEqual(["/m/big.png", "image", true, false]);
-  expect(commands).toEqual(["check_path_exists"]);
+  expect(commands).toEqual(["check_path_exists", "read_file_stamp"]);
 });
 
-test("a change on disk bumps a media tab's version, and deleting the file closes the tab", async () => {
+test("a media tab's version goes up only when its file changes on disk, and deleting the file closes the tab", async () => {
   const workspace = new Workspace("/a");
   let onDisk = true;
-  vi.mocked(invoke).mockImplementation(async (command) => (command === "check_path_exists" ? onDisk : null));
-  await openFile(workspace, "/a/x.png");
+  let stamp = "1";
+  let stamped = 0;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "read_file_stamp") return (stamped++, stamp);
+    return command === "check_path_exists" ? onDisk : null;
+  });
+  await openFile(workspace, "/a/x.mp4");
 
-  reloadChanged(workspace, ["/a/x.png"]);
+  // Another file written into the folder leaves a playing video alone.
+  reloadChanged(workspace, ["/a"]);
+  await vi.waitFor(() => expect(stamped).toBe(2));
+  expect(workspace.tabs.active?.version).toBeUndefined();
+
+  stamp = "2";
+  reloadChanged(workspace, ["/a/x.mp4"]);
   await vi.waitFor(() => expect(workspace.tabs.active?.version).toBe(1));
 
   onDisk = false;
@@ -691,5 +702,5 @@ test("a binary file opens as a placeholder tab: no size question, no text read",
 
   const tab = workspace.tabs.active!;
   expect([tab.path, tab.media]).toEqual(["/b/app.zip", "binary"]);
-  expect(commands).toEqual(["check_is_binary"]);
+  expect(commands).toEqual(["check_is_binary", "read_file_stamp"]);
 });
