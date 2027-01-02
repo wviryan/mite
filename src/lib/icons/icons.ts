@@ -5,6 +5,11 @@ const byName = new Map([
   ["dockerfile", "docker"],
   ["docker-compose.yml", "docker"],
   [".gitignore", "git"],
+  [".gitattributes", "git"],
+  [".gitmodules", "git"],
+  [".git-blame-ignore-revs", "git"],
+  ["makefile", "makefile"],
+  ["gnumakefile", "makefile"],
   ["build.gradle.kts", "gradle"],
   ["settings.gradle.kts", "gradle"],
   ["package.json", "json"],
@@ -30,6 +35,7 @@ const byExtension = new Map(
     xml: ["xml"],
     console: ["sh", "bash", "zsh"],
     toml: ["toml"],
+    makefile: ["mk"],
     python: ["py"],
     go: ["go"],
     image: ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"],
@@ -40,12 +46,16 @@ const byExtension = new Map(
   }).flatMap(([icon, extensions]) => extensions.map((ext) => [ext, icon] as const)),
 );
 
+const prettierConfig = /^(\.prettier(rc(\..+)?|ignore)|prettier\.config\.[cm]?[jt]s)$/;
+
 export function iconFor(name: string, isDir: boolean, open = false): string {
   const lower = name.toLowerCase();
   const icon = isDir
     ? open
       ? "folder-open"
       : "folder"
-    : (byName.get(lower) ?? byExtension.get(lower.slice(lower.lastIndexOf(".") + 1)) ?? "file");
+    : prettierConfig.test(lower)
+      ? "prettier"
+      : (byName.get(lower) ?? byExtension.get(lower.slice(lower.lastIndexOf(".") + 1)) ?? "file");
   return urls[`./${icon}.svg`];
 }
