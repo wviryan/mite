@@ -143,10 +143,7 @@ export function findPanel(view: EditorView): Panel {
     element(
       "div",
       { className: "row" },
-      find,
-      matchCase,
-      regexp,
-      wholeWord,
+      element("div", { className: "mite-field" }, find, matchCase, regexp, wholeWord),
       count,
       button("Previous match", "↑", () => findPrevious(view)),
       button("Next match", "↓", () => findNext(view)),
@@ -154,10 +151,11 @@ export function findPanel(view: EditorView): Panel {
     ),
   );
   if (!view.state.readOnly) {
-    const one = button("Replace this match", "Replace", () => replaceNext(view));
-    const every = button("Replace every match", "Replace all", () => replaceAll(view));
-    one.className = every.className = "text";
-    dom.append(element("div", { className: "row" }, replace, one, every));
+    const one = button("Replace this match", "", () => replaceNext(view));
+    const every = button("Replace every match", "", () => replaceAll(view));
+    one.className = "mite-icon replace";
+    every.className = "mite-icon replace-all";
+    dom.append(element("div", { className: "row" }, element("div", { className: "mite-field" }, replace), one, every));
   }
 
   return {

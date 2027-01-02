@@ -92,10 +92,10 @@ In the tree:
 ## Search in files
 
 **Cmd+Shift+F** swaps the tree for a search of the folder. Click a match to open it, or a file name to fold it. The
-toggles are **Aa** (match case), **.\*** (regular expression) and **ab** (whole word). Ignored and binary files and
+toggles inside the field are **Aa** (match case), **.\*** (regular expression) and **ab** (whole word). Ignored and binary files and
 symlinks are skipped, unsaved edits are not seen, and it stops after 5000 matches.
 
-The ▸ button shows **Replace all**, which asks first. Open files change in their tab, unsaved (**Cmd+Z** undoes);
+The chevron left of the field shows a replace field and, beside it, the **Replace all** button, which asks first. Open files change in their tab, unsaved (**Cmd+Z** undoes);
 closed files are written to disk with no undo. With a regular expression, `$1` and `$name` stand for groups. It is
 disabled when the search hit the limit.
 
