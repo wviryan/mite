@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::{git, inside_work_tree, list, output, stdout};
+use super::{failure, git, inside_work_tree, list, output, stdout};
 use crate::error::Error;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -233,9 +233,10 @@ pub fn read_base_text(path: &Path, file: &Path, base: String) -> Result<Option<S
         .flatten())
 }
 
-/// The numbers, from 1, of the lines of `file`, a file under `path`, that `commit` (a full hash) last wrote.
+/// The numbers, from 1, of the lines of `contents`, the editor's text of `file`, a file under `path`, that `commit`
+/// (a full hash) last wrote. Blaming that text rather than the saved file keeps unsaved edits from moving the lines.
 #[tauri::command(async)]
-pub fn list_commit_lines(path: &Path, file: &Path, commit: String) -> Result<Vec<u32>, Error> {
+pub fn list_commit_lines(path: &Path, file: &Path, commit: String, contents: String) -> Result<Vec<u32>, Error> {
     let file = file.strip_prefix(path).map_err(|e| Error::path(file, e))?;
     let name = file.display().to_string();
     // Blame fails on a file git doesn't track or that is gone.
@@ -245,8 +246,23 @@ pub fn list_commit_lines(path: &Path, file: &Path, commit: String) -> Result<Vec
     }
     // No textconv: it runs a command the repository's config names. No revisions to skip: they would hide the commit's
     // own lines, and blame fails when the configured list is missing.
-    let options = ["blame", "--porcelain", "--no-textconv", "--no-ignore-revs-file"];
-    let out = list(path, &[&options[..], &["--", &name]].concat())?;
+    let options = [
+        "blame",
+        "--porcelain",
+        "--no-textconv",
+        "--no-ignore-revs-file",
+        "--contents",
+        "-",
+    ];
+    let out = git(
+        path,
+        &[&["--no-optional-locks"], &options[..], &["--", &name]].concat(),
+        &contents,
+    )?;
+    if !out.status.success() {
+        return Err(failure(&out));
+    }
+    let out = String::from_utf8_lossy(&out.stdout);
     let mut lines = Vec::new();
     for line in out.lines() {
         // A run of lines starts with `hash original-line line count`.
@@ -478,10 +494,15 @@ mod tests {
         let [three, two, _] = &list_base_commits(repo).unwrap()[..] else {
             panic!("three commits")
         };
-        let lines = |commit: &BaseCommit| list_commit_lines(&repo.join("sub"), &file, commit.hash.clone()).unwrap();
+        let lines = |commit: &BaseCommit, text: &str| {
+            list_commit_lines(&repo.join("sub"), &file, commit.hash.clone(), text.to_owned()).unwrap()
+        };
+        let saved = std::fs::read_to_string(&file).unwrap();
 
-        assert_eq!(lines(three), [3, 5, 6]);
-        assert_eq!(lines(two), [2, 4]);
+        assert_eq!(lines(three, &saved), [3, 5, 6]);
+        assert_eq!(lines(two, &saved), [2, 4]);
+        // Unsaved edits in the editor move the lines.
+        assert_eq!(lines(two, &format!("typed\n{saved}")), [3, 5]);
     }
 
     #[test]
@@ -493,7 +514,8 @@ mod tests {
         let head = list_base_commits(repo).unwrap()[0].hash.clone();
 
         for file in ["untracked", "removed", "never"] {
-            assert_eq!(list_commit_lines(repo, &repo.join(file), head.clone()).unwrap(), [0; 0]);
+            let lines = list_commit_lines(repo, &repo.join(file), head.clone(), "x\n".to_owned()).unwrap();
+            assert_eq!(lines, [0; 0]);
         }
     }
 
@@ -507,7 +529,8 @@ mod tests {
         run(repo, &["config", "diff.probe.textconv", &textconv]);
         let head = list_base_commits(repo).unwrap()[0].hash.clone();
 
-        assert_eq!(list_commit_lines(repo, &repo.join("kept"), head).unwrap(), [1]);
+        let text = std::fs::read_to_string(repo.join("kept")).unwrap();
+        assert_eq!(list_commit_lines(repo, &repo.join("kept"), head, text).unwrap(), [1]);
         assert!(!ran.exists());
     }
 

@@ -117,12 +117,15 @@ async function loadBase(workspace: Workspace, path: string) {
   }
 }
 
-/** With a commit's changes alone, the lines of `path` that commit wrote; none when every line blames to it, in a
- *  shallow clone's first commit. Null otherwise. */
+/** With a commit's changes alone, the lines of the tab for `path` that commit wrote, unsaved edits included; none
+ *  when every line blames to it, in a shallow clone's first commit. Null otherwise. */
 async function commitLines(workspace: Workspace, path: string): Promise<number[] | null> {
   const commit = workspace.git.commitAlone;
-  if (!commit) return null;
-  return commit.parent === commit.hash ? [] : listCommitLines(workspace.root, path, commit.hash);
+  const tab = workspace.tabs.list.find((tab) => tab.path === path);
+  if (!commit || !tab) return null;
+  if (commit.parent === commit.hash) return [];
+  const { doc } = tab.state;
+  return listCommitLines(workspace.root, path, commit.hash, doc.sliceString(0, doc.length, tab.eol));
 }
 
 let reloads = Promise.resolve();

@@ -59,15 +59,20 @@ test("marks an opened file against its committed text, and again after that text
 test("with a commit's changes alone, marks the lines the commit wrote; none in a shallow clone's first commit", async () => {
   const workspace = new Workspace("/c");
   settings["git.commitDiff"] = "commit";
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    if (command === "list_commit_lines") return [2];
-    return command === "read_base_text" ? "one\n" : "one\ntwo\nthree\n";
+  let blamed = "";
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "list_commit_lines") return command === "read_base_text" ? "one\n" : "one\ntwo\nthree\n";
+    blamed = (args as { contents: string }).contents;
+    return [2];
   });
   const marks = () => markedLines(workspace.tabs.active!.state);
 
   workspace.git.base = { kind: "commit", hash: "picked", parent: "before" };
   await openFile(workspace, "/c/x");
   await vi.waitFor(() => expect(marks()).toEqual([[2, "changed"]]));
+  workspace.tabs.edit("/c/x", "typed\n");
+  await refreshBases(workspace);
+  expect(blamed).toBe("typed\n");
 
   workspace.git.base = { kind: "commit", hash: "picked", parent: "picked" };
   await refreshBases(workspace);
