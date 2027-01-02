@@ -10,6 +10,32 @@ Personal macOS editor/IDE: Tauri 2 (Rust backend) + Svelte 5 + TypeScript, plain
 - The frontend calls Rust with `invoke`; streams use `tauri::ipc::Channel`.
 - Follow the standards for code under these folders: [frontend](src/README.md), [backend](src-tauri/README.md).
 
+## UI names
+
+Use these names in chat, code comments, docs, commits and TODO.md; the component follows each name.
+
+- **Title bar**: the macOS window title, "mite".
+- **Folder bar** (`WorkspaceBar`): the top row of **folder tabs**, one per open folder (a *workspace* in code),
+  each with its folder name and **branch label** (`BranchLabel`).
+- **Sidebar**: the left column; it shows one **sidebar view** at a time:
+  - **File tree** (`FileTree`): rows with change letters (A, M, D) and git colors.
+  - **Search panel** (`SearchPanel`): find and replace across the folder.
+- **Main area**: right of the sidebar; shows the editor pane, the terminal pane or the settings screen.
+  - **Editor pane**: the **tab bar** (`TabBar`) of **file tabs** (a *preview tab* until kept) over the **editor**
+    (`Editor`, or `MarkdownView` for a rendered Markdown file). Its **gutter** shows **change marks** against the diff
+    base; in *this commit only* mode, the lines that commit wrote.
+  - **Terminal pane** (`TerminalTabs`): **terminal tabs** over the terminal, with its **find bar** (`FindBar`).
+  - **Settings screen** (`SettingsScreen`): the settings and shortcut tables.
+- **Status bar** (`StatusBar`), left to right:
+  - **Branch picker** (`BranchSelector`) and its **fetch button**.
+  - **Base picker** (`BaseSelector`): picks the **diff base**, the commit the file tree and gutter compare against.
+    The **commit diff** setting sets its mode: *since commit* (everything after the base) or *this commit only*
+    (just the base commit's own changes).
+  - **Settings button**.
+- **Popups**: **quick open** (`QuickOpen`), the **folder picker** (`FolderPicker`: worktrees, new worktree, other
+  folder) and the **filter popup** (`FilterPopup`), the list under the branch and base pickers.
+- **Toasts** (`Toasts`): error messages at the bottom right.
+
 ## Commands
 
 Run builds and tests through the build skill (`~/.claude/skills/build/run.sh <cmd>`). The `Makefile` wraps them as
