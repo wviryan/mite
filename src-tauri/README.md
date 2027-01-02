@@ -8,7 +8,7 @@
 
 ## Commands
 
-- Names are `verb_noun`, verb first (`watch_folder`, not `watch`). Verbs: ask, cancel, check, copy, create, fetch,
+- Names are `verb_noun`, verb first (`watch_folder`, not `watch`). Verbs: allow, ask, cancel, check, copy, create, fetch,
   filter, keep, kill, list, load, open, pick, quit, read, rename, replace, reset, resize, reveal, save, search, set,
   spawn, switch, trash, unwatch, watch, write.
 - Anything that touches the disk, git or a process is async (`#[tauri::command(async)]` or `async fn`), so the window

@@ -64,7 +64,7 @@ disabled when the search hit the limit.
 - **Cmd+Z** / **Cmd+Shift+Z** undo and redo while the editor has focus.
 - **Cmd+F** finds and replaces (**Enter** next, **Shift+Enter** previous, **Esc** closes), **Cmd+D** selects the next
   occurrence, **Cmd+/** toggles a comment.
-- **Cmd+E** switches a Markdown file between text and rendered view.
+- **Cmd+E** switches a Markdown or SVG file between text and rendered view; an SVG opens rendered.
 - Files over 10 MB ask before opening.
 
 When a file changes on disk, a tab without edits reloads (Cmd+Z brings the old text back) and one with edits asks

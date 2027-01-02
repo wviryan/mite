@@ -2,14 +2,17 @@ import type { EditorState, StateEffect, Text } from "@codemirror/state";
 import { renamedPath } from "../workspace/paths";
 import { setBase, setLines } from "./gutter";
 import { languageFor } from "./language";
+import { isSvg, mediaKind, type MediaKind } from "./media";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
  *  holds the committed text of a deleted file: it never changes and is never unsaved. The next preview tab replaces
  *  a `preview` one, so an edit or save, which gives it something to lose, ends the preview. The editor text breaks
  *  lines with "\n" alone; `eol` is the file's own line ending, written back on save. A `stale` tab's file couldn't
- *  be reread after a change on disk, so saving it may overwrite newer text. A `reading` tab shows its Markdown rendered
- *  in place of the editor. */
+ *  be reread after a change on disk, so saving it may overwrite newer text. A `reading` tab shows its Markdown or SVG
+ *  rendered in place of the editor; an SVG tab opens so. A `media` tab shows or plays its file itself, or a placeholder for a
+ *  `binary` one, as a deleted media file's tab is: its state stays empty and read-only, so it is never
+ *  unsaved, and `version` counts the file's changes on disk, seen as a new `stamp` (size and modification time). */
 export type Tab = {
   path: string;
   state: EditorState;
@@ -19,6 +22,9 @@ export type Tab = {
   preview?: boolean;
   stale?: boolean;
   reading?: boolean;
+  media?: MediaKind | "binary";
+  version?: number;
+  stamp?: string;
   eol: LineEnding;
 };
 
@@ -51,10 +57,17 @@ export class Tabs {
   }
 
   /** Focuses the tab for `path`, adding it with `state` when it isn't open yet; a new preview tab takes the old
-   *  one's place. Opening an open preview tab without `preview` keeps it. */
-  open(path: string, state: EditorState, deleted = false, preview = false, eol: LineEnding = "\n") {
+   *  one's place, and a new SVG tab opens rendered. Opening an open preview tab without `preview` keeps it. */
+  open(
+    path: string,
+    state: EditorState,
+    deleted = false,
+    preview = false,
+    eol: LineEnding = "\n",
+    media?: Tab["media"],
+  ) {
     if (!this.find(path)) {
-      const tab = { path, state, saved: state.doc, deleted, preview, eol };
+      const tab = { path, state, saved: state.doc, deleted, preview, eol, media, reading: isSvg(path) };
       const old = preview ? this.list.findIndex((tab) => tab.preview) : -1;
       if (old < 0) this.list.push(tab);
       else this.list[old] = tab;
@@ -62,12 +75,20 @@ export class Tabs {
     this.activePath = path;
   }
 
-  /** Switches the active tab between editor and reading view; false when it isn't a Markdown file. */
+  /** Switches the active tab between editor and reading view; false when it isn't a Markdown or SVG file. */
   toggleReading(): boolean {
     const tab = this.active;
-    if (!tab || languageFor(tab.path)?.name !== "Markdown") return false;
+    if (!tab || tab.media || !readable(tab.path)) return false;
     tab.reading = !tab.reading;
     return true;
+  }
+
+  /** Notes the `stamp` of a media tab's file; one that differs from an earlier one means the file changed on disk. */
+  setStamp(path: string, stamp: string) {
+    const tab = this.find(path);
+    if (!tab || tab.stamp === stamp) return;
+    if (tab.stamp !== undefined) tab.version = (tab.version ?? 0) + 1;
+    tab.stamp = stamp;
   }
 
   keep(path: string) {
@@ -84,7 +105,9 @@ export class Tabs {
   }
 
   /** Follows a rename of the file or folder `from` to `to`. A clean tab already at a new path gives way; one with
-   *  unsaved edits stays, and the renamed file's tab keeps its old path. Deleted files' tabs stay where they were. */
+   *  unsaved edits stays, and the renamed file's tab keeps its old path. Deleted files' tabs stay where they were.
+   *  A file renamed to another type takes that type's view: a media file without a media extension gets the binary
+   *  placeholder, and a text file renamed to another readable type opens as an SVG tab does. */
   renamed(from: string, to: string) {
     for (const tab of this.list.filter((tab) => !tab.deleted)) {
       const path = renamedPath(tab.path, from, to);
@@ -92,6 +115,8 @@ export class Tabs {
       if (path === tab.path || (there && isDirty(there))) continue;
       const focused = this.activePath === tab.path || this.activePath === path;
       if (there) this.close(there.path);
+      if (tab.media) tab.media = mediaKind(path) ?? "binary";
+      else if (readable(path) !== readable(tab.path)) tab.reading = isSvg(path);
       tab.path = path;
       if (focused) this.activePath = path;
     }
@@ -191,6 +216,12 @@ export class Tabs {
   private find(path: string | null): Tab | undefined {
     return this.list.find((tab) => tab.path === path);
   }
+}
+
+/** Which kind of text `path` has a reading view for, if any. */
+function readable(path: string): "svg" | "markdown" | undefined {
+  if (isSvg(path)) return "svg";
+  return languageFor(path)?.name === "Markdown" ? "markdown" : undefined;
 }
 
 export function isDirty(tab: Tab): boolean {

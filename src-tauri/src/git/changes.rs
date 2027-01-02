@@ -224,13 +224,21 @@ fn unchanged<'a>(dir: &Path, files: &[(&'a str, &str)]) -> Result<HashSet<&'a st
 /// The content of `file`, a file under `path`, as committed at `base`; none when `base` lacks it or it isn't UTF-8.
 #[tauri::command(async)]
 pub fn read_base_text(path: &Path, file: &Path, base: String) -> Result<Option<String>, Error> {
+    Ok(base_blob(path, file, &base)?.and_then(|bytes| String::from_utf8(bytes).ok()))
+}
+
+/// Whether `file`, a file under `path`, holds no text as committed at `base`: a NUL byte or bytes that aren't UTF-8.
+/// False when `base` lacks it.
+#[tauri::command(async)]
+pub fn check_base_is_binary(path: &Path, file: &Path, base: String) -> Result<bool, Error> {
+    Ok(base_blob(path, file, &base)?.is_some_and(|bytes| bytes.contains(&0) || std::str::from_utf8(&bytes).is_err()))
+}
+
+/// The bytes of `file`, a file under `path`, as committed at `base`; none when `base` lacks it.
+fn base_blob(path: &Path, file: &Path, base: &str) -> Result<Option<Vec<u8>>, Error> {
     let file = file.strip_prefix(path).map_err(|e| Error::path(file, e))?;
     let out = git(path, &["cat-file", "blob", &format!("{base}:./{}", file.display())], "")?;
-    Ok(out
-        .status
-        .success()
-        .then(|| String::from_utf8(out.stdout).ok())
-        .flatten())
+    Ok(out.status.success().then_some(out.stdout))
 }
 
 /// The numbers, from 1, of the lines of `contents`, the editor's text of `file`, a file under `path`, that `commit`
@@ -401,6 +409,22 @@ mod tests {
         assert_eq!(
             read_base_text(&sub, &sub.join("untracked"), "HEAD".into()).unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn a_committed_file_with_a_nul_byte_or_bytes_that_are_not_utf8_is_binary() {
+        let dir = committed();
+        let sub = dir.path().join("sub");
+        std::fs::write(sub.join("nul"), b"a\0b").unwrap();
+        std::fs::write(sub.join("latin1"), b"caf\xe9").unwrap();
+        run(&sub, &["add", "."]);
+        commit(dir.path(), "binaries");
+
+        let binary = |name: &str| check_base_is_binary(&sub, &sub.join(name), "HEAD".into()).unwrap();
+        assert_eq!(
+            [binary("nul"), binary("latin1"), binary("with space"), binary("absent")],
+            [true, true, false, false]
         );
     }
 

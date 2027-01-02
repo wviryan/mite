@@ -6,6 +6,8 @@
   import { screen } from "../settings/settings.svelte";
   import { refreshBases } from "./files.svelte";
   import MarkdownView from "./MarkdownView.svelte";
+  import { isSvg } from "./media";
+  import MediaView from "./MediaView.svelte";
   import type { Tab } from "./tabs.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
@@ -15,8 +17,9 @@
   let view: EditorView | undefined;
   let page = $state<HTMLElement>();
 
-  // The reading view covers the editor, which stays mounted so its scroll position and cursor come back.
+  // The reading and media views cover the editor, which stays mounted so its scroll position and cursor come back.
   const reading = $derived(workspace.tabs.active?.reading ? workspace.tabs.active : undefined);
+  const media = $derived(workspace.tabs.active?.media ? workspace.tabs.active : undefined);
 
   // One view for all of the workspace's tabs: every change is written back to its active tab's state.
   $effect(() => {
@@ -82,26 +85,43 @@
     }
   });
 
-  // Coming back from the terminals or the settings, or to this folder, puts the focus back in the editor or reading view.
+  // Whether this folder's editor pane is the one on screen.
+  const onScreen = $derived(workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown);
+
+  // Coming back from the terminals or the settings, or to this folder, puts the focus back in the editor or the view over it.
   // Only whether a tab is shown matters here, so renaming its file leaves focus in the tree.
   const hasTab = $derived(workspace.tabs.active !== undefined);
   $effect(() => {
-    const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown;
-    if (visible && hasTab) (reading ? page : view)?.focus();
+    if (onScreen && hasTab) (reading || media ? page : view)?.focus();
   });
 </script>
 
-<div bind:this={host} class={["host", { hidden: !workspace.tabs.active || reading }]}></div>
-{#if reading}
+<div bind:this={host} class={["host", { hidden: !workspace.tabs.active || reading || media }]}></div>
+{#if reading && isSvg(reading.path)}
+  <!-- Rendered from the current text, so unsaved edits show; an <img> never runs the SVG's scripts. -->
+  {#key reading}
+    <MediaView
+      tab={reading}
+      image={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(reading.state.doc.toString())}`}
+      active={onScreen}
+      bind:element={page}
+    />
+  {/key}
+{:else if reading}
   <!-- Keyed by tab, not path, so renaming the file leaves focus in the tree. -->
   {#key reading}
-    <MarkdownView text={reading.state.doc.toString()} bind:element={page} />
+    <MarkdownView text={reading.state.doc.toString()} path={reading.path} root={workspace.root} bind:element={page} />
+  {/key}
+{:else if media}
+  {#key media}
+    <MediaView tab={media} active={onScreen} bind:element={page} />
   {/key}
 {/if}
 
 <style>
-  /* Both take the area under the tab bar. */
+  /* Each takes the area under the tab bar. */
   .host,
+  :global(.editor > .media),
   :global(.editor > article) {
     grid-area: 2 / 1;
   }

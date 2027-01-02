@@ -50,7 +50,10 @@ test("while the settings show, closing hides them and keeps the tab; opening a f
 test("marks an opened file against its committed text, and again after that text changes", async () => {
   const workspace = new Workspace("/a");
   let committed = "one\n";
-  vi.mocked(invoke).mockImplementation(async (command) => (command === "read_base_text" ? committed : "one\ntwo\n"));
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "check_is_binary") return false;
+    return command === "read_base_text" ? committed : "one\ntwo\n";
+  });
   const marks = () => markedLines(workspace.tabs.active!.state);
 
   await openFile(workspace, "/a/x");
@@ -66,6 +69,7 @@ test("with a commit's changes alone, marks the lines the commit wrote; none in a
   settings["git.commitDiff"] = "commit";
   let blamed = "";
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "check_is_binary") return false;
     if (command !== "list_commit_lines") return command === "read_base_text" ? "one\n" : "one\ntwo\nthree\n";
     blamed = (args as { contents: string }).contents;
     return [2];
@@ -91,6 +95,7 @@ test("a file over 10 MB opens only after the question is accepted", async () => 
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "read_file_size") return 10 * 1024 * 1024 + 1;
     if (command === "ask_large") return accept;
+    if (command === "check_is_binary") return false;
     return command === "read_base_text" ? null : "big\n";
   });
 
@@ -112,6 +117,7 @@ test("opens a deleted file at its committed text, read-only and never written, u
   vi.mocked(invoke).mockImplementation(async (command) => {
     commands.push(command);
     if (command === "check_path_exists") return onDisk;
+    if (command === "check_is_binary" || command === "check_base_is_binary") return false;
     return command === "read_base_text" ? "committed\n" : "restored\n";
   });
 
@@ -122,12 +128,35 @@ test("opens a deleted file at its committed text, read-only and never written, u
   expect(tab.state.readOnly).toBe(true);
   runCommand("file.save");
   await refreshBases(workspace);
-  expect(commands).toEqual(["check_path_exists", "read_base_text"]);
+  expect(commands).toEqual(["check_path_exists", "check_base_is_binary", "read_base_text"]);
 
   onDisk = true;
   await openFile(workspace, "/d/x");
   expect(workspace.tabs.active?.deleted).toBe(false);
   expect(workspace.tabs.active?.state.doc.toString()).toBe("restored\n");
+});
+
+test("a deleted image or other binary file opens as a deleted placeholder, its committed bytes never read as text", async () => {
+  const workspace = new Workspace("/d");
+  workspace.git.changes = new Map([
+    ["/d/logo.png", "deleted"],
+    ["/d/app.bin", "deleted"],
+  ]);
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    return command === "check_base_is_binary";
+  });
+
+  await openFile(workspace, "/d/logo.png");
+  await openFile(workspace, "/d/app.bin");
+
+  const shown = workspace.tabs.list.map((tab) => [tab.path, tab.media, tab.deleted]);
+  expect(shown).toEqual([
+    ["/d/logo.png", "binary", true],
+    ["/d/app.bin", "binary", true],
+  ]);
+  expect(commands).toEqual(["check_path_exists", "check_path_exists", "check_base_is_binary"]);
 });
 
 test("opens a file gone from disk at the picked commit's text, or its parent's when the commit deleted it", async () => {
@@ -139,7 +168,7 @@ test("opens a file gone from disk at the picked commit's text, or its parent's w
     ["/e/removed", "deleted"],
   ]);
   vi.mocked(invoke).mockImplementation(async (command, args) =>
-    command === "check_path_exists" ? false : (args as { base: string }).base,
+    command === "check_path_exists" || command === "check_base_is_binary" ? false : (args as { base: string }).base,
   );
 
   for (const [path, rev] of [
@@ -156,7 +185,10 @@ test("opens a file gone from disk at the picked commit's text, or its parent's w
 test("an open tab takes tab width and indent from the settings and follows a change", async () => {
   workspaces.open("/s");
   const workspace = workspaces.active!;
-  vi.mocked(invoke).mockImplementation(async (command) => (command === "read_base_text" ? null : "text\n"));
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "check_is_binary") return false;
+    return command === "read_base_text" ? null : "text\n";
+  });
   const indent = () => {
     const { state } = workspace.tabs.active!;
     return [state.tabSize, state.facet(indentUnit)];
@@ -362,6 +394,7 @@ test("gutter marks ignore a committed text that arrives after a newer one", asyn
   let late = (_: string) => {};
   let calls = 0;
   vi.mocked(invoke).mockImplementation((command) => {
+    if (command === "check_is_binary") return Promise.resolve(false);
     if (command !== "read_base_text") return Promise.resolve("one\ntwo\n");
     return ++calls === 1 ? new Promise<string>((resolve) => (late = resolve)) : Promise.resolve("one\ntwo\n");
   });
@@ -621,4 +654,76 @@ test("a script without an extension is highlighted by its #! line", async () => 
 
   await openFile(workspace, "/a/gradlew");
   expect(workspace.tabs.active!.state.facet(language)?.name).toBe("shell");
+});
+
+test("an image opens as a media tab: no size question, no text read, no committed text, never written", async () => {
+  workspaces.open("/m");
+  const workspace = workspaces.active!;
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    if (command === "read_file_size") return 10 * 1024 * 1024 + 1;
+    return command === "check_path_exists";
+  });
+
+  await openFile(workspace, "/m/big.png");
+  runCommand("file.save");
+  await refreshBases(workspace);
+
+  const tab = workspace.tabs.active!;
+  expect([tab.path, tab.media, tab.state.readOnly, isDirty(tab)]).toEqual(["/m/big.png", "image", true, false]);
+  expect(commands).toEqual(["check_path_exists", "read_file_stamp"]);
+});
+
+test("a media tab's version goes up only when its file changes on disk, and deleting the file closes the tab", async () => {
+  const workspace = new Workspace("/a");
+  let onDisk = true;
+  let stamp = "1";
+  let stamped = 0;
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "read_file_stamp") return (stamped++, stamp);
+    return command === "check_path_exists" ? onDisk : null;
+  });
+  await openFile(workspace, "/a/x.mp4");
+
+  // Another file written into the folder leaves a playing video alone.
+  reloadChanged(workspace, ["/a"]);
+  await vi.waitFor(() => expect(stamped).toBe(2));
+  expect(workspace.tabs.active?.version).toBeUndefined();
+
+  stamp = "2";
+  reloadChanged(workspace, ["/a/x.mp4"]);
+  await vi.waitFor(() => expect(workspace.tabs.active?.version).toBe(1));
+
+  onDisk = false;
+  reloadChanged(workspace, ["/a"]);
+  await vi.waitFor(() => expect(workspace.tabs.list).toEqual([]));
+});
+
+test("an image that is gone from disk opens no tab and shows the error", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "read_file") throw "cannot read";
+    return command === "read_file_size" ? 0 : false;
+  });
+
+  await openFile(workspace, "/a/gone.png");
+
+  expect(workspace.tabs.list).toEqual([]);
+  expect(editorStatus.error).toBe("cannot read");
+});
+
+test("a binary file opens as a placeholder tab: no size question, no text read", async () => {
+  const workspace = new Workspace("/b");
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    return command === "check_is_binary";
+  });
+
+  await openFile(workspace, "/b/app.zip");
+
+  const tab = workspace.tabs.active!;
+  expect([tab.path, tab.media]).toEqual(["/b/app.zip", "binary"]);
+  expect(commands).toEqual(["check_is_binary", "read_file_stamp"]);
 });

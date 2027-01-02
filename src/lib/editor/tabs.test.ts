@@ -159,6 +159,28 @@ test("a deleted file's tab is never dirty and never changes", () => {
   expect(tabs.active?.state.doc.toString()).toBe("committed");
 });
 
+test("a file renamed to another type shows in that type's view", () => {
+  const tabs = new Tabs();
+  tabs.open("/x.png", state(""), false, false, "\n", "image");
+  tabs.open("/y.png", state(""), false, false, "\n", "image");
+  tabs.open("/a.svg", state("<svg/>"));
+  tabs.open("/n.md", state("# n"));
+  tabs.toggleReading();
+
+  tabs.renamed("/x.png", "/x.txt");
+  tabs.renamed("/y.png", "/y.mp4");
+  tabs.renamed("/a.svg", "/a.md");
+  tabs.renamed("/n.md", "/n.markdown");
+
+  const shown = tabs.list.map((tab) => [tab.path, tab.media, tab.reading]);
+  expect(shown).toEqual([
+    ["/x.txt", "binary", false],
+    ["/y.mp4", "video", false],
+    ["/a.md", undefined, false],
+    ["/n.markdown", undefined, true],
+  ]);
+});
+
 test("a renamed file's tab moves to the new path, keeping its unsaved text and focus", () => {
   const tabs = new Tabs();
   tabs.open("/d/a", state("one"));
@@ -263,7 +285,18 @@ test("a preview tab reloaded from disk stays a preview", () => {
   expect(paths(tabs)).toEqual(["/b"]);
 });
 
-test("only a Markdown tab switches to the reading view and back", () => {
+test("an SVG tab opens rendered and switches to its source and back", () => {
+  const tabs = new Tabs();
+  tabs.open("/icon.SVG", state("<svg/>"));
+  expect(tabs.active!.reading).toBe(true);
+
+  expect(tabs.toggleReading()).toBe(true);
+  expect(tabs.active!.reading).toBe(false);
+  tabs.toggleReading();
+  expect(tabs.active!.reading).toBe(true);
+});
+
+test("only a Markdown or SVG tab switches to the reading view and back", () => {
   const tabs = new Tabs();
   tabs.open("/a.ts", state(""));
   expect(tabs.toggleReading()).toBe(false);

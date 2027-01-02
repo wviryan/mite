@@ -29,7 +29,8 @@ export function snapshot(workspaces: Workspaces): Session {
   return { active: workspaces.activeRoot, folders };
 }
 
-/** Reopens the folders of `session` with their tabs, cursors and terminals; a file that can't be read is skipped. */
+/** Reopens the folders of `session` with their tabs, cursors and terminals; a file that can't be read is skipped.
+ *  A tab whose cursor is at the start keeps the view it opens in, so an SVG stays rendered. */
 export async function restore(workspaces: Workspaces, session: Session) {
   for (const folder of session.folders) {
     workspaces.open(folder.root);
@@ -37,7 +38,7 @@ export async function restore(workspaces: Workspaces, session: Session) {
     const { tabs, terminals } = workspace;
     for (const { path, cursor } of folder.tabs) {
       await openFile(workspace, path);
-      tabs.moveCursor(path, cursor);
+      if (cursor > 0) tabs.moveCursor(path, cursor);
     }
     if (folder.activeTab) tabs.focus(folder.activeTab);
     for (let i = 0; i < folder.terminals; i++) terminals.add();

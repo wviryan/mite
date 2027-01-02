@@ -83,6 +83,20 @@ test("restore skips a file that can't be read and keeps a cursor inside its text
   expect(editorStatus.error).toBe("");
 });
 
+test("a restored SVG tab without a cursor stays rendered", async () => {
+  disk();
+  const workspaces = new Workspaces();
+
+  await restore(workspaces, {
+    active: "/a",
+    folders: [
+      { root: "/a", tabs: [{ path: "/a/i.svg", cursor: 0 }], activeTab: "/a/i.svg", terminals: 0, shown: false },
+    ],
+  });
+
+  expect(workspaces.active!.tabs.active!.reading).toBe(true);
+});
+
 test("nothing is saved until the session is restored, then changes are saved a second later and at quit", async () => {
   const { flushSync, open, saveNow, startSession } = await freshSession();
   vi.useFakeTimers();

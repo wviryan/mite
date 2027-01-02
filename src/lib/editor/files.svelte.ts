@@ -7,15 +7,19 @@ import {
   askOverwrite,
   askReload,
   askUnsaved,
+  checkBaseIsBinary,
+  checkIsBinary,
   listCommitLines,
   readBaseText,
   readFileSize,
+  readFileStamp,
   checkPathExists,
   readFile,
   writeFile,
 } from "./api";
 import { diffGutter } from "./gutter";
 import { languageFor } from "./language";
+import { mediaKind } from "./media";
 import { editorSetup } from "./setup";
 import { darkTheme, fromSettings, highlighting, readOnly, settingsExtensions } from "./theme";
 import { wrapLines } from "./wrap";
@@ -64,9 +68,11 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
   await report(async () => {
     // Only a changed file can have a deleted row: one that is gone from disk opens at its committed text.
     const deleted = workspace.git.changeOf(path) !== undefined && !(await checkPathExists(path));
-    if (!deleted && !(await confirmSize(workspace, path))) return;
+    // A media or other binary file is never read as text.
+    const media = deleted ? await deletedAs(workspace, path) : await shownAs(path);
+    if (!deleted && !media && !(await confirmSize(workspace, path))) return;
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
-    const doc = await (deleted ? committedText(workspace, path) : readFile(path));
+    const doc = media ? "" : await (deleted ? committedText(workspace, path) : readFile(path));
     // A `#!` line fits well within the start of the text.
     const language = await languageFor(path, doc.slice(0, 200))?.load();
     // Overtaken by a later pick: a preview is dropped, a kept tab is added without taking the focus.
@@ -75,12 +81,30 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
     const shown = workspace.tabs.activePath;
     const marks = deleted ? readOnly : diffGutter;
     const configured = fromSettings.of(settingsExtensions());
-    const extensions = [editorSetup, wrapLines, marks, darkTheme, highlighting, language ?? [], configured];
+    const extensions = media
+      ? readOnly
+      : [editorSetup, wrapLines, marks, darkTheme, highlighting, language ?? [], configured];
     const state = EditorState.create({ doc, extensions });
-    workspace.tabs.open(path, state, deleted, preview, lineEnding(doc));
+    workspace.tabs.open(path, state, deleted, preview, lineEnding(doc), media);
     if (overtaken && shown) workspace.tabs.activePath = shown;
-    if (!deleted) void loadBase(workspace, path);
+    if (!deleted && !media) void loadBase(workspace, path);
+    if (media && !deleted) workspace.tabs.setStamp(path, await readFileStamp(path));
   });
+}
+
+/** What the media tab for `path` shows, undefined for a text file. A media file gone from disk counts as text, so
+ *  reading it fails as for any file. */
+async function shownAs(path: string): Promise<Tab["media"]> {
+  const kind = mediaKind(path);
+  if (kind) return (await checkPathExists(path)) ? kind : undefined;
+  return (await checkIsBinary(path)) ? "binary" : undefined;
+}
+
+/** What the tab for the deleted `path` shows: the "binary" placeholder for a media file or committed bytes that
+ *  aren't text, undefined for its committed text. */
+async function deletedAs(workspace: Workspace, path: string): Promise<Tab["media"]> {
+  const binary = mediaKind(path) || (await checkBaseIsBinary(workspace.root, path, workspace.git.goneRev(path)));
+  return binary ? "binary" : undefined;
 }
 
 /** Whether `path` may be read: it is small enough, or the user opens it anyway. */
@@ -99,7 +123,7 @@ async function committedText(workspace: Workspace, path: string): Promise<string
 
 /** Rereads the committed text behind the gutter marks of every tab of `workspace`. */
 export async function refreshBases(workspace: Workspace) {
-  const tabs = workspace.tabs.list.filter((tab) => !tab.deleted);
+  const tabs = workspace.tabs.list.filter((tab) => !tab.deleted && !tab.media);
   await Promise.all(tabs.map((tab) => loadBase(workspace, tab.path)));
 }
 
@@ -148,6 +172,16 @@ async function reloadTabs(workspace: Workspace, paths: string[]) {
   let failure: unknown;
   for (const tab of changed) {
     const { path } = tab;
+    // A folder's change covers its files, so a media tab reloads only when its own file's stamp moved.
+    if (tab.media) {
+      if (!(await checkPathExists(path))) tabs.close(path);
+      else
+        await readFileStamp(path).then(
+          (stamp) => tabs.setStamp(path, stamp),
+          (error) => (failure ??= error),
+        );
+      continue;
+    }
     let text: string;
     try {
       text = await readBetweenSaves(path);
@@ -189,7 +223,7 @@ async function readBetweenSaves(path: string): Promise<string> {
 async function saveActive() {
   const workspace = workspaces.active;
   const tab = workspace?.tabs.active;
-  if (workspace && tab && !tab.deleted) await report(() => save(workspace, tab));
+  if (workspace && tab && !tab.deleted && !tab.media) await report(() => save(workspace, tab));
 }
 
 /** Closes the tab for `path` in `workspace`; unsaved edits ask save, discard or cancel first. */

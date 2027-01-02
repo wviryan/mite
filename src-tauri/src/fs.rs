@@ -1,10 +1,12 @@
 use std::collections::HashSet;
 use std::fs::File;
+use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Serialize;
+use tauri::{AppHandle, Manager, Runtime};
 use trash::TrashContext;
 use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
@@ -98,11 +100,82 @@ pub fn read_file(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|e| Error::path(path, e))
 }
 
+/// How far into a file a NUL byte is looked for.
+const BINARY_PROBE: u64 = 8 * 1024;
+
+/// Whether `path` holds no text: a NUL byte near its start, as search skips such files.
+#[tauri::command(async)]
+pub fn check_is_binary(path: &Path) -> Result<bool, Error> {
+    let mut start = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(BINARY_PROBE).read_to_end(&mut start))
+        .map_err(|e| Error::path(path, e))?;
+    Ok(start.contains(&0))
+}
+
+/// Whether `path` starts with the PDF signature. Only then does the asset protocol, which judges a file by its content,
+/// serve it as a PDF: an HTML file named .pdf would come as a page whose scripts run.
+#[tauri::command(async)]
+pub fn check_is_pdf(path: &Path) -> Result<bool, Error> {
+    let mut start = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(4).read_to_end(&mut start))
+        .map_err(|e| Error::path(path, e))?;
+    Ok(start == b"%PDF")
+}
+
+/// Lets the webview load each of `paths` that is `loadable`, from within the folder `inside` when given, over the asset
+/// protocol, whose configured scope is empty. The others are left out, so a Markdown file naming a key file, a file
+/// outside its folder or a missing image shows a broken image.
+#[tauri::command(async)]
+pub fn allow_asset<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>, inside: Option<PathBuf>) -> Result<(), Error> {
+    let inside = inside
+        .map(|dir| dir.canonicalize().map_err(|e| Error::path(&dir, e)))
+        .transpose()?;
+    let scope = app.asset_protocol_scope();
+    for path in paths.into_iter().filter(|path| loadable(path, inside.as_deref())) {
+        scope.allow_file(path)?;
+    }
+    Ok(())
+}
+
+/// Extensions of the files the media view and Markdown images show: `mediaKind` and `isSvg` in the frontend.
+const MEDIA: [&str; 20] = [
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "svg", "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "mp4",
+    "m4v", "mov", "webm", "pdf",
+];
+
+/// Whether `path` is a media file that exists, within the folder `inside` (spelled without links) when given, judged
+/// by where a link leads.
+fn loadable(path: &Path, inside: Option<&Path>) -> bool {
+    let Ok(real) = path.canonicalize() else { return false };
+    if inside.is_some_and(|dir| !real.starts_with(dir)) {
+        return false;
+    }
+    let ext = real
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    ext.is_some_and(|ext| MEDIA.contains(&ext.as_str()))
+}
+
 /// The length of `path` in bytes.
 #[tauri::command(async)]
 pub fn read_file_size(path: &Path) -> Result<u64, Error> {
     let metadata = std::fs::metadata(path).map_err(|e| Error::path(path, e))?;
     Ok(metadata.len())
+}
+
+/// A mark of `path`'s size and modification time, which changes whenever the file is written.
+#[tauri::command(async)]
+pub fn read_file_stamp(path: &Path) -> Result<String, Error> {
+    let metadata = std::fs::metadata(path).map_err(|e| Error::path(path, e))?;
+    Ok(format!(
+        "{}-{}.{}",
+        metadata.len(),
+        metadata.mtime(),
+        metadata.mtime_nsec()
+    ))
 }
 
 /// Whether something is at `path`; a path that can't be checked counts as there.
@@ -227,6 +300,59 @@ pub(crate) mod tests {
 
     fn names(path: &Path) -> Vec<String> {
         listed(path).into_iter().map(|(name, _)| name).collect()
+    }
+
+    #[test]
+    fn allows_the_webview_to_load_only_the_listed_files() {
+        let dir = folder(&[("a.png", ""), ("b.png", "")]);
+        let app = tauri::test::mock_app();
+
+        allow_asset(app.handle().clone(), vec![dir.path().join("a.png")], None).unwrap();
+
+        let scope = app.asset_protocol_scope();
+        assert!(scope.is_allowed(dir.path().join("a.png")));
+        assert!(!scope.is_allowed(dir.path().join("b.png")));
+    }
+
+    #[test]
+    fn allows_only_media_files_within_the_given_folder_judged_by_where_links_lead() {
+        let dir = folder(&[("docs/in.png", ""), ("docs/id_rsa", ""), ("out.png", "")]);
+        let docs = dir.path().join("docs");
+        std::os::unix::fs::symlink(docs.join("id_rsa"), docs.join("key.png")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("out.png"), docs.join("link.png")).unwrap();
+        let names = ["in.png", "id_rsa", "key.png", "link.png", "../out.png"];
+        let app = tauri::test::mock_app();
+
+        let paths = names.map(|name| docs.join(name)).to_vec();
+        allow_asset(app.handle().clone(), paths, Some(docs.clone())).unwrap();
+
+        let scope = app.asset_protocol_scope();
+        let allowed = names.map(|name| scope.is_allowed(docs.join(name)));
+        assert_eq!(allowed, [true, false, false, false, false]);
+    }
+
+    #[test]
+    fn a_file_with_a_nul_byte_near_its_start_is_binary() {
+        let late = format!("{}\0", "a".repeat(BINARY_PROBE as usize));
+        let dir = folder(&[("text", "one\n"), ("binary", "PK\0\x03"), ("late", &late)]);
+        let binary = |name| check_is_binary(&dir.path().join(name)).unwrap();
+
+        assert_eq!([binary("text"), binary("binary"), binary("late")], [false, true, false]);
+    }
+
+    #[test]
+    fn only_a_file_starting_with_the_pdf_signature_is_a_pdf() {
+        let dir = folder(&[
+            ("real.pdf", "%PDF-1.7\n"),
+            ("page.pdf", "<html>%PDF-1.7"),
+            ("empty.pdf", ""),
+        ]);
+        let pdf = |name| check_is_pdf(&dir.path().join(name)).unwrap();
+
+        assert_eq!(
+            [pdf("real.pdf"), pdf("page.pdf"), pdf("empty.pdf")],
+            [true, false, false]
+        );
     }
 
     #[test]

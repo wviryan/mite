@@ -22,6 +22,11 @@ test.each([
   [".prettierrc.json", "prettier"],
   [".prettierignore", "prettier"],
   ["prettier.config.mjs", "prettier"],
+  ["logo.svg", "image"],
+  ["texture.BMP", "image"],
+  ["hit.ogg", "audio"],
+  ["clip.mov", "video"],
+  ["manual.pdf", "pdf"],
   ["unknown.zzz", "file"],
   ["constructor", "file"],
 ])("%s gets the %s icon", (name, icon) => {
