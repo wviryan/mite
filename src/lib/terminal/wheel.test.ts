@@ -12,4 +12,10 @@ describe("lineCounter", () => {
     const count = lineCounter();
     expect([count(6, 16), count(6, 16), count(6, 16)]).toEqual([0, 0, 1]);
   });
+
+  it("counts nothing while the terminal has no height, and counts again after", () => {
+    const count = lineCounter();
+    expect(count(48, 0)).toBe(0);
+    expect(count(48, 16)).toBe(3);
+  });
 });
