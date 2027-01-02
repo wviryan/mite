@@ -12,7 +12,7 @@
   import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty } from "./api";
   import { Find } from "./find.svelte";
   import FindBar from "./FindBar.svelte";
-  import { keySequence } from "./keys";
+  import { keySequence, scrollEnd } from "./keys";
   import { findPathLinks, resolvePath, wrappedText } from "./links";
   let {
     cwd,
@@ -100,9 +100,16 @@
   function sendOwnKeys(term: Terminal, send: (data: string) => void) {
     term.attachCustomKeyEventHandler((event) => {
       const data = keySequence(event);
-      if (data === undefined) return true;
-      // xterm sees keydown, keypress and keyup; all are kept from it so the sequence goes out only once.
-      if (event.type === "keydown") send(data);
+      const end = scrollEnd(event);
+      if (data === undefined && end === undefined) return true;
+      // xterm sees keydown, keypress and keyup; all are kept from it so the press is handled only once.
+      if (event.type === "keydown") {
+        // The browser would also move the cursor in xterm's hidden textarea.
+        event.preventDefault();
+        if (data !== undefined) send(data);
+        else if (end === "top") term.scrollToTop();
+        else term.scrollToBottom();
+      }
       return false;
     });
   }
