@@ -111,6 +111,9 @@
         <NameInput name={entry.name} keepExtension={!entry.is_dir} ondone={rename} />
       {:else}
         {entry.name}
+        {#if change && !entry.is_dir}
+          <span class="letter">{change[0].toUpperCase()}</span>
+        {/if}
       {/if}
     </svelte:element>
   {/if}
@@ -180,6 +183,11 @@
     inset: 0 auto 0 15px;
     width: calc(var(--depth) * 20px);
     background: repeating-linear-gradient(to right, var(--guide) 0 1px, transparent 1px 20px);
+  }
+
+  .letter {
+    flex: none;
+    padding-left: 8px;
   }
 
   .chevron {

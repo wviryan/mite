@@ -65,7 +65,8 @@ fetch that needs one fails.
 In a repository with a commit, changes are marked against a base commit, HEAD by default; click it in the middle of the
 status bar to pick one of the last 8.
 
-- The tree colors new files green, changed files and their folders yellow, and deleted files red. A deleted file opens
+- The tree colors new files green, changed files and their folders yellow, and deleted files red; files also get an
+  A, M or D after the name. A deleted file opens
   read-only.
 - The editor margin shows green (added) and yellow (changed) bars and red triangles (deleted lines). Files missing from
   the base, or over about 1 MB, get none.
