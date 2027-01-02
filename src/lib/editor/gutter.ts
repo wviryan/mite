@@ -8,6 +8,9 @@ const maxLength = 1_000_000;
 /** Sets the committed text the document is compared with; null removes the marks. */
 export const setBase = StateEffect.define<string | null>();
 
+/** Sets the 1-based lines to mark as changed in place of the base's changes; null goes back to the base. */
+export const setLines = StateEffect.define<number[] | null>();
+
 type Kind = "added" | "changed" | "deleted" | "deletedBelow";
 
 class Mark extends GutterMarker {
@@ -34,15 +37,25 @@ function marksFor(base: Text | null, doc: Text): RangeSet<Mark> {
   return RangeSet.of(marks);
 }
 
-const diffField = StateField.define<{ base: Text | null; marks: RangeSet<Mark> }>({
-  create: () => ({ base: null, marks: RangeSet.empty }),
+/** A changed mark on each of `lines` that `doc` has. */
+function marksOn(lines: number[], doc: Text): RangeSet<Mark> {
+  const mark = new Mark("changed");
+  return RangeSet.of(lines.filter((line) => line <= doc.lines).map((line) => mark.range(doc.line(line).from)));
+}
+
+/** Given lines keep their marks, moved with the edits, and the base's changes show only without them. */
+const diffField = StateField.define<{ base: Text | null; lines: RangeSet<Mark> | null; marks: RangeSet<Mark> }>({
+  create: () => ({ base: null, lines: null, marks: RangeSet.empty }),
   update(diff, transaction) {
-    let { base } = diff;
+    let { base, lines } = diff;
+    if (lines && transaction.docChanged) lines = lines.map(transaction.changes);
     for (const effect of transaction.effects) {
       if (effect.is(setBase)) base = effect.value === null ? null : transaction.state.toText(effect.value);
+      if (effect.is(setLines)) lines = effect.value && marksOn(effect.value, transaction.newDoc);
     }
-    if (base === diff.base && !transaction.docChanged) return diff;
-    return { base, marks: marksFor(base, transaction.newDoc) };
+    if (lines) return { base, lines, marks: lines };
+    if (base === diff.base && !diff.lines && !transaction.docChanged) return diff;
+    return { base, lines, marks: marksFor(base, transaction.newDoc) };
   },
 });
 
@@ -63,7 +76,7 @@ const triangle = {
   borderLeftColor: "var(--error)",
 };
 
-/** A bar beside added and changed lines and a triangle where lines were deleted. */
+/** A bar beside added and changed lines (or the given lines) and a triangle where lines were deleted. */
 export const diffGutter = [
   diffField,
   gutter({ class: "cm-diffGutter", markers: (view) => view.state.field(diffField).marks }),

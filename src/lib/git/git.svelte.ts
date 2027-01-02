@@ -110,7 +110,7 @@ export class GitState {
   }
 
   /** The picked commit when only its own changes show (`git.commitDiff`). */
-  private get commitAlone() {
+  get commitAlone() {
     return this.base.kind === "commit" && settings["git.commitDiff"] === "commit" ? this.base : undefined;
   }
 

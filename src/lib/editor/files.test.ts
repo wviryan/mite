@@ -56,6 +56,25 @@ test("marks an opened file against its committed text, and again after that text
   expect(marks()).toEqual([]);
 });
 
+test("with a commit's changes alone, marks the lines the commit wrote; none in a shallow clone's first commit", async () => {
+  const workspace = new Workspace("/c");
+  settings["git.commitDiff"] = "commit";
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "list_commit_lines") return [2];
+    return command === "read_base_text" ? "one\n" : "one\ntwo\nthree\n";
+  });
+  const marks = () => markedLines(workspace.tabs.active!.state);
+
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "before" };
+  await openFile(workspace, "/c/x");
+  await vi.waitFor(() => expect(marks()).toEqual([[2, "changed"]]));
+
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "picked" };
+  await refreshBases(workspace);
+  expect(marks()).toEqual([]);
+  settings["git.commitDiff"] = "since";
+});
+
 test("a file over 10 MB opens only after the question is accepted", async () => {
   const workspace = new Workspace("/a");
   let accept = false;

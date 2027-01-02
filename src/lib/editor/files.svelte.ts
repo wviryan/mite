@@ -7,6 +7,7 @@ import {
   askOverwrite,
   askReload,
   askUnsaved,
+  listCommitLines,
   readBaseText,
   readFileSize,
   checkPathExists,
@@ -108,11 +109,20 @@ async function loadBase(workspace: Workspace, path: string) {
   const call = (workspace.git.baseCalls.get(path) ?? 0) + 1;
   workspace.git.baseCalls.set(path, call);
   try {
-    const base = await readBaseText(workspace.root, path, workspace.git.baseRev);
-    if (call === workspace.git.baseCalls.get(path)) workspace.tabs.setBase(path, base);
+    const lines = await commitLines(workspace, path);
+    const base = lines ? null : await readBaseText(workspace.root, path, workspace.git.baseRev);
+    if (call === workspace.git.baseCalls.get(path)) workspace.tabs.setBase(path, base, lines);
   } catch (error) {
     editorStatus.error = String(error);
   }
+}
+
+/** With a commit's changes alone, the lines of `path` that commit wrote; none when every line blames to it, in a
+ *  shallow clone's first commit. Null otherwise. */
+async function commitLines(workspace: Workspace, path: string): Promise<number[] | null> {
+  const commit = workspace.git.commitAlone;
+  if (!commit) return null;
+  return commit.parent === commit.hash ? [] : listCommitLines(workspace.root, path, commit.hash);
 }
 
 let reloads = Promise.resolve();
