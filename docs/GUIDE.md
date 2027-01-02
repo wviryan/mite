@@ -8,7 +8,7 @@ Each open folder has its own tree, editor tabs and terminals; switching folders 
   **Other folder…**. A new worktree gets a new branch from HEAD in `<main checkout>-<branch>`, plus the ignored files
   listed in the main checkout's `.worktreeinclude` (gitignore syntax).
 - Dropping a folder from Finder or the tree on the folder bar opens it. Files dropped from Finder on the tree are
-  copied there.
+  copied there; dropped on a terminal, their paths are typed at the cursor, escaped for the shell.
 - **Cmd+Shift+W** (or ×) closes the folder: its terminals are killed, and mite asks about unsaved files.
 
 The status bar shows the branch. Click it to switch: local and remote branches, newest commit first, filtered as you
