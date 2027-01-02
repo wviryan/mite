@@ -1,4 +1,4 @@
-/** What a media tab shows. */
+/** What a media tab shows. The backend keeps the same extensions, with svg, in `MEDIA` (src-tauri/src/fs.rs). */
 export type MediaKind = "image" | "audio" | "video" | "pdf";
 
 const extensions: Record<MediaKind, string[]> = {

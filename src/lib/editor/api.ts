@@ -16,8 +16,9 @@ export const checkIsBinary = (path: string) => invoke<boolean>("check_is_binary"
 /** Opens the file in its default app. */
 export const openPath = (path: string) => invoke<void>("open_path", { path });
 
-/** Lets the webview load these files by their asset URL. */
-export const allowAsset = (paths: string[]) => invoke<void>("allow_asset", { paths });
+/** Lets the webview load these files by their asset URL: only existing media files, and only those within the folder
+ *  `inside` when given. */
+export const allowAsset = (paths: string[], inside?: string) => invoke<void>("allow_asset", { paths, inside });
 
 export const checkPathExists = (path: string) => invoke<boolean>("check_path_exists", { path });
 

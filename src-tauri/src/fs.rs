@@ -113,14 +113,39 @@ pub fn check_is_binary(path: &Path) -> Result<bool, Error> {
     Ok(start.contains(&0))
 }
 
-/// Lets the webview load each of `paths` over the asset protocol, whose configured scope is empty.
+/// Lets the webview load each of `paths` that is `loadable`, from within the folder `inside` when given, over the asset
+/// protocol, whose configured scope is empty. The others are left out, so a Markdown file naming a key file, a file
+/// outside its folder or a missing image shows a broken image.
 #[tauri::command(async)]
-pub fn allow_asset<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), Error> {
+pub fn allow_asset<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>, inside: Option<PathBuf>) -> Result<(), Error> {
+    let inside = inside
+        .map(|dir| dir.canonicalize().map_err(|e| Error::path(&dir, e)))
+        .transpose()?;
     let scope = app.asset_protocol_scope();
-    for path in paths {
+    for path in paths.into_iter().filter(|path| loadable(path, inside.as_deref())) {
         scope.allow_file(path)?;
     }
     Ok(())
+}
+
+/// Extensions of the files the media view and Markdown images show: `mediaKind` and `isSvg` in the frontend.
+const MEDIA: [&str; 20] = [
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "svg", "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "mp4",
+    "m4v", "mov", "webm", "pdf",
+];
+
+/// Whether `path` is a media file that exists, within the folder `inside` (spelled without links) when given, judged
+/// by where a link leads.
+fn loadable(path: &Path, inside: Option<&Path>) -> bool {
+    let Ok(real) = path.canonicalize() else { return false };
+    if inside.is_some_and(|dir| !real.starts_with(dir)) {
+        return false;
+    }
+    let ext = real
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    ext.is_some_and(|ext| MEDIA.contains(&ext.as_str()))
 }
 
 /// The length of `path` in bytes.
@@ -271,11 +296,28 @@ pub(crate) mod tests {
         let dir = folder(&[("a.png", ""), ("b.png", "")]);
         let app = tauri::test::mock_app();
 
-        allow_asset(app.handle().clone(), vec![dir.path().join("a.png")]).unwrap();
+        allow_asset(app.handle().clone(), vec![dir.path().join("a.png")], None).unwrap();
 
         let scope = app.asset_protocol_scope();
         assert!(scope.is_allowed(dir.path().join("a.png")));
         assert!(!scope.is_allowed(dir.path().join("b.png")));
+    }
+
+    #[test]
+    fn allows_only_media_files_within_the_given_folder_judged_by_where_links_lead() {
+        let dir = folder(&[("docs/in.png", ""), ("docs/id_rsa", ""), ("out.png", "")]);
+        let docs = dir.path().join("docs");
+        std::os::unix::fs::symlink(docs.join("id_rsa"), docs.join("key.png")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("out.png"), docs.join("link.png")).unwrap();
+        let names = ["in.png", "id_rsa", "key.png", "link.png", "../out.png"];
+        let app = tauri::test::mock_app();
+
+        let paths = names.map(|name| docs.join(name)).to_vec();
+        allow_asset(app.handle().clone(), paths, Some(docs.clone())).unwrap();
+
+        let scope = app.asset_protocol_scope();
+        let allowed = names.map(|name| scope.is_allowed(docs.join(name)));
+        assert_eq!(allowed, [true, false, false, false, false]);
     }
 
     #[test]

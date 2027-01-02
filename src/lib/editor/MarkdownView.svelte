@@ -6,7 +6,13 @@
   import { renderMarkdown } from "./markdown";
   import { colorFences } from "./markdownCode";
 
-  let { text, path, element = $bindable() }: { text: string; path: string; element?: HTMLElement } = $props();
+  /** `root` is the open folder holding the file: only images within it load. */
+  let {
+    text,
+    path,
+    root,
+    element = $bindable(),
+  }: { text: string; path: string; root: string; element?: HTMLElement } = $props();
 
   const rendered = $derived(renderMarkdown(text, parentOf(path)));
   let html = $state("");
@@ -15,7 +21,7 @@
   $effect(() => {
     const { html: next, images } = rendered;
     let stale = false;
-    allowAsset(images)
+    allowAsset(images, root)
       .catch((error: unknown) => (editorStatus.error = String(error)))
       .then(() => {
         if (!stale) html = next;
