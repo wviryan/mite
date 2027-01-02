@@ -92,12 +92,11 @@ pub enum Change {
 /// spelled under `path`. Outside a git work tree, or when `base` names neither, there is none.
 #[tauri::command(async)]
 pub fn list_changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf, Change>>, Error> {
-    let tree = format!("{base}^{{tree}}");
     // The listings take long in a large repository, so they and the check run at the same time.
     let (checked, diffed, untracked) = std::thread::scope(|scope| {
-        let checked = scope.spawn(|| output(path, &["rev-parse", "--is-inside-work-tree", "--verify", "-q", &tree]));
+        let checked = scope.spawn(|| has_tree(path, &base));
         let untracked = scope.spawn(|| list(path, &["ls-files", "--others", "--exclude-standard", "-z", "--", "."]));
-        let diffed = diff(path, &base);
+        let diffed = diff(path, &[&base]);
         (
             checked.join().expect("base check panicked"),
             diffed,
@@ -105,18 +104,16 @@ pub fn list_changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf,
         )
     });
     // Outside a work tree or without the tree the listings fail, which is not an error to report.
-    if !checked?.is_some_and(|out| out.starts_with("true")) {
+    if !checked? {
         return Ok(None);
     }
     let mut changes = HashMap::new();
     for (code, file) in diffed? {
         let file = path.join(file);
-        let change = match code.as_str() {
-            "A" => Change::Added,
+        let change = match change(&code) {
             // No longer tracked, yet a file is still there.
-            "D" if file.symlink_metadata().is_ok_and(|m| !m.is_dir()) => Change::Modified,
-            "D" => Change::Deleted,
-            _ => Change::Modified,
+            Change::Deleted if file.symlink_metadata().is_ok_and(|m| !m.is_dir()) => Change::Modified,
+            change => change,
         };
         changes.insert(file, change);
     }
@@ -129,16 +126,55 @@ pub fn list_changes(path: &Path, base: String) -> Result<Option<HashMap<PathBuf,
     Ok(Some(changes))
 }
 
-/// The files under `dir` that differ from `base`, each with its status letter and named from `dir`.
+/// What the commit `commit` did to the files under `path`, compared with `parent`, whatever happened to them since;
+/// keys are spelled under `path`. Outside a git work tree, or when either names no commit or tree, there is none.
+#[tauri::command(async)]
+pub fn list_commit_changes(
+    path: &Path,
+    parent: String,
+    commit: String,
+) -> Result<Option<HashMap<PathBuf, Change>>, Error> {
+    if !has_tree(path, &parent)? || !has_tree(path, &commit)? {
+        return Ok(None);
+    }
+    let files = diff(path, &[&parent, &commit])?;
+    Ok(Some(
+        files
+            .into_iter()
+            .map(|(code, file)| (path.join(file), change(&code)))
+            .collect(),
+    ))
+}
+
+/// Whether `dir` is in a git work tree and `rev` names a commit or tree there.
+fn has_tree(dir: &Path, rev: &str) -> Result<bool, Error> {
+    let tree = format!("{rev}^{{tree}}");
+    let out = output(dir, &["rev-parse", "--is-inside-work-tree", "--verify", "-q", &tree])?;
+    Ok(out.is_some_and(|out| out.starts_with("true")))
+}
+
+/// What a status letter of `git diff` says happened to a file.
+fn change(code: &str) -> Change {
+    match code {
+        "A" => Change::Added,
+        "D" => Change::Deleted,
+        _ => Change::Modified,
+    }
+}
+
+/// The files under `dir` that differ between `revs`, or between the one revision in it and the working tree, each
+/// with its status letter and named from `dir`.
 /// Diff would refresh the index itself, even without optional locks, so that is off. It then also lists files whose
 /// stat data alone changed: `--numstat` leaves out the text ones, and binary ones are compared by hash.
-fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, Error> {
+fn diff(dir: &Path, revs: &[&str]) -> Result<Vec<(String, String)>, Error> {
     let options = ["--raw", "--numstat", "--no-abbrev", "-z", "--no-renames", "--relative"];
     let args = [
         &["-c", "diff.autoRefreshIndex=false", "diff"][..],
         &options,
-        // `base` is not checked yet, so it must not be read as an option.
-        &["--end-of-options", base, "--", "."],
+        // `revs` may not be checked yet, so none must be read as an option.
+        &["--end-of-options"],
+        revs,
+        &["--", "."],
     ]
     .concat();
     let out = list(dir, &args)?;
@@ -161,7 +197,8 @@ fn diff(dir: &Path, base: &str) -> Result<Vec<(String, String)>, Error> {
             continue;
         };
         let Some(&binary) = counted.get(file) else { continue };
-        if binary && code == "M" && old_mode == new_mode {
+        // Only against the working tree: two revisions list no file that is the same in both.
+        if revs.len() == 1 && binary && code == "M" && old_mode == new_mode {
             binaries.push((file, old_hash));
         }
         files.push((code.to_owned(), file.to_owned()));
@@ -345,6 +382,39 @@ mod tests {
         let old = read_base_text(repo, &repo.join("edited"), "HEAD~1".into()).unwrap();
         assert_eq!(old.as_deref(), Some("old\n"));
         assert_eq!(list_changes(repo, "no-such-commit".into()).unwrap(), None);
+    }
+
+    #[test]
+    fn a_commits_own_changes_leave_out_what_came_after_it() {
+        let dir = committed();
+        let repo = dir.path();
+        std::fs::write(repo.join("image"), "a\0b").unwrap();
+        run(repo, &["add", "image"]);
+        commit(repo, "two");
+        std::fs::write(repo.join("edited"), "new\n").unwrap();
+        std::fs::write(repo.join("image"), "a\0c").unwrap();
+        std::fs::write(repo.join("added"), "").unwrap();
+        std::fs::remove_file(repo.join("removed")).unwrap();
+        run(repo, &["add", "-A"]);
+        commit(repo, "three");
+        // Neither an edit since nor a binary file put back as it was changes what the commit did.
+        std::fs::write(repo.join("kept"), "new\n").unwrap();
+        std::fs::write(repo.join("image"), "a\0b").unwrap();
+        std::fs::write(repo.join("untracked"), "").unwrap();
+
+        assert_eq!(
+            list_commit_changes(repo, "HEAD~1".into(), "HEAD".into()).unwrap(),
+            Some(HashMap::from([
+                (repo.join("edited"), Change::Modified),
+                (repo.join("image"), Change::Modified),
+                (repo.join("added"), Change::Added),
+                (repo.join("removed"), Change::Deleted),
+            ]))
+        );
+        assert_eq!(
+            list_commit_changes(repo, "HEAD".into(), "no-such-commit".into()).unwrap(),
+            None
+        );
     }
 
     #[test]
