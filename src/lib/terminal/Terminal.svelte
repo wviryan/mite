@@ -15,6 +15,7 @@
   import FindBar from "./FindBar.svelte";
   import { keySequence, scrollEnd } from "./keys";
   import { findPathLinks, resolvePath, wrappedText } from "./links";
+  import { lineCounter } from "./wheel";
   let {
     cwd,
     active,
@@ -115,6 +116,33 @@
     });
   }
 
+  /** A program that takes the wheel (Claude Code, vim, less) gets one scroll step per line of trackpad travel. xterm
+   * would send one per event and slow the trackpad to 30%, so each line goes back to it as a one-line wheel event,
+   * which it encodes as the program asked. */
+  function scrollByLine(term: Terminal) {
+    const count = lineCounter();
+    term.attachCustomWheelEventHandler((event) => {
+      // X10 mouse mode reports no wheel, so its scrollback still scrolls as usual.
+      const mouse = term.modes.mouseTrackingMode;
+      const taken = (mouse !== "none" && mouse !== "x10") || term.buffer.active.type === "alternate";
+      if (!taken || event.shiftKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return true;
+      event.preventDefault();
+      const screen = term.element!.querySelector(".xterm-screen")!;
+      const lines = count(event.deltaY, screen.clientHeight / term.rows);
+      const { clientX, clientY, ctrlKey, altKey, metaKey } = event;
+      for (let line = 0; line < Math.abs(lines); line++) {
+        event.target!.dispatchEvent(
+          new WheelEvent("wheel", {
+            ...{ clientX, clientY, ctrlKey, altKey, metaKey, bubbles: true, cancelable: true },
+            deltaY: Math.sign(lines),
+            deltaMode: WheelEvent.DOM_DELTA_LINE,
+          }),
+        );
+      }
+      return false;
+    });
+  }
+
   /** Reports the title the program sets (OSC 0/2) and its calls for attention (BEL, OSC 9). */
   function reportSignals(term: Terminal) {
     term.onTitleChange((title) => ontitle(title));
@@ -172,6 +200,7 @@
       else terminal.write(`\r\n[process exited ${message.exit}]\r\n`);
     };
     sendOwnKeys(terminal, send);
+    scrollByLine(terminal);
     reportSignals(terminal);
     terminal.onData(send);
     // A paste, so a program that asked for bracketed paste (zsh, Claude Code) takes it as one.
