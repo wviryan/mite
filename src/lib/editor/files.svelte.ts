@@ -3,7 +3,6 @@ import { untrack } from "svelte";
 import { register } from "../keys/commands";
 import { screen } from "../settings/settings.svelte";
 import {
-  allowAsset,
   askLarge,
   askOverwrite,
   askReload,
@@ -84,7 +83,6 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
       ? readOnly
       : [editorSetup, wrapLines, marks, darkTheme, highlighting, language ?? [], configured];
     const state = EditorState.create({ doc, extensions });
-    if (media) await allowAsset([path]);
     workspace.tabs.open(path, state, deleted, preview, lineEnding(doc), media);
     if (overtaken && shown) workspace.tabs.activePath = shown;
     if (!deleted && !media) void loadBase(workspace, path);

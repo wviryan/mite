@@ -22,7 +22,7 @@ Use these names in chat, code comments, docs, commits and TODO.md; the component
   - **Search panel** (`SearchPanel`): find and replace across the folder.
 - **Main area**: right of the sidebar; shows the editor pane, the terminal pane or the settings screen.
   - **Editor pane**: the **tab bar** (`TabBar`) of **file tabs** (a *preview tab* until kept) over the **editor**
-    (`Editor`, or `MarkdownView` for a rendered Markdown file). Its **gutter** shows **change marks** against the diff
+    (`Editor`, or `MarkdownView` for a rendered Markdown file, or the **media view** (`MediaView`) for an image). Its **gutter** shows **change marks** against the diff
     base; in *this commit only* mode, the lines that commit wrote.
   - **Terminal pane** (`TerminalTabs`): **terminal tabs** over the terminal, with its **find bar** (`FindBar`).
   - **Settings screen** (`SettingsScreen`): the settings and shortcut tables.

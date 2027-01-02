@@ -6,6 +6,7 @@
   import { screen } from "../settings/settings.svelte";
   import { refreshBases } from "./files.svelte";
   import MarkdownView from "./MarkdownView.svelte";
+  import MediaView from "./MediaView.svelte";
   import type { Tab } from "./tabs.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
 
@@ -15,8 +16,9 @@
   let view: EditorView | undefined;
   let page = $state<HTMLElement>();
 
-  // The reading view covers the editor, which stays mounted so its scroll position and cursor come back.
+  // The reading and media views cover the editor, which stays mounted so its scroll position and cursor come back.
   const reading = $derived(workspace.tabs.active?.reading ? workspace.tabs.active : undefined);
+  const media = $derived(workspace.tabs.active?.media ? workspace.tabs.active : undefined);
 
   // One view for all of the workspace's tabs: every change is written back to its active tab's state.
   $effect(() => {
@@ -82,26 +84,31 @@
     }
   });
 
-  // Coming back from the terminals or the settings, or to this folder, puts the focus back in the editor or reading view.
+  // Coming back from the terminals or the settings, or to this folder, puts the focus back in the editor or the view over it.
   // Only whether a tab is shown matters here, so renaming its file leaves focus in the tree.
   const hasTab = $derived(workspace.tabs.active !== undefined);
   $effect(() => {
     const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown;
-    if (visible && hasTab) (reading ? page : view)?.focus();
+    if (visible && hasTab) (reading || media ? page : view)?.focus();
   });
 </script>
 
-<div bind:this={host} class={["host", { hidden: !workspace.tabs.active || reading }]}></div>
+<div bind:this={host} class={["host", { hidden: !workspace.tabs.active || reading || media }]}></div>
 {#if reading}
   <!-- Keyed by tab, not path, so renaming the file leaves focus in the tree. -->
   {#key reading}
     <MarkdownView text={reading.state.doc.toString()} bind:element={page} />
   {/key}
+{:else if media}
+  {#key media}
+    <MediaView tab={media} bind:element={page} />
+  {/key}
 {/if}
 
 <style>
-  /* Both take the area under the tab bar. */
+  /* Each takes the area under the tab bar. */
   .host,
+  :global(.editor > .media),
   :global(.editor > article) {
     grid-area: 2 / 1;
   }

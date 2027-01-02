@@ -639,7 +639,7 @@ test("an image opens as a media tab: no size question, no text read, no committe
 
   const tab = workspace.tabs.active!;
   expect([tab.path, tab.media, tab.state.readOnly, isDirty(tab)]).toEqual(["/m/big.png", "image", true, false]);
-  expect(commands).toEqual(["check_path_exists", "allow_asset"]);
+  expect(commands).toEqual(["check_path_exists"]);
 });
 
 test("a change on disk bumps a media tab's version, and deleting the file closes the tab", async () => {
