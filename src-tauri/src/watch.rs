@@ -11,6 +11,7 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::error::Error;
+use crate::git::output;
 
 /// Paths a watcher reports even inside ignored folders.
 type Kept = Arc<Mutex<Vec<PathBuf>>>;
@@ -25,7 +26,8 @@ pub struct Watchers {
 impl Watchers {
     /// Watches `root`, recursively unless `shallow`; `on_change` gets the changed paths, spelled under `root` as given
     /// (FSEvents reports resolved paths, e.g. /private/var for /var). `root` itself means rescan it all. Paths that are
-    /// `ignored` are left out, unless kept.
+    /// `ignored` are left out, unless kept. A recursive watch also reports the git state that `root` keeps outside
+    /// itself, as a linked worktree does.
     fn start(
         &self,
         root: &Path,
@@ -33,6 +35,7 @@ impl Watchers {
         mut on_change: impl FnMut(Vec<String>) + Send + 'static,
     ) -> Result<u32, Error> {
         let resolved = root.canonicalize().map_err(|e| Error::path(root, e))?;
+        let git_dirs = if shallow { None } else { git_dirs_outside(&resolved)? };
         let given = root.to_path_buf();
         let spell = move |path: &Path| match path.strip_prefix(&resolved) {
             Ok(rel) if rel.as_os_str().is_empty() => given.clone(),
@@ -43,13 +46,17 @@ impl Watchers {
         let watched = root.to_path_buf();
         let kept = Kept::default();
         let reported = kept.clone();
+        let followed = git_dirs.clone();
         let handler = move |result: DebounceEventResult| match result {
             Ok(DebouncedEventBatch::Events(events)) => {
                 let kept = reported.lock().unwrap();
                 let paths: Vec<String> = events
                     .iter()
                     .map(|e| spell(&e.path))
-                    .filter(|path| !path.strip_prefix(&watched).is_ok_and(ignored) || is_kept(path, &kept))
+                    .filter(|path| match path.strip_prefix(&watched) {
+                        Ok(inside) => !ignored(inside) || is_kept(path, &kept),
+                        Err(_) => followed.as_ref().is_some_and(|dirs| dirs.follows(path)),
+                    })
                     .map(|path| path.display().to_string())
                     .collect();
                 if !paths.is_empty() {
@@ -67,6 +74,16 @@ impl Watchers {
             RecursiveMode::Recursive
         };
         debouncer.watcher().watch(root, mode).map_err(Error::message)?;
+        if let Some(GitDirs { own, common }) = &git_dirs {
+            // Not all of `common`: it holds the objects and the other worktrees' state.
+            for (dir, mode) in [
+                (own.clone(), RecursiveMode::NonRecursive),
+                (common.clone(), RecursiveMode::NonRecursive),
+                (common.join("refs"), RecursiveMode::Recursive),
+            ] {
+                debouncer.watcher().watch(&dir, mode).map_err(Error::message)?;
+            }
+        }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.watchers.lock().unwrap().insert(id, (debouncer, kept));
         Ok(id)
@@ -85,6 +102,36 @@ impl Watchers {
         let watcher = self.watchers.lock().unwrap().remove(&id);
         drop(watcher);
     }
+}
+
+/// A repository's git folder for one work tree, and the one its work trees share.
+#[derive(Clone)]
+struct GitDirs {
+    own: PathBuf,
+    common: PathBuf,
+}
+
+impl GitDirs {
+    /// Whether the branch label or git colors depend on `path`.
+    fn follows(&self, path: &Path) -> bool {
+        // `own` first: a linked worktree's is inside `common`.
+        path.strip_prefix(&self.own)
+            .or_else(|_| path.strip_prefix(&self.common))
+            .is_ok_and(followed_by_git_views)
+    }
+}
+
+/// The git folders of the work tree holding `root`, when they are not inside `root`; none outside a repository.
+fn git_dirs_outside(root: &Path) -> Result<Option<GitDirs>, Error> {
+    let args = ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"];
+    let Some(out) = output(root, &args)? else {
+        return Ok(None);
+    };
+    let Some((own, common)) = out.split_once('\n') else {
+        return Ok(None);
+    };
+    let (own, common) = (PathBuf::from(own), PathBuf::from(common));
+    Ok((!own.starts_with(root)).then_some(GitDirs { own, common }))
 }
 
 /// Whether a change to `path`, relative to the watched folder, is churn: anything inside a `node_modules` or `target`
@@ -161,6 +208,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+    use crate::git::stdout;
+    use crate::git::tests::commit;
 
     fn start(watchers: &Watchers, root: &Path) -> (u32, Receiver<Vec<String>>) {
         let (tx, rx) = mpsc::channel();
@@ -299,6 +348,24 @@ mod tests {
         for name in ignored {
             assert!(!seen.contains(&root.join(name)), "reported {name}");
         }
+    }
+
+    #[test]
+    fn reports_a_commit_in_a_linked_worktree() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let (main, linked) = (base.join("main"), base.join("linked"));
+        std::fs::create_dir(&main).unwrap();
+        stdout(&main, &["init", "-q"]).unwrap();
+        commit(&main, "first");
+        stdout(&main, &["worktree", "add", "-q", "-b", "side", "../linked"]).unwrap();
+        let watchers = Watchers::default();
+        let (_, rx) = start(&watchers, &linked);
+
+        commit(&linked, "second");
+
+        let branch = main.join(".git/refs/heads/side");
+        assert!(reported(&rx, &branch, Duration::from_secs(2)));
     }
 
     #[test]

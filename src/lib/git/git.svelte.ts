@@ -98,7 +98,7 @@ export class GitState {
   /** Checks out `branch`, a remote one as a new local branch tracking it; git's refusal is thrown. */
   async switchBranch({ name, remote }: Branch) {
     await switchBranch(this.root, name, remote);
-    // A linked worktree's git dir is outside the watcher, so nothing else reports the switch.
+    // Marked here, not left to the watcher's later report.
     this.changesStale = true;
     await Promise.all([this.refreshBranch(), this.refreshBranches()]);
   }
