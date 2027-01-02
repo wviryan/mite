@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
-  import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty } from "./api";
+  import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty, writePtyBytes } from "./api";
   import { Find } from "./find.svelte";
   import FindBar from "./FindBar.svelte";
   import { keySequence } from "./keys";
@@ -166,6 +166,7 @@
     sendOwnKeys(terminal, send);
     reportSignals(terminal);
     terminal.onData(send);
+    terminal.onBinary((data) => running() && writePtyBytes(id!, data));
     terminal.onResize(({ cols, rows }) => running() && resizePty(id!, cols, rows));
 
     spawnPty(cwd, terminal.cols, terminal.rows, onData)
