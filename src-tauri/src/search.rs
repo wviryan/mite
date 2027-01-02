@@ -31,6 +31,23 @@ const CHUNKS_AHEAD: usize = 2 * SEARCH_THREADS;
 #[derive(Default)]
 pub struct Searches(Mutex<HashMap<u32, Arc<AtomicBool>>>);
 
+impl Searches {
+    /// Runs `search` with the flag that `cancel` sets for `id`, which is known only while it runs.
+    fn run<T>(&self, id: u32, search: impl FnOnce(&AtomicBool) -> T) -> T {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.0.lock().unwrap().insert(id, cancelled.clone());
+        let result = search(&cancelled);
+        self.0.lock().unwrap().remove(&id);
+        result
+    }
+
+    fn cancel(&self, id: u32) {
+        if let Some(cancelled) = self.0.lock().unwrap().get(&id) {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
 #[derive(Deserialize, Default)]
 pub struct SearchOptions {
     case: bool,
@@ -274,21 +291,17 @@ pub fn search_files(
     options: SearchOptions,
     on_match: Channel<Vec<FileMatches>>,
 ) -> Result<SearchSummary, Error> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    searches.0.lock().unwrap().insert(id, cancelled.clone());
-    let summary = find(path, query, &options, &cancelled, |file| {
-        let _ = on_match.send(vec![file]);
-    });
-    searches.0.lock().unwrap().remove(&id);
-    summary
+    searches.run(id, |cancelled| {
+        find(path, query, &options, cancelled, |file| {
+            let _ = on_match.send(vec![file]);
+        })
+    })
 }
 
 /// Stops a running search; unknown ids are already done.
 #[tauri::command]
 pub fn cancel_search(searches: State<Searches>, id: u32) {
-    if let Some(cancelled) = searches.0.lock().unwrap().get(&id) {
-        cancelled.store(true, Ordering::Relaxed);
-    }
+    searches.cancel(id);
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -582,6 +595,20 @@ mod tests {
     }
 
     #[test]
+    fn a_search_can_be_cancelled_by_its_id_only_while_it_runs() {
+        let searches = Searches::default();
+
+        searches.run(1, |cancelled| {
+            searches.cancel(2);
+            assert!(!cancelled.load(Ordering::Relaxed));
+            searches.cancel(1);
+            assert!(cancelled.load(Ordering::Relaxed));
+        });
+
+        assert!(searches.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn leaves_queued_files_unread_once_the_search_stops() {
         let dir = folder(&[("a", "x")]);
         let matcher = matcher("x", &SearchOptions::default()).unwrap();
@@ -676,6 +703,23 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&paths[0]).unwrap(), "\u{feff}new\nnew\n");
         assert_eq!(std::fs::metadata(&paths[1]).unwrap().modified().unwrap(), past);
         assert_eq!(std::fs::read(&paths[2]).unwrap(), b"old\0");
+    }
+
+    #[test]
+    fn a_replace_that_fails_partway_names_the_file_and_stops_there() {
+        let dir = folder(&[("a", "old"), ("locked", "old"), ("z", "old")]);
+        let paths = ["a", "locked", "z"].map(|name| dir.path().join(name));
+        let mut permissions = std::fs::metadata(&paths[1]).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&paths[1], permissions).unwrap();
+
+        let error = replace_in_files(paths.to_vec(), "old", SearchOptions::default(), "new").unwrap_err();
+
+        assert!(error.to_string().contains(&*paths[1].to_string_lossy()), "{error}");
+        assert_eq!(
+            paths.map(|path| std::fs::read_to_string(path).unwrap()),
+            ["new", "old", "old"]
+        );
     }
 
     #[test]
