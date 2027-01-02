@@ -10,6 +10,7 @@
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
   import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty } from "./api";
+  import { onDropFiles, shellPaths } from "./drop";
   import { Find } from "./find.svelte";
   import FindBar from "./FindBar.svelte";
   import { keySequence } from "./keys";
@@ -166,6 +167,11 @@
     sendOwnKeys(terminal, send);
     reportSignals(terminal);
     terminal.onData(send);
+    // A paste, so a program that asked for bracketed paste (zsh, Claude Code) takes it as one.
+    onDropFiles(host, (paths) => {
+      terminal.paste(shellPaths(paths));
+      terminal.focus();
+    });
     terminal.onResize(({ cols, rows }) => running() && resizePty(id!, cols, rows));
 
     spawnPty(cwd, terminal.cols, terminal.rows, onData)
@@ -225,7 +231,7 @@
 </script>
 
 <div class={["terminal", { hidden: !active }]}>
-  <div class="host" bind:this={host}></div>
+  <div class="host" bind:this={host} data-terminal></div>
   {#if finding}
     <FindBar {search} {finder} onclose={closeFind} />
   {/if}
