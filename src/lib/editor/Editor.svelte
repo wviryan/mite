@@ -85,12 +85,14 @@
     }
   });
 
+  // Whether this folder's editor pane is the one on screen.
+  const onScreen = $derived(workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown);
+
   // Coming back from the terminals or the settings, or to this folder, puts the focus back in the editor or the view over it.
   // Only whether a tab is shown matters here, so renaming its file leaves focus in the tree.
   const hasTab = $derived(workspace.tabs.active !== undefined);
   $effect(() => {
-    const visible = workspaces.activeRoot === workspace.root && !workspace.terminals.shown && !screen.shown;
-    if (visible && hasTab) (reading || media ? page : view)?.focus();
+    if (onScreen && hasTab) (reading || media ? page : view)?.focus();
   });
 </script>
 
@@ -101,6 +103,7 @@
     <MediaView
       tab={reading}
       image={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(reading.state.doc.toString())}`}
+      active={onScreen}
       bind:element={page}
     />
   {/key}
@@ -111,7 +114,7 @@
   {/key}
 {:else if media}
   {#key media}
-    <MediaView tab={media} bind:element={page} />
+    <MediaView tab={media} active={onScreen} bind:element={page} />
   {/key}
 {/if}
 

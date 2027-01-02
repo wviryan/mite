@@ -21,3 +21,19 @@ export function isSvg(path: string): boolean {
 export function mediaKind(path: string): MediaKind | undefined {
   return kinds.get(/\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? "");
 }
+
+/** `to`, kept within 1/16 to 64, though never pushed back past `from` when a fitted image starts outside that. */
+function limitZoom(from: number, to: number): number {
+  return Math.min(Math.max(to, Math.min(from, 1 / 16)), Math.max(from, 64));
+}
+
+/** The next zoom from `scale` (1 is actual size), in or out: a power of two, so enlarged pixels stay even. */
+export function zoomStep(scale: number, direction: 1 | -1): number {
+  const exact = Math.log2(scale);
+  return limitZoom(scale, 2 ** (direction > 0 ? Math.floor(exact) + 1 : Math.ceil(exact) - 1));
+}
+
+/** The zoom after a pinch that began at `scale` has spread the fingers by `factor`. */
+export function pinchZoom(scale: number, factor: number): number {
+  return limitZoom(scale, scale * factor);
+}
