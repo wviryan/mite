@@ -80,6 +80,9 @@ Terminals run your login shell. Only Cmd shortcuts go to mite; Ctrl, Alt and Esc
 - **Cmd+K** clears the screen and scrollback, except in full-screen programs (vim, less).
 - **Cmd+F** finds: **Enter** goes to the next older match, **Shift+Enter** to the newer one, **Esc** closes.
 - **Shift+Enter** inserts a newline (Claude Code, zsh); **Cmd+Backspace** sends Ctrl+U.
+- **Cmd+Left/Right** go to the line's start and end, **Option+Left/Right** move by word, **Option+fn+Delete** deletes
+  the next word.
+- **Cmd+Up/Down** scroll to the top and bottom of the scrollback.
 - **Cmd+click** opens a URL, or a file path (with `:line:column`).
 - A tab's × turns into ● when a hidden terminal rings the bell.
 - A title that starts with ✳ or a braille spinner (Claude Code) shows as a dot before the name: gray when idle, blue
