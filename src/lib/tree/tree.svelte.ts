@@ -1,4 +1,5 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import type { Change } from "../git/git";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import { createDir, createFile, renamePath, trashPaths } from "./api";
 import { baseName, parentOf, relativeTo, renamedPath } from "../workspace/paths";
@@ -197,6 +198,15 @@ export class Tree {
   expand() {
     const row = this.cursorRow();
     if (row?.is_dir && !this.open.has(row.path)) this.toggleOpen(row.path);
+  }
+
+  /** The change the row for `entry` shows: its own, else deleted for a deleted row, else modified for a folder
+   *  holding changes. */
+  changeOf(entry: Entry): Change | undefined {
+    const { git } = this.workspace;
+    if (git.changeOf(entry.path)) return git.changeOf(entry.path);
+    if (entry.deleted) return "deleted";
+    return entry.is_dir && git.changedUnder(entry.path) ? "modified" : undefined;
   }
 
   /** The rows shown directly under the folder `dir`, in display order. */

@@ -32,12 +32,7 @@
     if (isCursor) row?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
-  const change = $derived(
-    entry.deleted
-      ? "deleted"
-      : (workspace.git.changeOf(entry.path) ??
-          (entry.is_dir && workspace.git.changedUnder(entry.path) ? "modified" : undefined)),
-  );
+  const change = $derived(workspace.tree.changeOf(entry));
 
   function click(event: MouseEvent) {
     if (event.shiftKey) return workspace.tree.extendTo(entry.path);

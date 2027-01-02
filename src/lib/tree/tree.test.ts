@@ -364,3 +364,16 @@ test("a folder not listed yet shows no deleted rows, as its files may all be on 
 
   expect(paths(w)).toEqual(["/a", "/a/new"]);
 });
+
+test("a row shows its own change, a deleted row without one deleted, a folder with changes under it modified", () => {
+  const w = workspace();
+  w.git.changes = new Map([
+    ["/a/added", "added"],
+    ["/a/src/main.ts", "modified"],
+  ]);
+
+  expect(w.tree.changeOf({ ...entry("/a/added"), deleted: true })).toBe("added");
+  expect(w.tree.changeOf({ ...entry("/a/gone", true), deleted: true })).toBe("deleted");
+  expect(w.tree.changeOf(entry("/a/src", true))).toBe("modified");
+  expect(w.tree.changeOf(entry("/a/b.ts"))).toBeUndefined();
+});
