@@ -77,6 +77,21 @@ test("replace all edits open tabs, rewrites the other files, deleted-file tabs' 
   expect(tabs.active!.state.doc.toString()).toBe("new");
 });
 
+test("replace all rewrites a file on disk when it is open as a media tab, as when it is closed", async () => {
+  const search = await searched();
+  const tabs = new Tabs();
+  tabs.open("/a/closed", EditorState.create(), false, false, "\n", "pdf");
+
+  const replaced = search.replaceAll(tabs);
+  await answer("ask_replace", true);
+  await answer("replace_in_files", { files: 2, matches: 2 });
+  await answer("search_files", { matches: 0, truncated: false });
+  await replaced;
+
+  const call = calls.find((call) => call.command === "replace_in_files")!;
+  expect(call.args).toMatchObject({ paths: ["/a/open", "/a/closed"] });
+});
+
 test("a cancelled replace all changes nothing", async () => {
   const search = await searched();
 
