@@ -72,3 +72,16 @@ test("a ring marks its tab until that tab is seen", () => {
   terminals.seen();
   expect(terminals.list[0].rang).toBe(false);
 });
+
+test("a program's leading status symbol becomes the tab's mark and leaves the title", () => {
+  const terminals = new Terminals();
+  terminals.add();
+  const [tab] = terminals.list;
+
+  terminals.rename(tab.key, "✳ Claude Code");
+  expect([tab.status, tab.title]).toEqual(["idle", "Claude Code"]);
+  terminals.rename(tab.key, "⠐ Fix the tabs");
+  expect([tab.status, tab.title]).toEqual(["working", "Fix the tabs"]);
+  terminals.rename(tab.key, "vim ✳");
+  expect([tab.status, tab.title]).toEqual([undefined, "vim ✳"]);
+});

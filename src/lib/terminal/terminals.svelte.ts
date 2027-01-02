@@ -1,7 +1,10 @@
 const defaultTitle = (key: number) => `Terminal ${key}`;
 
-/** A terminal tab; its shell lives in the Terminal component mounted for it, keyed by `key`, and starts in `cwd` (default: the workspace root). `rang` marks a bell not seen yet. */
-export type TerminalTab = { key: number; title: string; rang: boolean; cwd?: string };
+// Claude Code starts its title with ✳ when idle and a braille spinner frame when working.
+const statusSymbol = /^(?:(✳)\uFE0F?|[\u2800-\u28FF])\s*/;
+
+/** A terminal tab; its shell lives in the Terminal component mounted for it, keyed by `key`, and starts in `cwd` (default: the workspace root). `rang` marks a bell not seen yet, `status` is what the title's leading symbol says the program is doing. */
+export type TerminalTab = { key: number; title: string; rang: boolean; cwd?: string; status?: "idle" | "working" };
 
 /** Open terminal tabs, the focused one, and whether they fill the main area in place of the editor. */
 export class Terminals {
@@ -29,10 +32,13 @@ export class Terminals {
     this.activeKey = key;
   }
 
-  /** Names a tab as its program asks; an empty title brings back the default one. */
+  /** Names a tab as its program asks, turning a leading status symbol into `status`; an empty title brings back the default one. */
   rename(key: number, title: string) {
     const tab = this.find(key);
-    if (tab) tab.title = title || defaultTitle(key);
+    if (!tab) return;
+    const symbol = statusSymbol.exec(title);
+    tab.status = symbol ? (symbol[1] ? "idle" : "working") : undefined;
+    tab.title = title.slice(symbol?.[0].length ?? 0) || defaultTitle(key);
   }
 
   ring(key: number) {
