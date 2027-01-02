@@ -1,3 +1,5 @@
+import { mediaKind } from "../editor/media";
+
 // SVGs vendored from Material Icon Theme (MIT, see LICENSE), recolored to one gray.
 const urls = import.meta.glob<string>("./*.svg", { query: "?url", import: "default", eager: true });
 
@@ -38,7 +40,7 @@ const byExtension = new Map(
     makefile: ["mk"],
     python: ["py"],
     go: ["go"],
-    image: ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"],
+    image: ["svg"],
     lock: ["lock"],
     settings: ["env", "properties", "editorconfig"],
     database: ["sql"],
@@ -56,6 +58,6 @@ export function iconFor(name: string, isDir: boolean, open = false): string {
       : "folder"
     : prettierConfig.test(lower)
       ? "prettier"
-      : (byName.get(lower) ?? byExtension.get(lower.slice(lower.lastIndexOf(".") + 1)) ?? "file");
+      : (byName.get(lower) ?? byExtension.get(lower.slice(lower.lastIndexOf(".") + 1)) ?? mediaKind(lower) ?? "file");
   return urls[`./${icon}.svg`];
 }
