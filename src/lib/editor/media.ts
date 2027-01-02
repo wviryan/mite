@@ -1,8 +1,14 @@
 /** What a media tab shows. */
-export type MediaKind = "image";
+export type MediaKind = "image" | "audio" | "video";
 
-const kinds = new Map<string, MediaKind>(
-  ["png", "jpg", "jpeg", "gif", "webp", "ico", "bmp"].map((extension) => [extension, "image"]),
+const extensions: Record<MediaKind, string[]> = {
+  image: ["png", "jpg", "jpeg", "gif", "webp", "ico", "bmp"],
+  audio: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus"],
+  video: ["mp4", "m4v", "mov", "webm"],
+};
+
+const kinds = new Map(
+  Object.entries(extensions).flatMap(([kind, names]) => names.map((name) => [name, kind as MediaKind] as const)),
 );
 
 /** The kind of media `path` names by its extension, undefined for any other file. */

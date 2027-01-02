@@ -9,6 +9,7 @@
   let src = $state<string>();
   let size = $state("");
   let bytes = $state<number>();
+  let unplayable = $state(false);
 
   const fail = (error: unknown) => (editorStatus.error = String(error));
 
@@ -16,6 +17,7 @@
   $effect(() => {
     const { path, version = 0 } = tab;
     let stale = false;
+    unplayable = false;
     if (tab.media === "binary") {
       readFileSize(path).then((read) => {
         if (!stale) bytes = read;
@@ -36,13 +38,21 @@
 
 <div bind:this={element} class="media" tabindex="-1">
   <div class="stage">
-    {#if tab.media === "binary"}
-      {#if bytes !== undefined}
+    {#if tab.media === "binary" || unplayable}
+      {#if unplayable}
+        <p>Can't play this file</p>
+      {:else if bytes !== undefined}
         <p>Binary file, {Math.ceil(bytes / 1024)} KB</p>
       {/if}
       <button onclick={() => openPath(tab.path).catch(fail)}>Open in default app</button>
-    {:else if src}
+    {:else if src && tab.media === "image"}
       <img {src} alt="" onload={measure} />
+    {:else if src && tab.media === "audio"}
+      <audio {src} controls onerror={() => (unplayable = true)}></audio>
+    {:else if src}
+      <!-- A local file comes without a caption track. -->
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video {src} controls onerror={() => (unplayable = true)}></video>
     {/if}
   </div>
   <footer>{size}</footer>
@@ -67,11 +77,15 @@
     padding: 16px;
   }
 
-  /* The checkerboard shows which parts are transparent. */
-  img {
+  img,
+  video {
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+  }
+
+  /* The checkerboard shows which parts are transparent. */
+  img {
     background: repeating-conic-gradient(var(--panel) 0 25%, var(--control-border) 0 50%) 0 0 / 16px 16px;
   }
 
