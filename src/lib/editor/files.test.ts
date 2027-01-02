@@ -622,3 +622,49 @@ test("a script without an extension is highlighted by its #! line", async () => 
   await openFile(workspace, "/a/gradlew");
   expect(workspace.tabs.active!.state.facet(language)?.name).toBe("shell");
 });
+
+test("an image opens as a media tab: no size question, no text read, no committed text, never written", async () => {
+  workspaces.open("/m");
+  const workspace = workspaces.active!;
+  const commands: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    commands.push(command);
+    if (command === "read_file_size") return 10 * 1024 * 1024 + 1;
+    return command === "check_path_exists";
+  });
+
+  await openFile(workspace, "/m/big.png");
+  runCommand("file.save");
+  await refreshBases(workspace);
+
+  const tab = workspace.tabs.active!;
+  expect([tab.path, tab.media, tab.state.readOnly, isDirty(tab)]).toEqual(["/m/big.png", "image", true, false]);
+  expect(commands).toEqual(["check_path_exists", "allow_asset"]);
+});
+
+test("a change on disk bumps a media tab's version, and deleting the file closes the tab", async () => {
+  const workspace = new Workspace("/a");
+  let onDisk = true;
+  vi.mocked(invoke).mockImplementation(async (command) => (command === "check_path_exists" ? onDisk : null));
+  await openFile(workspace, "/a/x.png");
+
+  reloadChanged(workspace, ["/a/x.png"]);
+  await vi.waitFor(() => expect(workspace.tabs.active?.version).toBe(1));
+
+  onDisk = false;
+  reloadChanged(workspace, ["/a"]);
+  await vi.waitFor(() => expect(workspace.tabs.list).toEqual([]));
+});
+
+test("an image that is gone from disk opens no tab and shows the error", async () => {
+  const workspace = new Workspace("/a");
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "read_file") throw "cannot read";
+    return command === "read_file_size" ? 0 : false;
+  });
+
+  await openFile(workspace, "/a/gone.png");
+
+  expect(workspace.tabs.list).toEqual([]);
+  expect(editorStatus.error).toBe("cannot read");
+});
