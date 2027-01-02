@@ -419,7 +419,7 @@ mod tests {
         std::fs::write(sub.join("nul"), b"a\0b").unwrap();
         std::fs::write(sub.join("latin1"), b"caf\xe9").unwrap();
         run(&sub, &["add", "."]);
-        run(&sub, &["commit", "-q", "-m", "binaries"]);
+        commit(dir.path(), "binaries");
 
         let binary = |name: &str| check_base_is_binary(&sub, &sub.join(name), "HEAD".into()).unwrap();
         assert_eq!(
