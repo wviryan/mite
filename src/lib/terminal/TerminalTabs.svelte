@@ -78,7 +78,7 @@
   .name {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
   }
 
   .mark {
