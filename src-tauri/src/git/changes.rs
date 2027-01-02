@@ -24,14 +24,14 @@ pub struct BaseCommit {
     parent: String,
 }
 
-/// The commits the folder at `path` can compare against: the last 50, newest first, so HEAD leads.
+/// The commits the folder at `path` can compare against: the last 8, newest first, so HEAD leads.
 /// Outside a git work tree, or before the first commit, the list is empty.
 #[tauri::command(async)]
 pub fn list_base_commits(path: &Path) -> Result<Vec<BaseCommit>, Error> {
     if !inside_work_tree(path)? || output(path, &["rev-parse", "--verify", "-q", "HEAD"])?.is_none() {
         return Ok(Vec::new());
     }
-    log(path, &["-n", "50"])
+    log(path, &["-n", "8"])
 }
 
 /// The commits `git log` selects with `range`, newest first, HEAD marked as such.
@@ -382,6 +382,16 @@ mod tests {
         assert_eq!(picks(dir.path()), history);
         let head = &list_base_commits(dir.path()).unwrap()[0];
         assert!(head.hash.starts_with(&head.short) && head.hash.len() > head.short.len());
+    }
+
+    #[test]
+    fn offers_at_most_eight_commits() {
+        let dir = committed();
+        for subject in 2..=9 {
+            commit(dir.path(), &subject.to_string());
+        }
+
+        assert_eq!(list_base_commits(dir.path()).unwrap().len(), 8);
     }
 
     #[test]

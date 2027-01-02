@@ -63,7 +63,7 @@ button beside the branch fetches all remotes and drops branches deleted there. m
 fetch that needs one fails.
 
 In a repository with a commit, changes are marked against a base commit, HEAD by default; click it in the middle of the
-status bar to pick one of the last 50.
+status bar to pick one of the last 8.
 
 - The tree colors new files green, changed files and their folders yellow, and deleted files red. A deleted file opens
   read-only.
