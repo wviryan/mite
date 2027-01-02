@@ -38,9 +38,10 @@ async function freshSession() {
   vi.useRealTimers();
   vi.resetModules();
   const { flushSync } = await import("svelte");
+  const { editorStatus } = await import("../editor/files.svelte");
   const { workspaces: open } = await import("../workspace/workspaces.svelte");
   const { saveNow, startSession } = await import("./session.svelte");
-  return { flushSync, open, saveNow, startSession };
+  return { editorStatus, flushSync, open, saveNow, startSession };
 }
 
 test("a restored session snapshots back to itself", async () => {
@@ -136,4 +137,33 @@ test("a save waits for the one before it, so quitting can't be overtaken by an o
   finish();
   await Promise.all([first, second]);
   expect(saves.map((session) => session.active)).toEqual(["/first", "/second"]);
+});
+
+test("a session that can't be loaded leaves saving on", async () => {
+  const { open, saveNow, startSession } = await freshSession();
+  const saves: Session[] = [];
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "load_session") throw "corrupt";
+    if (command === "save_session") saves.push((args as { session: Session }).session);
+    return null;
+  });
+
+  await expect(startSession()).rejects.toBe("corrupt");
+  open.open("/after");
+  await saveNow();
+
+  expect(saves.map((session) => session.active)).toEqual(["/after"]);
+});
+
+test("a failed save shows its error", async () => {
+  const { editorStatus, saveNow, startSession } = await freshSession();
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "save_session") throw "disk full";
+    return null;
+  });
+
+  await startSession();
+  await saveNow();
+
+  expect(editorStatus.error).toBe("disk full");
 });
