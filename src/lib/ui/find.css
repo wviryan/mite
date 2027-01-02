@@ -13,16 +13,8 @@
   gap: 2px;
 }
 
-.mite-find input {
+.mite-find .mite-field {
   width: 320px;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid var(--control-border);
-  border-radius: 4px;
-  color: inherit;
-  font: inherit;
-  background: var(--bg);
-  outline: none;
 }
 
 .mite-find button {
@@ -36,18 +28,97 @@
   cursor: default;
 }
 
-.mite-find button.text {
-  border-color: var(--control-border);
-}
-
-.mite-find button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--selection);
-}
-
 .mite-find .count {
   min-width: 90px;
   padding: 0 6px;
   color: var(--dim);
   font-size: 12px;
+}
+
+/* A text field with its option toggles inside, on its right edge; the text stops short of them. Here and in the
+   sidebar search. */
+.mite-field {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding-right: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.mite-field:focus-within {
+  border-color: var(--accent);
+}
+
+.mite-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  outline: none;
+}
+
+.mite-field button {
+  min-width: 0;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  background: none;
+  cursor: default;
+}
+
+.mite-field button:hover,
+button.mite-icon:hover:enabled {
+  background: var(--hover);
+}
+
+.mite-field button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--selection);
+}
+
+/* An icon-only button: the icon is a mask, so it takes the text color and dims when disabled. */
+button.mite-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--dim);
+  background: none;
+  cursor: default;
+}
+
+button.mite-icon::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+button.mite-icon:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+button.mite-icon.replace {
+  --icon: url("./icons/replace.svg");
+}
+
+button.mite-icon.replace-all {
+  --icon: url("./icons/replace-all.svg");
 }

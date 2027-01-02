@@ -1,5 +1,4 @@
 <script lang="ts">
-  import BranchLabel from "./BranchLabel.svelte";
   import FilterPopup from "../ui/FilterPopup.svelte";
   import { type Workspace, workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
   import { type Branch, type BranchInfo, branchLabel, filterBranches } from "./git";
@@ -60,7 +59,7 @@
       <circle cx="11.5" cy="5.5" r="1.5" />
       <path d="M4.5 5v6M11.5 7c0 3-4 2.500-6.500 4" />
     </svg>
-    <BranchLabel {info} />
+    <span>{info.branch ?? info.head}</span>
   </button>
   <button
     class="fetch"
@@ -128,7 +127,7 @@
   }
 
   /* A long name is cut off rather than widening its column. */
-  button :global(span) {
+  button span {
     overflow: hidden;
     text-overflow: ellipsis;
   }

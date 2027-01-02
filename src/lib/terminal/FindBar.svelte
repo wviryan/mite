@@ -73,36 +73,38 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="mite-find" onkeydown={keydown}>
   <div class="row">
-    <input
-      bind:this={input}
-      value={query}
-      oninput={() => {
-        query = input.value;
-        find();
-      }}
-      placeholder="Find"
-      aria-label="Find"
-      spellcheck="false"
-      autocomplete="off"
-      autocapitalize="off"
-    />
-    {#snippet toggle(title: string, label: string, pressed: boolean, flip: () => void)}
-      <button
-        type="button"
-        {title}
-        aria-label={title}
-        aria-pressed={pressed}
-        onclick={() => {
-          flip();
+    <div class="mite-field">
+      <input
+        bind:this={input}
+        value={query}
+        oninput={() => {
+          query = input.value;
           find();
         }}
-      >
-        {label}
-      </button>
-    {/snippet}
-    {@render toggle("Match case", "Aa", caseSensitive, () => (caseSensitive = !caseSensitive))}
-    {@render toggle("Regular expression", ".*", regex, () => (regex = !regex))}
-    {@render toggle("Whole word", "ab", wholeWord, () => (wholeWord = !wholeWord))}
+        placeholder="Find"
+        aria-label="Find"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+      />
+      {#snippet toggle(title: string, label: string, pressed: boolean, flip: () => void)}
+        <button
+          type="button"
+          {title}
+          aria-label={title}
+          aria-pressed={pressed}
+          onclick={() => {
+            flip();
+            find();
+          }}
+        >
+          {label}
+        </button>
+      {/snippet}
+      {@render toggle("Match case", "Aa", caseSensitive, () => (caseSensitive = !caseSensitive))}
+      {@render toggle("Regular expression", ".*", regex, () => (regex = !regex))}
+      {@render toggle("Whole word", "ab", wholeWord, () => (wholeWord = !wholeWord))}
+    </div>
     <span class="count">{count}</span>
     <button type="button" title="Previous match" aria-label="Previous match" onclick={() => find()}>↑</button>
     <button type="button" title="Next match" aria-label="Next match" onclick={() => find(true)}>↓</button>

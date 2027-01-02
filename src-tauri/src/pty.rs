@@ -53,6 +53,15 @@ impl Drop for Session {
     }
 }
 
+fn size(cols: u16, rows: u16) -> PtySize {
+    PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    }
+}
+
 impl Ptys {
     /// Starts `command` in a new pty; `on_message` gets each chunk of output as `Raw`, then, once the output has ended
     /// and the shell exited, `{"exit":code}` as `Json`; a killed shell gets no exit message.
@@ -63,14 +72,7 @@ impl Ptys {
         rows: u16,
         mut on_message: impl FnMut(InvokeResponseBody) + Send + 'static,
     ) -> Result<u32, Error> {
-        let pair = native_pty_system()
-            .openpty(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(Error::message)?;
+        let pair = native_pty_system().openpty(size(cols, rows)).map_err(Error::message)?;
         let child = pair.slave.spawn_command(command).map_err(Error::message)?;
         // The output only ends once every handle on the slave side is closed, ours included.
         drop(pair.slave);
@@ -124,15 +126,7 @@ impl Ptys {
         let session = sessions
             .get(&id)
             .ok_or_else(|| Error::Message(format!("no shell {id}")))?;
-        session
-            .master
-            .resize(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(Error::message)
+        session.master.resize(size(cols, rows)).map_err(Error::message)
     }
 
     /// Kills the shell; its output ends, so the reader thread stops. Unknown ids are already gone.
@@ -173,6 +167,11 @@ pub fn spawn_pty(ptys: State<Ptys>, cwd: Option<&Path>, cols: u16, rows: u16, on
 #[tauri::command]
 pub fn write_pty(ptys: State<Ptys>, id: u32, data: String) -> Result<(), Error> {
     ptys.write(id, data.as_bytes())
+}
+
+#[tauri::command]
+pub fn write_pty_bytes(ptys: State<Ptys>, id: u32, data: Vec<u8>) -> Result<(), Error> {
+    ptys.write(id, &data)
 }
 
 #[tauri::command]
@@ -330,6 +329,27 @@ mod tests {
         assert_eq!(output_until_end(&rx).1, None);
     }
 
+    /// Waits until shell `id`'s process runs `program`.
+    fn wait_for_program(ptys: &Ptys, id: u32, program: &str) {
+        let pid = ptys.sessions.lock().unwrap()[&id]
+            .child
+            .process_id()
+            .unwrap()
+            .to_string();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let ps = std::process::Command::new("ps")
+                .args(["-o", "comm=", "-p", &pid])
+                .output()
+                .unwrap();
+            if String::from_utf8_lossy(&ps.stdout).trim().ends_with(program) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "{program} never started");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn a_shell_that_closed_its_tty_can_still_be_killed() {
         let ptys = Ptys::default();
@@ -337,8 +357,8 @@ mod tests {
         let mut command = CommandBuilder::new("/bin/zsh");
         command.args(["-f", "-c", "exec sleep 30 </dev/null >/dev/null 2>&1"]);
         let (id, rx) = spawn(&ptys, command);
-        // Lets the output end while the process lives on.
-        std::thread::sleep(Duration::from_millis(500));
+        // Once `sleep` runs, nothing holds the tty: the output ends while the process lives on.
+        wait_for_program(&ptys, id, "sleep");
 
         ptys.kill(id);
 

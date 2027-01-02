@@ -7,20 +7,37 @@ import { parentOf } from "../workspace/paths";
 import * as api from "./api";
 
 export type Setting = keyof typeof defaults;
-export type NumberSetting = Exclude<Setting, "code.font">;
+export type ChoiceSetting = "code.font" | "git.commitDiff";
+export type NumberSetting = Exclude<Setting, ChoiceSetting>;
 
-const defaults = { "code.font": "Lilex", "editor.fontSize": 15, "editor.tabWidth": 2, "terminal.fontSize": 15 };
+const defaults = {
+  "code.font": "Lilex",
+  "editor.fontSize": 15,
+  "editor.tabWidth": 2,
+  "terminal.fontSize": 15,
+  "git.commitDiff": "since",
+};
 /** What the settings screen calls each setting. */
 export const settingNames: Record<Setting, string> = {
   "code.font": "Code font",
   "editor.fontSize": "Editor font size",
   "editor.tabWidth": "Tab width",
   "terminal.fontSize": "Terminal font size",
+  "git.commitDiff": "Commit diff",
 };
 /** The fonts "code.font", the editor and terminal font, accepts: the bundled ones (Lilex, the default, is Zed's), then monospace fonts macOS ships. */
 export const fonts = ["Lilex", "JetBrains Mono", "SF Mono", "Menlo", "Monaco", "Courier New"];
 /** The CSS font list for a font; the system monospace, which is SF Mono, covers a name CSS can't find. */
 export const fontStack = (font: string) => `"${font}", ui-monospace, Menlo, monospace`;
+/** The values each choice setting accepts, with what the settings screen calls them. */
+export const choices: Record<ChoiceSetting, [value: string, label: string][]> = {
+  "code.font": fonts.map((font) => [font, font]),
+  "git.commitDiff": [
+    ["since", "Since commit"],
+    ["commit", "This commit only"],
+  ],
+};
+export const isChoice = (key: Setting): key is ChoiceSetting => key in choices;
 /** The whole numbers each numeric setting accepts, both ends included. */
 export const ranges: Record<NumberSetting, [number, number]> = {
   "editor.fontSize": [6, 72],
@@ -41,17 +58,24 @@ register("settings.toggle", () => {
 });
 
 function accepts(key: Setting, value: unknown) {
-  if (key === "code.font") return fonts.includes(value as string);
+  if (isChoice(key)) return choices[key].some(([choice]) => choice === value);
   const [min, max] = ranges[key];
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
 const expected = (key: Setting) =>
-  key === "code.font" ? `one of ${fonts.join(", ")}` : `a whole number from ${ranges[key].join(" to ")}`;
+  isChoice(key)
+    ? `one of ${choices[key].map(([choice]) => choice).join(", ")}`
+    : `a whole number from ${ranges[key].join(" to ")}`;
+
+// Replies can arrive in either order: only the latest call's is applied.
+let loads = 0;
 
 export async function loadSettings() {
+  const load = ++loads;
   try {
     const overrides = await api.loadSettings();
+    if (load !== loads) return;
     const loaded = { ...defaults };
     const errors: string[] = [];
     for (const key of Object.keys(defaults) as Setting[]) {
@@ -64,7 +88,7 @@ export async function loadSettings() {
     screen.overridden = Object.keys(overrides);
     settingsStatus.error = errors.join("; ");
   } catch (error) {
-    settingsStatus.error = String(error);
+    if (load === loads) settingsStatus.error = String(error);
   }
 }
 

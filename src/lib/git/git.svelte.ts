@@ -1,5 +1,22 @@
-import { fetchBranches, listBaseCommits, listBranches, listChanges, readBranch, switchBranch } from "./api";
-import type { BaseChoice, BaseCommit, Branch, BranchInfo, Change } from "./git";
+import { settings } from "../settings/settings.svelte";
+import {
+  fetchBranches,
+  listBaseCommits,
+  listBranches,
+  listChanges,
+  listCommitChanges,
+  readBranch,
+  switchBranch,
+} from "./api";
+import {
+  UNCOMMITTED,
+  type BaseChoice,
+  type BaseCommit,
+  type BaseEntry,
+  type Branch,
+  type BranchInfo,
+  type Change,
+} from "./git";
 
 /** `read` run one at a time: calls made during a run share one rerun after it. */
 export function sharedRuns(read: () => Promise<void>): () => Promise<void> {
@@ -38,14 +55,14 @@ export class GitState {
   branches = $state<Branch[]>([]);
   private branchesCalls = 0;
   fetching = $state(false);
-  base = $state<BaseChoice>({ kind: "head" });
+  base = $state<BaseChoice>(UNCOMMITTED);
   commits = $state<BaseCommit[]>([]);
   private commitsCalls = 0;
   /** Committed-text reads per file: a reply overtaken by a later one is dropped. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   readonly baseCalls = new Map<string, number>();
-  /** The files under the root changed since the diff base, spelled as git lists them; empty outside a git repository or
-   *  before its first commit. */
+  /** The files under the root changed since the diff base, or by the picked commit alone (`git.commitDiff`), spelled as
+   *  git lists them; empty outside a git repository or before its first commit. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
   changes = $state<Map<string, Change>>(new Map());
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- derived whole, never mutated
@@ -81,25 +98,45 @@ export class GitState {
   /** Checks out `branch`, a remote one as a new local branch tracking it; git's refusal is thrown. */
   async switchBranch({ name, remote }: Branch) {
     await switchBranch(this.root, name, remote);
-    // A linked worktree's git dir is outside the watcher, so nothing else reports the switch.
+    // Marked here, not left to the watcher's later report.
     this.changesStale = true;
     await Promise.all([this.refreshBranch(), this.refreshBranches()]);
   }
 
-  /** The revision the tree colors and gutter marks compare against. */
+  /** The revision the tree colors and gutter marks compare against: HEAD for the uncommitted changes, else the picked
+   *  commit's parent, so the commit's own changes show with those made since. */
   get baseRev(): string {
-    return this.base.kind === "commit" ? this.base.hash : "HEAD";
+    return this.base.kind === "commit" ? this.base.parent : "HEAD";
   }
 
-  /** The listed commit the base stands for: HEAD's leads the list, none for a pick no longer listed. */
-  get selectedBase(): BaseCommit | undefined {
+  /** The picked commit when only its own changes show (`git.commitDiff`). */
+  get commitAlone() {
+    return this.base.kind === "commit" && settings["git.commitDiff"] === "commit" ? this.base : undefined;
+  }
+
+  /** The revision holding the text of `path`, a changed file gone from disk: the base, or with a commit's changes alone
+   *  that commit, its parent when the commit deleted the file. */
+  goneRev(path: string): string {
+    const commit = this.commitAlone;
+    if (!commit) return this.baseRev;
+    return this.changeOf(path) === "deleted" ? commit.parent : commit.hash;
+  }
+
+  /** The diff base picker's entries: the uncommitted changes, then the listed commits, HEAD's first. */
+  get bases(): BaseEntry[] {
+    return [UNCOMMITTED, ...this.commits];
+  }
+
+  /** The entry the base stands for; none for a commit no longer listed. */
+  get selectedBase(): BaseEntry | undefined {
     const base = this.base;
-    if (base.kind === "commit") return this.commits.find((commit) => commit.hash === base.hash);
-    return this.commits[0];
+    if (base.kind === "uncommitted") return UNCOMMITTED;
+    return this.commits.find((commit) => commit.hash === base.hash);
   }
 
-  chooseBase({ kind, hash }: BaseCommit) {
-    this.base = kind === "commit" ? { kind, hash } : { kind };
+  /** Picks `entry` as the base; HEAD's commit is pinned like any other. */
+  chooseBase(entry: BaseEntry) {
+    this.base = entry.kind === "uncommitted" ? UNCOMMITTED : { kind: "commit", hash: entry.hash, parent: entry.parent };
   }
 
   /** Rereads the commits offered as diff base; a reply overtaken by a later call is dropped. */
@@ -111,7 +148,10 @@ export class GitState {
 
   /** Rereads the changed files from git, one run at a time. */
   readonly refreshChanges = sharedRuns(async () => {
-    const changed = await listChanges(this.root, this.baseRev);
+    const commit = this.commitAlone;
+    const changed = commit
+      ? await listCommitChanges(this.root, commit.parent, commit.hash)
+      : await listChanges(this.root, this.baseRev);
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
     this.changes = new Map(Object.entries(changed ?? {}));
   });

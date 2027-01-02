@@ -2,7 +2,7 @@ import { indentUnit, language } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { invoke } from "@tauri-apps/api/core";
 import { flushSync } from "svelte";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { runCommand } from "../keys/commands";
 import { screen, settings } from "../settings/settings.svelte";
 import { Workspace, workspaces } from "../workspace/workspaces.svelte";
@@ -12,6 +12,11 @@ import { failReread } from "./testing";
 import { isDirty } from "./tabs.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+beforeEach(() => {
+  vi.mocked(invoke).mockReset();
+  settings["editor.tabWidth"] = 2;
+});
 
 test("closes the shown terminal, and the file only while the editor shows", async () => {
   const workspace = new Workspace("/a");
@@ -56,6 +61,30 @@ test("marks an opened file against its committed text, and again after that text
   expect(marks()).toEqual([]);
 });
 
+test("with a commit's changes alone, marks the lines the commit wrote; none in a shallow clone's first commit", async () => {
+  const workspace = new Workspace("/c");
+  settings["git.commitDiff"] = "commit";
+  let blamed = "";
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "list_commit_lines") return command === "read_base_text" ? "one\n" : "one\ntwo\nthree\n";
+    blamed = (args as { contents: string }).contents;
+    return [2];
+  });
+  const marks = () => markedLines(workspace.tabs.active!.state);
+
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "before" };
+  await openFile(workspace, "/c/x");
+  await vi.waitFor(() => expect(marks()).toEqual([[2, "changed"]]));
+  workspace.tabs.edit("/c/x", "typed\n");
+  await refreshBases(workspace);
+  expect(blamed).toBe("typed\n");
+
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "picked" };
+  await refreshBases(workspace);
+  expect(marks()).toEqual([]);
+  settings["git.commitDiff"] = "since";
+});
+
 test("a file over 10 MB opens only after the question is accepted", async () => {
   const workspace = new Workspace("/a");
   let accept = false;
@@ -79,8 +108,10 @@ test("opens a deleted file at its committed text, read-only and never written, u
   const workspace = workspaces.active!;
   workspace.git.changes = new Map([["/d/x", "deleted"]]);
   const commands: string[] = [];
+  let onDisk = false;
   vi.mocked(invoke).mockImplementation(async (command) => {
     commands.push(command);
+    if (command === "check_path_exists") return onDisk;
     return command === "read_base_text" ? "committed\n" : "restored\n";
   });
 
@@ -91,12 +122,35 @@ test("opens a deleted file at its committed text, read-only and never written, u
   expect(tab.state.readOnly).toBe(true);
   runCommand("file.save");
   await refreshBases(workspace);
-  expect(commands).toEqual(["read_base_text"]);
+  expect(commands).toEqual(["check_path_exists", "read_base_text"]);
 
-  workspace.git.changes = new Map();
+  onDisk = true;
   await openFile(workspace, "/d/x");
   expect(workspace.tabs.active?.deleted).toBe(false);
   expect(workspace.tabs.active?.state.doc.toString()).toBe("restored\n");
+});
+
+test("opens a file gone from disk at the picked commit's text, or its parent's when the commit deleted it", async () => {
+  const workspace = new Workspace("/e");
+  settings["git.commitDiff"] = "commit";
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "before" };
+  workspace.git.changes = new Map([
+    ["/e/added", "added"],
+    ["/e/removed", "deleted"],
+  ]);
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "check_path_exists" ? false : (args as { base: string }).base,
+  );
+
+  for (const [path, rev] of [
+    ["/e/added", "picked"],
+    ["/e/removed", "before"],
+  ]) {
+    await openFile(workspace, path);
+    expect(workspace.tabs.active?.deleted).toBe(true);
+    expect(workspace.tabs.active?.state.doc.toString()).toBe(rev);
+  }
+  settings["git.commitDiff"] = "since";
 });
 
 test("an open tab takes tab width and indent from the settings and follows a change", async () => {
@@ -365,13 +419,17 @@ test("a reload rereads a file whose read failed while it was being saved", async
   workspace.tabs.markSaved("/u/x", workspace.tabs.active!.state.doc);
   let finishWrite = () => {};
   let written = false;
+  let rereads = 0;
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "write_file") {
       await new Promise<void>((resolve) => (finishWrite = resolve));
       written = true;
     }
     if (command === "read_file") {
-      if (written) return "new";
+      if (written) {
+        rereads++;
+        return "new";
+      }
       // The save starts under this read, which then finds the file cut off inside a character.
       runCommand("file.save");
       await Promise.resolve();
@@ -385,6 +443,7 @@ test("a reload rereads a file whose read failed while it was being saved", async
   // Not marked as gone while the write is still running.
   expect(workspace.tabs.active!.saved?.toString()).toBe("new");
   finishWrite();
+  await vi.waitFor(() => expect(rereads).toBe(1));
 });
 
 test("a successful background reload keeps the error of a failed save", async () => {
@@ -501,6 +560,26 @@ test("a failed write shows its error and leaves the tab unsaved, and a later sav
   await vi.waitFor(() => expect(written).toEqual(["typed"]));
   await vi.waitFor(() => expect(isDirty(workspace.tabs.active!)).toBe(false));
   expect(editorStatus.error).toBe("");
+});
+
+test("a file renamed while it is being saved ends up saved under its new name", async () => {
+  workspaces.open("/r");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/r/x", EditorState.create({ doc: "old" }));
+  workspace.tabs.edit("/r/x", "typed");
+  let finish: (() => void) | undefined;
+  vi.mocked(invoke).mockImplementation((command) => {
+    if (command !== "write_file") return Promise.resolve(null);
+    return new Promise<void>((resolve) => (finish = resolve));
+  });
+
+  runCommand("file.save");
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  workspace.renamed("/r/x", "/r/y");
+  finish!();
+
+  await vi.waitFor(() => expect(isDirty(workspace.tabs.active!)).toBe(false));
+  expect(workspace.tabs.active!.path).toBe("/r/y");
 });
 
 // Nothing watches a file outside the folder, so the save itself looks at the disk.

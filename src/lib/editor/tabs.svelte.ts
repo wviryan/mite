@@ -1,6 +1,6 @@
 import type { EditorState, StateEffect, Text } from "@codemirror/state";
 import { renamedPath } from "../workspace/paths";
-import { setBase } from "./gutter";
+import { setBase, setLines } from "./gutter";
 import { languageFor } from "./language";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
@@ -160,10 +160,11 @@ export class Tabs {
     tab.stale = false;
   }
 
-  /** Gives the tab the committed text its gutter marks compare against; null for none. */
-  setBase(path: string, base: string | null) {
+  /** Gives the tab the committed text its gutter marks compare against, null for none, or the 1-based `lines` its
+   *  gutter marks instead. */
+  setBase(path: string, base: string | null, lines: number[] | null = null) {
     const tab = this.find(path);
-    if (tab) tab.state = tab.state.update({ effects: setBase.of(base) }).state;
+    if (tab) tab.state = tab.state.update({ effects: [setBase.of(base), setLines.of(lines)] }).state;
   }
 
   /** Applies a configuration change to every tab. */
@@ -209,8 +210,4 @@ function changeTo(from: string, to: string) {
   let end = 0;
   while (end < from.length - start && end < to.length - start && from.at(-1 - end) === to.at(-1 - end)) end++;
   return { from: start, to: from.length - end, insert: to.slice(start, to.length - end) };
-}
-
-export function dirtyTabs(tabs: Tab[]): Tab[] {
-  return tabs.filter(isDirty);
 }

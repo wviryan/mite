@@ -35,7 +35,12 @@
     <div class="tabs">
       {#each terminals.list as tab (tab.key)}
         <div class={["tab", { active: tab.key === terminals.activeKey }]} title={tab.title}>
-          <button class="name" onclick={() => terminals.focus(tab.key)}>{tab.title}</button>
+          <button class="name" onclick={() => terminals.focus(tab.key)}>
+            {#if tab.status}
+              <span class={["mark", tab.status]} role="img" aria-label={tab.status}></span>
+            {/if}
+            <span class="label">{tab.title}</span>
+          </button>
           <button class={["close", { rang: tab.rang }]} aria-label="Close" onclick={() => terminals.close(tab.key)}>
             {tab.rang ? "●" : "×"}
           </button>
@@ -70,9 +75,40 @@
     display: none;
   }
 
-  /* Programs set long titles. */
   .name {
-    max-width: 240px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mark {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dim);
+  }
+
+  .working {
+    background: var(--accent);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.25;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .working {
+      animation: none;
+    }
+  }
+
+  /* Programs set long titles. */
+  .label {
+    max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

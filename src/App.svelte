@@ -19,8 +19,8 @@
   import { refreshBranch, workspaces, workspaceStatus } from "./lib/workspace/workspaces.svelte";
   import WorkspaceSync from "./lib/workspace/WorkspaceSync.svelte";
 
-  // Focus rereads branch labels and git colors: a linked worktree's git dir lives outside its folder, so the
-  // watcher misses commits and switches there.
+  // Focus rereads branch labels and git colors too, for changes outside what the watchers cover, such as the global
+  // ignore file.
   function refreshGit() {
     for (const workspace of workspaces.list) {
       refreshBranch(workspace);

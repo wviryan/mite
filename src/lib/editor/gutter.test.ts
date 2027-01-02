@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "vitest";
-import { diffGutter, markedLines, setBase } from "./gutter";
+import { diffGutter, markedLines, setBase, setLines } from "./gutter";
 
 function edited(base: string | null, doc: string) {
   return EditorState.create({ doc, extensions: diffGutter }).update({ effects: setBase.of(base) }).state;
@@ -25,4 +25,23 @@ test("follows typing, and marks nothing without a base", () => {
 
   expect(markedLines(state.update({ changes: { from: 4, insert: "two\n" } }).state)).toEqual([[2, "added"]]);
   expect(markedLines(edited(null, "one\n"))).toEqual([]);
+});
+
+test("marks the given lines instead of the base's changes, moved by an edit above, until they are cleared", () => {
+  const state = edited("one\n", "one\ntwo\nthree\n").update({ effects: setLines.of([2, 3]) }).state;
+
+  expect(markedLines(state)).toEqual([
+    [2, "changed"],
+    [3, "changed"],
+  ]);
+  const typed = state.update({ changes: { from: 0, insert: "zero\n" } }).state;
+  expect(markedLines(typed)).toEqual([
+    [3, "changed"],
+    [4, "changed"],
+  ]);
+  expect(markedLines(typed.update({ effects: setLines.of(null) }).state)).toEqual([
+    [1, "added"],
+    [3, "added"],
+    [4, "added"],
+  ]);
 });

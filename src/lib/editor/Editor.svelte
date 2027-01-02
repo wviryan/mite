@@ -31,12 +31,14 @@
     return () => view?.destroy();
   });
 
-  // A commit, branch switch or new diff base changes the text the gutter marks compare against.
+  // A commit, branch switch, new diff base or commit diff mode changes what the gutter marks compare against.
   const head = $derived(workspace.git.branch?.head);
   const baseRev = $derived(workspace.git.baseRev);
+  const commitAlone = $derived(workspace.git.commitAlone);
   $effect(() => {
     void head;
     void baseRev;
+    void commitAlone;
     untrack(() => void refreshBases(workspace));
   });
 

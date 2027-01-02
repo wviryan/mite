@@ -1,6 +1,6 @@
 [package]
 name = "mite"
-version = "0.2.0"
+version = "0.3.0"
 description = "Personal macOS editor"
 edition = "2024"
 
@@ -42,3 +42,7 @@ strip = true
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
 tempfile = "3.27.0"
+
+[[test]]
+name = "menu"
+harness = false

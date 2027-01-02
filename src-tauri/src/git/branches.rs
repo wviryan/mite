@@ -96,13 +96,8 @@ fn parse_branch(line: &str) -> Option<Branch> {
 }
 
 /// Fetches every remote of the repository holding `path`, dropping refs of branches deleted there.
-/// Async, as a fetch can take seconds and a sync command would block the main thread.
-#[tauri::command]
-pub async fn fetch_branches(path: PathBuf) -> Result<(), Error> {
-    tauri::async_runtime::spawn_blocking(move || fetch(&path)).await?
-}
-
-fn fetch(path: &Path) -> Result<(), Error> {
+#[tauri::command(async)]
+pub fn fetch_branches(path: &Path) -> Result<(), Error> {
     succeed(path, &["fetch", "--all", "--prune", "--quiet"])
 }
 
@@ -204,7 +199,7 @@ mod tests {
             &["remote", "add", "origin", &format!("ext::touch {}", ran.display())],
         );
 
-        assert!(fetch(dir.path()).is_err());
+        assert!(fetch_branches(dir.path()).is_err());
 
         assert!(!ran.exists());
     }
@@ -250,7 +245,7 @@ mod tests {
         let clone = clone_of(source.path());
         run(source.path(), &["branch", "-q", "-D", "main"]);
 
-        fetch(clone.path()).unwrap();
+        fetch_branches(clone.path()).unwrap();
 
         assert_eq!(
             list_branches(clone.path()).unwrap(),
@@ -267,7 +262,7 @@ mod tests {
         let clone = clone_of(source.path());
         run(clone.path(), &["remote", "set-url", "origin", "no-such-repository"]);
 
-        let error = fetch(clone.path()).unwrap_err();
+        let error = fetch_branches(clone.path()).unwrap_err();
 
         assert!(error.to_string().contains("no-such-repository"), "{error}");
     }

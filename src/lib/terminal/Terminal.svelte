@@ -9,11 +9,13 @@
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
-  import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty } from "./api";
+  import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty, writePtyBytes } from "./api";
+  import { onDropFiles, shellPaths } from "./drop";
   import { Find } from "./find.svelte";
   import FindBar from "./FindBar.svelte";
-  import { keySequence } from "./keys";
+  import { keySequence, scrollEnd } from "./keys";
   import { findPathLinks, resolvePath, wrappedText } from "./links";
+  import { lineCounter } from "./wheel";
   let {
     cwd,
     active,
@@ -100,9 +102,43 @@
   function sendOwnKeys(term: Terminal, send: (data: string) => void) {
     term.attachCustomKeyEventHandler((event) => {
       const data = keySequence(event);
-      if (data === undefined) return true;
-      // xterm sees keydown, keypress and keyup; all are kept from it so the sequence goes out only once.
-      if (event.type === "keydown") send(data);
+      const end = scrollEnd(event);
+      if (data === undefined && end === undefined) return true;
+      // xterm sees keydown, keypress and keyup; all are kept from it so the press is handled only once.
+      if (event.type === "keydown") {
+        // The browser would also move the cursor in xterm's hidden textarea.
+        event.preventDefault();
+        if (data !== undefined) send(data);
+        else if (end === "top") term.scrollToTop();
+        else term.scrollToBottom();
+      }
+      return false;
+    });
+  }
+
+  /** A program that takes the wheel (Claude Code, vim, less) gets one scroll step per line of trackpad travel. xterm
+   * would send one per event and slow the trackpad to 30%, so each line goes back to it as a one-line wheel event,
+   * which it encodes as the program asked. */
+  function scrollByLine(term: Terminal) {
+    const count = lineCounter();
+    term.attachCustomWheelEventHandler((event) => {
+      // X10 mouse mode reports no wheel, so its scrollback still scrolls as usual.
+      const mouse = term.modes.mouseTrackingMode;
+      const taken = (mouse !== "none" && mouse !== "x10") || term.buffer.active.type === "alternate";
+      if (!taken || event.shiftKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return true;
+      event.preventDefault();
+      const screen = term.element!.querySelector(".xterm-screen")!;
+      const lines = count(event.deltaY, screen.clientHeight / term.rows);
+      const { clientX, clientY, ctrlKey, altKey, metaKey } = event;
+      for (let line = 0; line < Math.abs(lines); line++) {
+        event.target!.dispatchEvent(
+          new WheelEvent("wheel", {
+            ...{ clientX, clientY, ctrlKey, altKey, metaKey, bubbles: true, cancelable: true },
+            deltaY: Math.sign(lines),
+            deltaMode: WheelEvent.DOM_DELTA_LINE,
+          }),
+        );
+      }
       return false;
     });
   }
@@ -128,6 +164,7 @@
       fontFamily: untrack(() => fontStack(settings["code.font"])),
       fontSize: untrack(() => settings["terminal.fontSize"]),
       cursorBlink: true,
+      scrollback: 10_000,
       // The search addon's match highlights need it.
       allowProposedApi: true,
       // Links a program marks itself (OSC 8).
@@ -164,8 +201,15 @@
       else terminal.write(`\r\n[process exited ${message.exit}]\r\n`);
     };
     sendOwnKeys(terminal, send);
+    scrollByLine(terminal);
     reportSignals(terminal);
     terminal.onData(send);
+    terminal.onBinary((data) => running() && writePtyBytes(id!, data));
+    // A paste, so a program that asked for bracketed paste (zsh, Claude Code) takes it as one.
+    onDropFiles(host, (paths) => {
+      terminal.paste(shellPaths(paths));
+      terminal.focus();
+    });
     terminal.onResize(({ cols, rows }) => running() && resizePty(id!, cols, rows));
 
     spawnPty(cwd, terminal.cols, terminal.rows, onData)
@@ -225,7 +269,7 @@
 </script>
 
 <div class={["terminal", { hidden: !active }]}>
-  <div class="host" bind:this={host}></div>
+  <div class="host" bind:this={host} data-terminal></div>
   {#if finding}
     <FindBar {search} {finder} onclose={closeFind} />
   {/if}

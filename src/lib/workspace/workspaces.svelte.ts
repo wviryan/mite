@@ -1,7 +1,7 @@
 import { SvelteMap } from "svelte/reactivity";
 import type { Branch } from "../git/git";
 import { composed, GitState } from "../git/git.svelte";
-import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
+import { isDirty, type Tab, Tabs } from "../editor/tabs.svelte";
 import type { Entry } from "../tree/entry";
 import { Tree } from "../tree/tree.svelte";
 import { Search } from "../search/search.svelte";
@@ -54,14 +54,17 @@ export class Workspace {
     else tabs.focus(next);
   }
 
-  /** The deleted files and folders directly in `dir` that `listed`, its listing on disk, doesn't name. */
+  /** The deleted files and folders directly in `dir` that `listed`, its listing on disk, doesn't name; with a commit's
+   *  changes alone, its changed ones too. Otherwise a file just created would show as deleted until its folder is
+   *  listed again. */
   deletedIn(dir: string, listed: Entry[]): Entry[] {
     const onDisk = new Set(listed.map((entry) => composed(entry.name)));
     const prefix = composed(`${dir}/`);
     const depth = dir.split("/").length;
     const deleted = new Map<string, Entry>();
+    const anyChange = this.git.commitAlone !== undefined;
     for (const [path, change] of this.git.changes) {
-      if (change !== "deleted" || !composed(path).startsWith(prefix)) continue;
+      if (!(anyChange || change === "deleted") || !composed(path).startsWith(prefix)) continue;
       const [name, ...below] = path.split("/").slice(depth);
       if (onDisk.has(composed(name))) continue;
       deleted.set(name, { name, path: `${dir}/${name}`, is_dir: below.length > 0, ignored: false, deleted: true });
@@ -91,7 +94,7 @@ export type Unsaved = { workspace: Workspace; tab: Tab };
 
 /** The tabs among `tabs` of `workspace` with unsaved edits. */
 export function unsavedIn(workspace: Workspace, tabs: Tab[] = workspace.tabs.list): Unsaved[] {
-  return dirtyTabs(tabs).map((tab) => ({ workspace, tab }));
+  return tabs.filter(isDirty).map((tab) => ({ workspace, tab }));
 }
 
 /** Open folders and the focused one; each folder appears once. */

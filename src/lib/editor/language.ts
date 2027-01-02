@@ -2,6 +2,7 @@ import { LanguageDescription, LanguageSupport, StreamLanguage, type LRLanguage }
 import { languages } from "@codemirror/language-data";
 import { gitAttributes, gitCommit, gitIgnore, gitRebase } from "./gitFiles";
 import { makefile } from "./makefile";
+import { numberedTaskKeymap } from "./numberedTask";
 
 // Svelte isn't in CodeMirror's list.
 const svelte = LanguageDescription.of({
@@ -13,7 +14,12 @@ const svelte = LanguageDescription.of({
 const markdown = LanguageDescription.of({
   name: "Markdown",
   extensions: ["md", "markdown", "mkd"],
-  load: async () => (await import("@codemirror/lang-markdown")).markdown({ codeLanguages: languageForFence }),
+  load: async () => {
+    const { language, support } = (await import("@codemirror/lang-markdown")).markdown({
+      codeLanguages: languageForFence,
+    });
+    return new LanguageSupport(language, [support, numberedTaskKeymap]);
+  },
 });
 // JSON with comments and trailing commas: the JavaScript parser reading one expression.
 const jsonc = LanguageDescription.of({

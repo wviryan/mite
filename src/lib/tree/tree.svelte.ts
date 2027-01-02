@@ -1,4 +1,5 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import type { Change } from "../git/git";
 import type { Workspace } from "../workspace/workspaces.svelte";
 import { createDir, createFile, renamePath, trashPaths } from "./api";
 import { baseName, parentOf, relativeTo, renamedPath } from "../workspace/paths";
@@ -199,10 +200,21 @@ export class Tree {
     if (row?.is_dir && !this.open.has(row.path)) this.toggleOpen(row.path);
   }
 
+  /** The change the row for `entry` shows: its own, else deleted for a deleted row, else modified for a folder
+   *  holding changes. */
+  changeOf(entry: Entry): Change | undefined {
+    const { git } = this.workspace;
+    if (git.changeOf(entry.path)) return git.changeOf(entry.path);
+    if (entry.deleted) return "deleted";
+    return entry.is_dir && git.changedUnder(entry.path) ? "modified" : undefined;
+  }
+
   /** The rows shown directly under the folder `dir`, in display order. */
   children(dir: Entry): Entry[] {
     // A deleted folder isn't on disk, so it holds only what git still knows about.
-    const onDisk = dir.deleted ? [] : (this.listings.get(dir.path) ?? []);
+    const onDisk = dir.deleted ? [] : this.listings.get(dir.path);
+    // Until the listing arrives, a changed file on disk would pass for a deleted one.
+    if (!onDisk) return [];
     // Folders first, then by name, like `list_dir`.
     const key = (child: Entry) => `${child.is_dir ? 0 : 1}${child.name.toLowerCase()}`;
     return [...onDisk, ...this.workspace.deletedIn(dir.path, onDisk)]

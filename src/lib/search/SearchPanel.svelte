@@ -55,45 +55,56 @@
   }
 </script>
 
+{#snippet chevron(open: boolean)}
+  <svg class={{ open }} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+{/snippet}
+
 <section>
   <div class="query">
     <button
-      class="expand"
+      class={["expand", { open: search.replaceShown }]}
       title="Toggle replace"
+      aria-label="Toggle replace"
       aria-expanded={search.replaceShown}
       onclick={() => (search.replaceShown = !search.replaceShown)}
     >
-      {search.replaceShown ? "▾" : "▸"}
+      {@render chevron(search.replaceShown)}
     </button>
-    <input
-      bind:this={input}
-      bind:value={search.query}
-      oninput={typed}
-      placeholder="Search in files"
-      spellcheck="false"
-      autocomplete="off"
-      autocapitalize="off"
-    />
-    {#each toggles as { option, label, title } (option)}
-      <button {title} aria-pressed={search.options[option]} onclick={() => toggle(option)}>{label}</button>
-    {/each}
-    {#if search.replaceShown}
+    <div class="mite-field">
       <input
-        class="replacement"
-        bind:value={search.replacement}
-        placeholder="Replace with"
+        bind:this={input}
+        bind:value={search.query}
+        oninput={typed}
+        placeholder="Search in files"
+        aria-label="Search in files"
         spellcheck="false"
         autocomplete="off"
         autocapitalize="off"
       />
+      {#each toggles as { option, label, title } (option)}
+        <button {title} aria-label={title} aria-pressed={search.options[option]} onclick={() => toggle(option)}>
+          {label}
+        </button>
+      {/each}
+    </div>
+    {#if search.replaceShown}
+      <div class="mite-field">
+        <input
+          bind:value={search.replacement}
+          placeholder="Replace with"
+          aria-label="Replace with"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+        />
+      </div>
       <button
-        class="all"
+        class="mite-icon replace-all"
+        aria-label="Replace all"
         disabled={search.replacing || !search.summary?.matches || search.summary.truncated}
-        title={search.summary?.truncated ? "Narrow the search to replace all: it stopped at the limit" : undefined}
+        title={search.summary?.truncated ? "Narrow the search to replace all: it stopped at the limit" : "Replace all"}
         onclick={() => void search.replaceAll(workspace.tabs)}
-      >
-        Replace all
-      </button>
+      ></button>
     {/if}
   </div>
 
@@ -115,7 +126,7 @@
       {const shown = $derived(!search.folded.has(file.path))}
       <div class="card">
         <button class="file" title={relative} aria-expanded={shown} onclick={() => search.fold(file.path)}>
-          <span class="chevron">{shown ? "▾" : "▸"}</span>
+          <span class="chevron">{@render chevron(shown)}</span>
           <span class="name">{name}</span>
           <span class="folder">{folder}</span>
           <span class="count">{matches}</span>
@@ -142,58 +153,55 @@
     font-size: 14px;
   }
 
-  /* The replacement sits in the query's column, so both fields are as wide. */
+  /* The replacement sits in the query's column, so both fields are as wide; Replace all goes beside it. */
   .query {
     display: grid;
-    grid-template-columns: auto 1fr repeat(3, auto);
-    gap: 4px 2px;
+    grid-template-columns: auto 1fr auto;
+    gap: 4px;
     padding: 6px;
   }
 
-  input {
-    min-width: 0;
-    padding: 4px 6px;
-    border: 1px solid var(--control-border);
-    border-radius: 4px;
-    color: inherit;
-    font: inherit;
+  .query .mite-field {
+    grid-column: 2;
     background: var(--panel);
-    outline: none;
   }
 
-  button {
-    border: 1px solid transparent;
+  /* As tall as both fields while replace is shown. */
+  .expand {
+    display: flex;
+    align-items: center;
+    grid-row: 1;
+    padding: 0 1px;
+    border: 0;
     border-radius: 4px;
-    color: inherit;
-    font: inherit;
+    color: var(--dim);
     background: none;
     cursor: default;
   }
 
-  .expand {
-    padding: 0 2px;
-    color: var(--dim);
+  .expand.open {
+    grid-row: 1 / span 2;
   }
 
-  .replacement,
-  .all {
-    grid-column: 2;
+  .expand:hover {
+    background: var(--hover);
   }
 
-  /* Below the field and apart from it, so a click meant for the field can't hit it. */
-  .all {
-    justify-self: end;
-    margin-top: 2px;
-    border-color: var(--control-border);
+  .replace-all {
+    grid-column: 3;
+    grid-row: 2;
   }
 
-  .all:disabled {
-    color: var(--muted);
+  svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
   }
 
-  button[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: var(--selection);
+  svg.open {
+    transform: rotate(90deg);
   }
 
   p {
@@ -211,6 +219,15 @@
   .results {
     flex: 1;
     overflow: auto;
+  }
+
+  .results button {
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: inherit;
+    font: inherit;
+    background: none;
+    cursor: default;
   }
 
   .card {
@@ -242,8 +259,13 @@
 
   .chevron {
     flex: none;
-    width: 10px;
+    align-self: center;
     color: var(--dim);
+  }
+
+  .chevron svg {
+    width: 14px;
+    height: 14px;
   }
 
   .name,
