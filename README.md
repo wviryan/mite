@@ -118,6 +118,7 @@ Terminals run your login shell. Only Cmd shortcuts go to mite; Ctrl, Alt and Esc
 
 - **Cmd+J** swaps between editor and terminals, **Cmd+T** opens a terminal, **Cmd+W** closes it. A shell that exits
   cleanly closes its tab; otherwise the tab stays and shows the exit code.
+- Each terminal keeps 10,000 lines of scrollback.
 - **Cmd+K** clears the screen and scrollback, except in full-screen programs (vim, less).
 - **Cmd+F** finds: **Enter** goes to the next older match, **Shift+Enter** to the newer one, **Esc** closes.
 - **Shift+Enter** inserts a newline (Claude Code, zsh); **Cmd+Backspace** sends Ctrl+U.
