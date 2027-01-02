@@ -147,8 +147,8 @@
       <Listing {workspace} {path} />
     {/each}
     <ul style:height="{rows.length * rowHeight}px">
-      <!-- 60px: a row's padding, chevron and icon. -->
-      <li class="sizer" aria-hidden="true" style:padding-left="{60 + widest.depth * 20}px">{widest.text}</li>
+      <!-- 80px: a row's padding, chevron, icon and change letter. -->
+      <li class="sizer" aria-hidden="true" style:padding-left="{80 + widest.depth * 20}px">{widest.text}</li>
       {#each rendered as index (rows[index].kind ? `${rows[index].kind}:${rows[index].entry.path}` : rows[index].entry.path)}
         <TreeNode
           line={rows[index]}

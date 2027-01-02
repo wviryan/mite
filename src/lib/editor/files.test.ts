@@ -56,6 +56,30 @@ test("marks an opened file against its committed text, and again after that text
   expect(marks()).toEqual([]);
 });
 
+test("with a commit's changes alone, marks the lines the commit wrote; none in a shallow clone's first commit", async () => {
+  const workspace = new Workspace("/c");
+  settings["git.commitDiff"] = "commit";
+  let blamed = "";
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== "list_commit_lines") return command === "read_base_text" ? "one\n" : "one\ntwo\nthree\n";
+    blamed = (args as { contents: string }).contents;
+    return [2];
+  });
+  const marks = () => markedLines(workspace.tabs.active!.state);
+
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "before" };
+  await openFile(workspace, "/c/x");
+  await vi.waitFor(() => expect(marks()).toEqual([[2, "changed"]]));
+  workspace.tabs.edit("/c/x", "typed\n");
+  await refreshBases(workspace);
+  expect(blamed).toBe("typed\n");
+
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "picked" };
+  await refreshBases(workspace);
+  expect(marks()).toEqual([]);
+  settings["git.commitDiff"] = "since";
+});
+
 test("a file over 10 MB opens only after the question is accepted", async () => {
   const workspace = new Workspace("/a");
   let accept = false;
@@ -79,8 +103,10 @@ test("opens a deleted file at its committed text, read-only and never written, u
   const workspace = workspaces.active!;
   workspace.git.changes = new Map([["/d/x", "deleted"]]);
   const commands: string[] = [];
+  let onDisk = false;
   vi.mocked(invoke).mockImplementation(async (command) => {
     commands.push(command);
+    if (command === "check_path_exists") return onDisk;
     return command === "read_base_text" ? "committed\n" : "restored\n";
   });
 
@@ -91,12 +117,35 @@ test("opens a deleted file at its committed text, read-only and never written, u
   expect(tab.state.readOnly).toBe(true);
   runCommand("file.save");
   await refreshBases(workspace);
-  expect(commands).toEqual(["read_base_text"]);
+  expect(commands).toEqual(["check_path_exists", "read_base_text"]);
 
-  workspace.git.changes = new Map();
+  onDisk = true;
   await openFile(workspace, "/d/x");
   expect(workspace.tabs.active?.deleted).toBe(false);
   expect(workspace.tabs.active?.state.doc.toString()).toBe("restored\n");
+});
+
+test("opens a file gone from disk at the picked commit's text, or its parent's when the commit deleted it", async () => {
+  const workspace = new Workspace("/e");
+  settings["git.commitDiff"] = "commit";
+  workspace.git.base = { kind: "commit", hash: "picked", parent: "before" };
+  workspace.git.changes = new Map([
+    ["/e/added", "added"],
+    ["/e/removed", "deleted"],
+  ]);
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === "check_path_exists" ? false : (args as { base: string }).base,
+  );
+
+  for (const [path, rev] of [
+    ["/e/added", "picked"],
+    ["/e/removed", "before"],
+  ]) {
+    await openFile(workspace, path);
+    expect(workspace.tabs.active?.deleted).toBe(true);
+    expect(workspace.tabs.active?.state.doc.toString()).toBe(rev);
+  }
+  settings["git.commitDiff"] = "since";
 });
 
 test("an open tab takes tab width and indent from the settings and follows a change", async () => {

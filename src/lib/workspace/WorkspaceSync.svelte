@@ -2,14 +2,16 @@
   import { Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { reloadChanged } from "../editor/files.svelte";
+  import { settings } from "../settings/settings.svelte";
   import { affectsGit, keepWatched, unwatchFolder, watchFolder } from "./api";
   import { refreshBranch, type Workspace, workspaces, workspaceStatus } from "./workspaces.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
 
-  // The offered bases follow HEAD; a base that moved makes the colors outdated.
+  // The offered bases follow HEAD; another pick or commit diff mode makes the colors outdated.
   const head = $derived(workspace.git.branch?.head);
-  const baseRev = $derived(workspace.git.baseRev);
+  const base = $derived(workspace.git.base);
+  const commitDiff = $derived(settings["git.commitDiff"]);
   $effect(() => {
     void head;
     untrack(() => workspace.git.refreshCommits()).catch(
@@ -17,7 +19,8 @@
     );
   });
   $effect(() => {
-    void baseRev;
+    void base;
+    void commitDiff;
     workspace.git.changesStale = true;
   });
 

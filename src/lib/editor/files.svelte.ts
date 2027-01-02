@@ -7,6 +7,7 @@ import {
   askOverwrite,
   askReload,
   askUnsaved,
+  listCommitLines,
   readBaseText,
   readFileSize,
   checkPathExists,
@@ -44,9 +45,8 @@ export async function openFile(workspace: Workspace, path: string, line?: number
   screen.shown = false;
   const { tabs } = workspace;
   // The file is back since its committed text was opened: the tab gives way to the file itself.
-  const deleted = workspace.git.changeOf(path) === "deleted";
-  if (!deleted && tabs.list.some((tab) => tab.path === path && tab.deleted)) tabs.close(path);
-  if (!tabs.focus(path)) await load(workspace, path, deleted, preview, ++tabs.picks);
+  if (tabs.list.some((tab) => tab.path === path && tab.deleted) && (await checkPathExists(path))) tabs.close(path);
+  if (!tabs.focus(path)) await load(workspace, path, preview, ++tabs.picks);
   else if (!preview) tabs.keep(path);
   if (line) tabs.reveal(path, line, column);
 }
@@ -60,8 +60,10 @@ export const nameIn = (workspace: Workspace, path: string) =>
 /** Opening a file above this asks first: the editor gets slow enough to seem frozen. */
 const LARGE_FILE = 10 * 1024 * 1024;
 
-async function load(workspace: Workspace, path: string, deleted: boolean, preview: boolean, pick: number) {
+async function load(workspace: Workspace, path: string, preview: boolean, pick: number) {
   await report(async () => {
+    // Only a changed file can have a deleted row: one that is gone from disk opens at its committed text.
+    const deleted = workspace.git.changeOf(path) !== undefined && !(await checkPathExists(path));
     if (!deleted && !(await confirmSize(workspace, path))) return;
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const doc = await (deleted ? committedText(workspace, path) : readFile(path));
@@ -90,7 +92,7 @@ async function confirmSize(workspace: Workspace, path: string): Promise<boolean>
 }
 
 async function committedText(workspace: Workspace, path: string): Promise<string> {
-  const text = await readBaseText(workspace.root, path, workspace.git.baseRev);
+  const text = await readBaseText(workspace.root, path, workspace.git.goneRev(path));
   if (text === null) throw `No committed version of ${nameIn(workspace, path)}`;
   return text;
 }
@@ -107,11 +109,23 @@ async function loadBase(workspace: Workspace, path: string) {
   const call = (workspace.git.baseCalls.get(path) ?? 0) + 1;
   workspace.git.baseCalls.set(path, call);
   try {
-    const base = await readBaseText(workspace.root, path, workspace.git.baseRev);
-    if (call === workspace.git.baseCalls.get(path)) workspace.tabs.setBase(path, base);
+    const lines = await commitLines(workspace, path);
+    const base = lines ? null : await readBaseText(workspace.root, path, workspace.git.baseRev);
+    if (call === workspace.git.baseCalls.get(path)) workspace.tabs.setBase(path, base, lines);
   } catch (error) {
     editorStatus.error = String(error);
   }
+}
+
+/** With a commit's changes alone, the lines of the tab for `path` that commit wrote, unsaved edits included; none
+ *  when every line blames to it, in a shallow clone's first commit. Null otherwise. */
+async function commitLines(workspace: Workspace, path: string): Promise<number[] | null> {
+  const commit = workspace.git.commitAlone;
+  const tab = workspace.tabs.list.find((tab) => tab.path === path);
+  if (!commit || !tab) return null;
+  if (commit.parent === commit.hash) return [];
+  const { doc } = tab.state;
+  return listCommitLines(workspace.root, path, commit.hash, doc.sliceString(0, doc.length, tab.eol));
 }
 
 let reloads = Promise.resolve();

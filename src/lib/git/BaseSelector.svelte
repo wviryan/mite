@@ -1,9 +1,9 @@
 <script lang="ts">
   import FilterPopup from "../ui/FilterPopup.svelte";
   import type { Workspace } from "../workspace/workspaces.svelte";
-  import { baseLabel, filterCommits } from "./git";
+  import { baseKey, baseLabel, filterBases } from "./git";
 
-  // The commit the folder's tree colors and gutter marks compare against.
+  // What the folder's tree colors and gutter marks compare against: the uncommitted changes or a commit.
   let { workspace }: { workspace: Workspace } = $props();
 
   let open = $state(false);
@@ -35,13 +35,13 @@
   </button>
   {#if open}
     <FilterPopup
-      items={workspace.git.commits}
-      key={(commit) => commit.hash}
+      items={workspace.git.bases}
+      key={baseKey}
       label={baseLabel}
-      chosen={(commit) => commit.hash === workspace.git.selectedBase?.hash}
-      filter={filterCommits}
+      chosen={(entry) => entry === workspace.git.selectedBase}
+      filter={filterBases}
       placeholder="Filter commits"
-      onpick={(commit) => workspace.git.chooseBase(commit)}
+      onpick={(entry) => workspace.git.chooseBase(entry)}
       onclose={() => (open = false)}
     />
   {/if}

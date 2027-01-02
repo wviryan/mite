@@ -29,3 +29,11 @@ export const listBaseCommits = (path: string): Promise<BaseCommit[]> =>
 /** The files changed since the revision `base`; null outside a git repository or before its first commit. */
 export const listChanges = (path: string, base: string): Promise<Record<string, Change> | null> =>
   invoke<Record<string, Change> | null>("list_changes", { path, base });
+
+/** What `commit` changed against `parent`; null outside a git repository or when either is unknown. */
+export const listCommitChanges = (
+  path: string,
+  parent: string,
+  commit: string,
+): Promise<Record<string, Change> | null> =>
+  invoke<Record<string, Change> | null>("list_commit_changes", { path, parent, commit });

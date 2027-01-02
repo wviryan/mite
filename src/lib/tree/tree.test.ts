@@ -354,3 +354,26 @@ test("the rows place a new name first in its folder and a listing error in place
 
   expect(rows.slice(2, 7)).toEqual(["1  src", "2 new src", "2  lib", "3 error lib", "2  main.ts"]);
 });
+
+test("a folder not listed yet shows no deleted rows, as its files may all be on disk", () => {
+  const w = workspace();
+  w.git.changes = new Map([["/a/new/x", "added"]]);
+  w.tree.listings.set("/a", [entry("/a/new", true)]);
+
+  w.tree.toggleOpen("/a/new");
+
+  expect(paths(w)).toEqual(["/a", "/a/new"]);
+});
+
+test("a row shows its own change, a deleted row without one deleted, a folder with changes under it modified", () => {
+  const w = workspace();
+  w.git.changes = new Map([
+    ["/a/added", "added"],
+    ["/a/src/main.ts", "modified"],
+  ]);
+
+  expect(w.tree.changeOf({ ...entry("/a/added"), deleted: true })).toBe("added");
+  expect(w.tree.changeOf({ ...entry("/a/gone", true), deleted: true })).toBe("deleted");
+  expect(w.tree.changeOf(entry("/a/src", true))).toBe("modified");
+  expect(w.tree.changeOf(entry("/a/b.ts"))).toBeUndefined();
+});

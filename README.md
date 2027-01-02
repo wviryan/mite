@@ -63,9 +63,12 @@ button beside the branch fetches all remotes and drops branches deleted there. m
 fetch that needs one fails.
 
 In a repository with a commit, changes are marked against a base commit, HEAD by default; click it in the middle of the
-status bar to pick one of the last 50.
+status bar to pick one of the last 8. With a picked commit, the **Commit diff** setting shows the changes since that
+commit (**Since commit**, the default) or **This commit only**: then the tree marks just the files the commit changed,
+and the editor margin marks the lines it wrote that no later change rewrote.
 
-- The tree colors new files green, changed files and their folders yellow, and deleted files red. A deleted file opens
+- The tree colors new files green, changed files and their folders yellow, and deleted files red; files also get an
+  A, M or D after the name. A deleted file opens
   read-only.
 - The editor margin shows green (added) and yellow (changed) bars and red triangles (deleted lines). Files missing from
   the base, or over about 1 MB, get none.

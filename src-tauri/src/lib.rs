@@ -59,6 +59,8 @@ macro_rules! with_commands {
         worktrees::list_worktrees,
         branches::read_branch,
         changes::list_changes,
+        changes::list_commit_changes,
+        changes::list_commit_lines,
         changes::read_base_text,
         changes::list_base_commits,
         branches::list_branches,

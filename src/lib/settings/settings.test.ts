@@ -20,7 +20,13 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const untouched = { "code.font": "Lilex", "editor.fontSize": 15, "editor.tabWidth": 2, "terminal.fontSize": 15 };
+const untouched = {
+  "code.font": "Lilex",
+  "editor.fontSize": 15,
+  "editor.tabWidth": 2,
+  "terminal.fontSize": 15,
+  "git.commitDiff": "since",
+};
 
 let overrides: Record<string, unknown> = {};
 let onChange: (paths: string[]) => void;
@@ -72,6 +78,17 @@ test("the font is one of the listed ones, else the default with a report", async
 
   await setSetting("code.font", "Monaco");
   expect(invoke).toHaveBeenLastCalledWith("set_override", { file: "settings", key: "code.font", value: "Monaco" });
+});
+
+test("the commit diff mode is since or commit, else since with a report", async () => {
+  overrides = { "git.commitDiff": "commit" };
+  await loadSettings();
+  expect(settings["git.commitDiff"]).toBe("commit");
+
+  overrides = { "git.commitDiff": "both" };
+  await loadSettings();
+  expect(settings["git.commitDiff"]).toBe("since");
+  expect(settingsStatus.error).toContain("git.commitDiff: expected one of since, commit");
 });
 
 test("a change to the settings or shortcuts file reloads both, but not while a shortcut is recorded", async () => {
