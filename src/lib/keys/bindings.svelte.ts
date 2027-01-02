@@ -26,9 +26,14 @@ export const keymapStatus = $state({ error: "" });
 /** Set while the next key press is being recorded as a shortcut: shortcuts and config reloads pause. */
 export const recording = $state({ active: false });
 
+// Replies can arrive in either order: only the latest call's is applied.
+let loads = 0;
+
 export async function loadKeymap() {
+  const load = ++loads;
   try {
     const overrides = await api.loadKeymap();
+    if (load !== loads) return;
     const loaded = withOverrides(defaultKeymap, overrides);
     shortcuts.keymap = loaded.keymap;
     shortcuts.passToTerminal = loaded.passToTerminal;
@@ -38,7 +43,7 @@ export async function loadKeymap() {
     );
     keymapStatus.error = [...loaded.errors, ...clashes].join("; ");
   } catch (error) {
-    keymapStatus.error = String(error);
+    if (load === loads) keymapStatus.error = String(error);
   }
 }
 
