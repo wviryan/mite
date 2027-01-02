@@ -53,6 +53,15 @@ impl Drop for Session {
     }
 }
 
+fn size(cols: u16, rows: u16) -> PtySize {
+    PtySize {
+        rows,
+        cols,
+        pixel_width: 0,
+        pixel_height: 0,
+    }
+}
+
 impl Ptys {
     /// Starts `command` in a new pty; `on_message` gets each chunk of output as `Raw`, then, once the output has ended
     /// and the shell exited, `{"exit":code}` as `Json`; a killed shell gets no exit message.
@@ -63,14 +72,7 @@ impl Ptys {
         rows: u16,
         mut on_message: impl FnMut(InvokeResponseBody) + Send + 'static,
     ) -> Result<u32, Error> {
-        let pair = native_pty_system()
-            .openpty(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(Error::message)?;
+        let pair = native_pty_system().openpty(size(cols, rows)).map_err(Error::message)?;
         let child = pair.slave.spawn_command(command).map_err(Error::message)?;
         // The output only ends once every handle on the slave side is closed, ours included.
         drop(pair.slave);
@@ -124,15 +126,7 @@ impl Ptys {
         let session = sessions
             .get(&id)
             .ok_or_else(|| Error::Message(format!("no shell {id}")))?;
-        session
-            .master
-            .resize(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(Error::message)
+        session.master.resize(size(cols, rows)).map_err(Error::message)
     }
 
     /// Kills the shell; its output ends, so the reader thread stops. Unknown ids are already gone.

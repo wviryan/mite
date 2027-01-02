@@ -1,4 +1,4 @@
-/** The folder's checked-out branch (null when detached), short commit hash. */
+/** The folder's checked-out branch and short commit hash; the branch is null when detached, which shows the commit. */
 export type BranchInfo = { branch: string | null; head: string };
 
 /** A commit the folder can compare against, as listed by git; `parent` is what picking it compares against, so its own

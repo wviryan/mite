@@ -8,7 +8,6 @@
   import { workspaces, workspaceStatus } from "../workspace/workspaces.svelte";
   import { baseName } from "../workspace/paths";
   import { dropFiles } from "../terminal/drop";
-  import BranchLabel from "../git/BranchLabel.svelte";
 
   // Closing unmounts the folder's terminals, which kills their shells; unsaved edits ask first.
   register("workspace.close", () => void (workspaces.active && closeWorkspace(workspaces.active)));
@@ -47,7 +46,9 @@
     <div class={["tab", { active: workspace.root === workspaces.activeRoot }]} title={workspace.root}>
       <button class="name" onclick={() => workspaces.open(workspace.root)}>
         {baseName(workspace.root) || workspace.root}
-        {#if workspace.git.branch}<span class="branch"><BranchLabel info={workspace.git.branch} /></span>{/if}
+        {#if workspace.git.branch}<span class="branch">
+            {workspace.git.branch.branch ?? workspace.git.branch.head}
+          </span>{/if}
       </button>
       <button class="close" aria-label="Close folder" onclick={() => closeWorkspace(workspace)}>×</button>
     </div>
