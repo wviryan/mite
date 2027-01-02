@@ -248,7 +248,8 @@ async function save(workspace: Workspace, tab: Tab, name = nameIn(workspace, tab
   // A failed write is its caller's to report; the next one still runs.
   writes = write.catch(() => {});
   await write;
-  workspace.tabs.markSaved(path, doc);
+  // The tab may have been renamed during the write.
+  workspace.tabs.markSaved(tab.path, doc);
   return true;
 }
 
