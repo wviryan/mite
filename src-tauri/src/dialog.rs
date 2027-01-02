@@ -73,9 +73,11 @@ fn picked(result: &MessageDialogResult, button: &str) -> bool {
     matches!(result, MessageDialogResult::Custom(label) if label == button)
 }
 
-/// Closing the dialog without a button counts as cancel.
+/// Takes the button's label, or the `Yes`/`No` of its position. Closing the dialog without a button counts as cancel.
 fn choice(result: &MessageDialogResult) -> &'static str {
     match result {
+        MessageDialogResult::Yes => "save",
+        MessageDialogResult::No => "discard",
         MessageDialogResult::Custom(label) if label == SAVE => "save",
         MessageDialogResult::Custom(label) if label == DISCARD => "discard",
         _ => "cancel",
@@ -92,6 +94,9 @@ mod tests {
         assert_eq!(choice(&MessageDialogResult::Custom(DISCARD.into())), "discard");
         assert_eq!(choice(&MessageDialogResult::Custom(CANCEL.into())), "cancel");
         assert_eq!(choice(&MessageDialogResult::Cancel), "cancel");
+        assert_eq!(choice(&MessageDialogResult::Yes), "save");
+        assert_eq!(choice(&MessageDialogResult::No), "discard");
+        assert_eq!(choice(&MessageDialogResult::Ok), "cancel");
     }
 
     #[test]
