@@ -7,6 +7,9 @@ export const writeFile = (path: string, contents: string) => invoke<void>("write
 /** The size of the file in bytes. */
 export const readFileSize = (path: string) => invoke<number>("read_file_size", { path });
 
+/** Lets the webview load these files by their asset URL. */
+export const allowAsset = (paths: string[]) => invoke<void>("allow_asset", { paths });
+
 export const checkPathExists = (path: string) => invoke<boolean>("check_path_exists", { path });
 
 /** The text of `file` at revision `base` of the repository holding `path`; null when it has none there. */

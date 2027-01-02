@@ -45,6 +45,7 @@ macro_rules! with_commands {
         fs::copy_into,
         fs::read_file,
         fs::read_file_size,
+        fs::allow_asset,
         fs::check_path_exists,
         fs::check_is_file,
         fs::write_file,

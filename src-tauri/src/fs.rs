@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Serialize;
+use tauri::{AppHandle, Manager, Runtime};
 use trash::TrashContext;
 use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
@@ -96,6 +97,16 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
 #[tauri::command(async)]
 pub fn read_file(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|e| Error::path(path, e))
+}
+
+/// Lets the webview load each of `paths` over the asset protocol, whose configured scope is empty.
+#[tauri::command(async)]
+pub fn allow_asset<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), Error> {
+    let scope = app.asset_protocol_scope();
+    for path in paths {
+        scope.allow_file(path)?;
+    }
+    Ok(())
 }
 
 /// The length of `path` in bytes.
@@ -227,6 +238,18 @@ pub(crate) mod tests {
 
     fn names(path: &Path) -> Vec<String> {
         listed(path).into_iter().map(|(name, _)| name).collect()
+    }
+
+    #[test]
+    fn allows_the_webview_to_load_only_the_listed_files() {
+        let dir = folder(&[("a.png", ""), ("b.png", "")]);
+        let app = tauri::test::mock_app();
+
+        allow_asset(app.handle().clone(), vec![dir.path().join("a.png")]).unwrap();
+
+        let scope = app.asset_protocol_scope();
+        assert!(scope.is_allowed(dir.path().join("a.png")));
+        assert!(!scope.is_allowed(dir.path().join("b.png")));
     }
 
     #[test]
