@@ -552,6 +552,26 @@ test("a failed write shows its error and leaves the tab unsaved, and a later sav
   expect(editorStatus.error).toBe("");
 });
 
+test("a file renamed while it is being saved ends up saved under its new name", async () => {
+  workspaces.open("/r");
+  const workspace = workspaces.active!;
+  workspace.tabs.open("/r/x", EditorState.create({ doc: "old" }));
+  workspace.tabs.edit("/r/x", "typed");
+  let finish: (() => void) | undefined;
+  vi.mocked(invoke).mockImplementation((command) => {
+    if (command !== "write_file") return Promise.resolve(null);
+    return new Promise<void>((resolve) => (finish = resolve));
+  });
+
+  runCommand("file.save");
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  workspace.renamed("/r/x", "/r/y");
+  finish!();
+
+  await vi.waitFor(() => expect(isDirty(workspace.tabs.active!)).toBe(false));
+  expect(workspace.tabs.active!.path).toBe("/r/y");
+});
+
 // Nothing watches a file outside the folder, so the save itself looks at the disk.
 test("saving a file outside the folder asks first only when it changed on disk", async () => {
   workspaces.open("/o");
