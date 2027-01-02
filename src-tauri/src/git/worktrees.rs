@@ -12,12 +12,6 @@ pub struct Worktree {
     branch: Option<String>,
 }
 
-impl Worktree {
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
 /// The worktrees of the repository holding `path`, main one first; detached ones have no branch.
 /// Outside a git work tree the list is empty.
 #[tauri::command(async)]
@@ -58,10 +52,10 @@ fn parse_worktrees(porcelain: &str) -> Vec<Worktree> {
 #[tauri::command(async)]
 pub fn create_worktree(path: &Path, branch: String) -> Result<PathBuf, Error> {
     let worktrees = list_worktrees(path)?;
-    let main = worktrees
+    let main = &worktrees
         .first()
         .ok_or_else(|| Error::Message("not a git repository".into()))?
-        .path();
+        .path;
     if !git(path, &["check-ref-format", "--branch", &branch], "")?
         .status
         .success()

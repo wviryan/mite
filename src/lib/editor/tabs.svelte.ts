@@ -210,7 +210,3 @@ function changeTo(from: string, to: string) {
   while (end < from.length - start && end < to.length - start && from.at(-1 - end) === to.at(-1 - end)) end++;
   return { from: start, to: from.length - end, insert: to.slice(start, to.length - end) };
 }
-
-export function dirtyTabs(tabs: Tab[]): Tab[] {
-  return tabs.filter(isDirty);
-}

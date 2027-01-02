@@ -1,7 +1,7 @@
 import { SvelteMap } from "svelte/reactivity";
 import type { Branch } from "../git/git";
 import { composed, GitState } from "../git/git.svelte";
-import { dirtyTabs, type Tab, Tabs } from "../editor/tabs.svelte";
+import { isDirty, type Tab, Tabs } from "../editor/tabs.svelte";
 import type { Entry } from "../tree/entry";
 import { Tree } from "../tree/tree.svelte";
 import { Search } from "../search/search.svelte";
@@ -91,7 +91,7 @@ export type Unsaved = { workspace: Workspace; tab: Tab };
 
 /** The tabs among `tabs` of `workspace` with unsaved edits. */
 export function unsavedIn(workspace: Workspace, tabs: Tab[] = workspace.tabs.list): Unsaved[] {
-  return dirtyTabs(tabs).map((tab) => ({ workspace, tab }));
+  return tabs.filter(isDirty).map((tab) => ({ workspace, tab }));
 }
 
 /** Open folders and the focused one; each folder appears once. */
