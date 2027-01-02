@@ -91,14 +91,14 @@ test("a change of the root itself bumps every folder", () => {
   expect(workspace.dirVersion("/a/x/y")).not.toBe(deep);
 });
 
-test("lists the deleted files and folders of a folder once each, unless the name is on disk", () => {
+test("lists the changed files and folders of a folder that are gone from disk, once each", () => {
   const workspace = new Workspace("/a");
   workspace.git.changes = new Map([
     ["/a/gone.txt", "deleted"],
     ["/a/dir/x", "deleted"],
     ["/a/dir/sub/y", "deleted"],
     ["/a/replaced", "deleted"],
-    ["/a/edited", "modified"],
+    ["/a/added", "added"],
     ["/ab/other", "deleted"],
   ]);
   const listed = [{ name: "replaced", path: "/a/replaced", is_dir: true, ignored: false }];
@@ -106,6 +106,7 @@ test("lists the deleted files and folders of a folder once each, unless the name
   expect(workspace.deletedIn("/a", listed)).toEqual([
     { name: "gone.txt", path: "/a/gone.txt", is_dir: false, ignored: false, deleted: true },
     { name: "dir", path: "/a/dir", is_dir: true, ignored: false, deleted: true },
+    { name: "added", path: "/a/added", is_dir: false, ignored: false, deleted: true },
   ]);
 });
 

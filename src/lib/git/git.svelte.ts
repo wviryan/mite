@@ -109,6 +109,19 @@ export class GitState {
     return this.base.kind === "commit" ? this.base.parent : "HEAD";
   }
 
+  /** The picked commit when only its own changes show (`git.commitDiff`). */
+  private get commitAlone() {
+    return this.base.kind === "commit" && settings["git.commitDiff"] === "commit" ? this.base : undefined;
+  }
+
+  /** The revision holding the text of `path`, a changed file gone from disk: the base, or with a commit's changes alone
+   *  that commit, its parent when the commit deleted the file. */
+  goneRev(path: string): string {
+    const commit = this.commitAlone;
+    if (!commit) return this.baseRev;
+    return this.changeOf(path) === "deleted" ? commit.parent : commit.hash;
+  }
+
   /** The diff base picker's entries: the uncommitted changes, then the listed commits, HEAD's first. */
   get bases(): BaseEntry[] {
     return [UNCOMMITTED, ...this.commits];
@@ -135,11 +148,10 @@ export class GitState {
 
   /** Rereads the changed files from git, one run at a time. */
   readonly refreshChanges = sharedRuns(async () => {
-    const base = this.base;
-    const changed =
-      base.kind === "commit" && settings["git.commitDiff"] === "commit"
-        ? await listCommitChanges(this.root, base.parent, base.hash)
-        : await listChanges(this.root, this.baseRev);
+    const commit = this.commitAlone;
+    const changed = commit
+      ? await listCommitChanges(this.root, commit.parent, commit.hash)
+      : await listChanges(this.root, this.baseRev);
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
     this.changes = new Map(Object.entries(changed ?? {}));
   });

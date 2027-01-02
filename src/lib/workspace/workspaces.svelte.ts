@@ -54,14 +54,15 @@ export class Workspace {
     else tabs.focus(next);
   }
 
-  /** The deleted files and folders directly in `dir` that `listed`, its listing on disk, doesn't name. */
+  /** The changed files and folders directly in `dir` that `listed`, its listing on disk, doesn't name: they are shown
+   *  as deleted. */
   deletedIn(dir: string, listed: Entry[]): Entry[] {
     const onDisk = new Set(listed.map((entry) => composed(entry.name)));
     const prefix = composed(`${dir}/`);
     const depth = dir.split("/").length;
     const deleted = new Map<string, Entry>();
-    for (const [path, change] of this.git.changes) {
-      if (change !== "deleted" || !composed(path).startsWith(prefix)) continue;
+    for (const path of this.git.changes.keys()) {
+      if (!composed(path).startsWith(prefix)) continue;
       const [name, ...below] = path.split("/").slice(depth);
       if (onDisk.has(composed(name))) continue;
       deleted.set(name, { name, path: `${dir}/${name}`, is_dir: below.length > 0, ignored: false, deleted: true });
