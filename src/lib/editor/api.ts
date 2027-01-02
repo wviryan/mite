@@ -13,6 +13,9 @@ export const readFileStamp = (path: string) => invoke<string>("read_file_stamp",
 /** Whether the file holds no text. */
 export const checkIsBinary = (path: string) => invoke<boolean>("check_is_binary", { path });
 
+/** Whether the file starts with the PDF signature, so the webview gets it as a PDF rather than a page. */
+export const checkIsPdf = (path: string) => invoke<boolean>("check_is_pdf", { path });
+
 /** Opens the file in its default app. */
 export const openPath = (path: string) => invoke<void>("open_path", { path });
 

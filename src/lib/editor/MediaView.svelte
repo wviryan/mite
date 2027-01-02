@@ -2,7 +2,7 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { tick } from "svelte";
   import { register } from "../keys/commands";
-  import { allowAsset, openPath, readFileSize } from "./api";
+  import { allowAsset, checkIsPdf, openPath, readFileSize } from "./api";
   import { editorStatus } from "./files.svelte";
   import { pinchZoom, zoomStep } from "./media";
   import type { Tab } from "./tabs.svelte";
@@ -29,7 +29,8 @@
   let fitted = $state(1);
   const scale = $derived(zoom ?? fitted);
   let bytes = $state<number>();
-  let unplayable = $state(false);
+  /** Why the file can't be shown, in place of it. */
+  let unshown = $state<string>();
 
   const fail = (error: unknown) => (editorStatus.error = String(error));
 
@@ -39,15 +40,22 @@
     if (image || tab.deleted) return;
     const { path, version = 0 } = tab;
     let stale = false;
-    unplayable = false;
+    unshown = undefined;
     if (tab.media === "binary") {
       readFileSize(path).then((read) => {
         if (!stale) bytes = read;
       }, fail);
     } else {
-      allowAsset([path]).then(() => {
-        if (!stale) loaded = `${convertFileSrc(path)}?v=${version}`;
-      }, fail);
+      // Checked on each load, as a PDF rewritten on disk may now hold a page.
+      const showable = tab.media === "pdf" ? checkIsPdf(path) : Promise.resolve(true);
+      showable
+        .then(async (ok) => {
+          if (ok) await allowAsset([path]);
+          if (stale) return;
+          if (ok) loaded = `${convertFileSrc(path)}?v=${version}`;
+          else unshown = "Not a PDF file";
+        })
+        .catch(fail);
     }
     return () => (stale = true);
   });
@@ -123,9 +131,9 @@
 
 <div bind:this={element} class="media" tabindex="-1">
   <div bind:this={stage} class="stage">
-    {#if kind === "binary" || unplayable}
-      {#if unplayable}
-        <p>Can't play this file</p>
+    {#if kind === "binary" || unshown}
+      {#if unshown}
+        <p>{unshown}</p>
       {:else if tab.deleted}
         <p>Deleted binary file</p>
       {:else if bytes !== undefined}
@@ -144,13 +152,13 @@
         style:width={zoom !== undefined && natural ? `${natural.width * zoom}px` : undefined}
       />
     {:else if src && kind === "audio"}
-      <audio {src} controls onerror={() => (unplayable = true)}></audio>
+      <audio {src} controls onerror={() => (unshown = "Can't play this file")}></audio>
     {:else if src && kind === "pdf"}
       <iframe {src} title={tab.path}></iframe>
     {:else if src}
       <!-- A local file comes without a caption track. -->
       <!-- svelte-ignore a11y_media_has_caption -->
-      <video {src} controls onerror={() => (unplayable = true)}></video>
+      <video {src} controls onerror={() => (unshown = "Can't play this file")}></video>
     {/if}
   </div>
   <footer>{natural ? `${natural.width}×${natural.height} · ${Math.round(scale * 100)}%` : ""}</footer>

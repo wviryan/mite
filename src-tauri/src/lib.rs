@@ -50,6 +50,7 @@ macro_rules! with_commands {
         fs::check_path_exists,
         fs::check_is_file,
         fs::check_is_binary,
+        fs::check_is_pdf,
         fs::write_file,
         fs::create_file,
         fs::create_dir,

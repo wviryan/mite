@@ -113,6 +113,17 @@ pub fn check_is_binary(path: &Path) -> Result<bool, Error> {
     Ok(start.contains(&0))
 }
 
+/// Whether `path` starts with the PDF signature. Only then does the asset protocol, which judges a file by its content,
+/// serve it as a PDF: an HTML file named .pdf would come as a page whose scripts run.
+#[tauri::command(async)]
+pub fn check_is_pdf(path: &Path) -> Result<bool, Error> {
+    let mut start = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(4).read_to_end(&mut start))
+        .map_err(|e| Error::path(path, e))?;
+    Ok(start == b"%PDF")
+}
+
 /// Lets the webview load each of `paths` that is `loadable`, from within the folder `inside` when given, over the asset
 /// protocol, whose configured scope is empty. The others are left out, so a Markdown file naming a key file, a file
 /// outside its folder or a missing image shows a broken image.
@@ -327,6 +338,21 @@ pub(crate) mod tests {
         let binary = |name| check_is_binary(&dir.path().join(name)).unwrap();
 
         assert_eq!([binary("text"), binary("binary"), binary("late")], [false, true, false]);
+    }
+
+    #[test]
+    fn only_a_file_starting_with_the_pdf_signature_is_a_pdf() {
+        let dir = folder(&[
+            ("real.pdf", "%PDF-1.7\n"),
+            ("page.pdf", "<html>%PDF-1.7"),
+            ("empty.pdf", ""),
+        ]);
+        let pdf = |name| check_is_pdf(&dir.path().join(name)).unwrap();
+
+        assert_eq!(
+            [pdf("real.pdf"), pdf("page.pdf"), pdf("empty.pdf")],
+            [true, false, false]
+        );
     }
 
     #[test]
