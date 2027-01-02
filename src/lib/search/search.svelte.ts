@@ -61,8 +61,9 @@ export class Search {
     }
   }
 
-  /** Once confirmed, replaces the found matches: files open in `tabs` change there, unsaved, and the others on
-   *  disk. Then searches again. Does nothing when the search stopped at its limit, as not all files are listed. */
+  /** Once confirmed, replaces the found matches: files open in `tabs` change there, unsaved, and the others, those
+   *  with only a deleted-file tab too, on disk. Then searches again. Does nothing when the search stopped at its
+   *  limit, as not all files are listed. */
   async replaceAll(tabs: Tabs) {
     if (this.replacing || !this.summary?.matches || this.summary.truncated) return;
     this.replacing = true;
@@ -81,7 +82,7 @@ export class Search {
     try {
       const closed: string[] = [];
       for (const path of paths) {
-        const tab = tabs.list.find((open) => open.path === path);
+        const tab = tabs.list.find((open) => open.path === path && !open.deleted);
         if (!tab) {
           closed.push(path);
           continue;

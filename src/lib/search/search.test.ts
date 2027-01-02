@@ -56,9 +56,10 @@ async function searched() {
   return search;
 }
 
-test("replace all edits open tabs, rewrites only the closed files and searches again", async () => {
+test("replace all edits open tabs, rewrites the other files, deleted-file tabs' too, and searches again", async () => {
   const search = await searched();
   const tabs = new Tabs();
+  tabs.open("/a/closed", EditorState.create({ doc: "old" }), true);
   tabs.open("/a/open", EditorState.create({ doc: "old" }));
   search.query = "typed since";
 
