@@ -2,7 +2,8 @@
   import { Channel } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { reloadChanged } from "../editor/files.svelte";
-  import { affectsGit, keepWatched, unwatchFolder, watchFolder } from "./api";
+  import { affectsGit, keepWatched } from "./api";
+  import { startWatch } from "./watch";
   import { refreshBranch, type Workspace, workspaces, workspaceStatus } from "./workspaces.svelte";
 
   let { workspace }: { workspace: Workspace } = $props();
@@ -55,19 +56,12 @@
           if (affected) watched.git.changesStale = true;
         });
     };
-    let id: number | undefined;
-    let closed = false;
     watchId = undefined;
-    watchFolder(watched.root, onChange)
-      .then((started) => {
-        id = started;
-        if (closed) unwatchFolder(id);
-        else watchId = id;
-      })
-      .catch((error) => (workspaceStatus.error = `Watching ${watched.root}: ${error}`));
-    return () => {
-      closed = true;
-      if (id !== undefined) unwatchFolder(id);
-    };
+    return startWatch(
+      watched.root,
+      onChange,
+      (id) => (watchId = id),
+      (error) => (workspaceStatus.error = `Watching ${watched.root}: ${error}`),
+    );
   });
 </script>
