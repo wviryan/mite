@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { expect, test, vi } from "vitest";
+import { settings } from "../settings/settings.svelte";
 import { UNCOMMITTED, baseLabel, filterBases, filterBranches } from "./git";
 import { GitState } from "./git.svelte";
 
@@ -123,6 +124,19 @@ test("reads the changes against the chosen base", async () => {
   await git.refreshChanges();
 
   expect(invoke).toHaveBeenCalledWith("list_changes", { path: "/a", base: "h0" });
+});
+
+test("This commit only reads just the picked commit's changes; Uncommitted stays as it is", async () => {
+  const git = new GitState("/a");
+  settings["git.commitDiff"] = "commit";
+  vi.mocked(invoke).mockReset().mockResolvedValue({});
+
+  await git.refreshChanges();
+  expect(invoke).toHaveBeenLastCalledWith("list_changes", { path: "/a", base: "HEAD" });
+  git.base = { kind: "commit", hash: "h1", parent: "h0" };
+  await git.refreshChanges();
+  expect(invoke).toHaveBeenLastCalledWith("list_commit_changes", { path: "/a", parent: "h0", commit: "h1" });
+  settings["git.commitDiff"] = "since";
 });
 
 test("picking a base selects it; HEAD's commit is picked like any other, the uncommitted changes lead", () => {

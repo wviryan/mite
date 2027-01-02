@@ -1,4 +1,13 @@
-import { fetchBranches, listBaseCommits, listBranches, listChanges, readBranch, switchBranch } from "./api";
+import { settings } from "../settings/settings.svelte";
+import {
+  fetchBranches,
+  listBaseCommits,
+  listBranches,
+  listChanges,
+  listCommitChanges,
+  readBranch,
+  switchBranch,
+} from "./api";
 import {
   UNCOMMITTED,
   type BaseChoice,
@@ -52,8 +61,8 @@ export class GitState {
   /** Committed-text reads per file: a reply overtaken by a later one is dropped. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, nothing renders it
   readonly baseCalls = new Map<string, number>();
-  /** The files under the root changed since the diff base, spelled as git lists them; empty outside a git repository or
-   *  before its first commit. */
+  /** The files under the root changed since the diff base, or by the picked commit alone (`git.commitDiff`), spelled as
+   *  git lists them; empty outside a git repository or before its first commit. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
   changes = $state<Map<string, Change>>(new Map());
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- derived whole, never mutated
@@ -126,7 +135,11 @@ export class GitState {
 
   /** Rereads the changed files from git, one run at a time. */
   readonly refreshChanges = sharedRuns(async () => {
-    const changed = await listChanges(this.root, this.baseRev);
+    const base = this.base;
+    const changed =
+      base.kind === "commit" && settings["git.commitDiff"] === "commit"
+        ? await listCommitChanges(this.root, base.parent, base.hash)
+        : await listChanges(this.root, this.baseRev);
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never mutated
     this.changes = new Map(Object.entries(changed ?? {}));
   });
