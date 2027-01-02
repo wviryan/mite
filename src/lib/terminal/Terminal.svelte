@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import { register } from "../keys/commands";
   import { fontStack, settings } from "../settings/settings.svelte";
-  import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty } from "./api";
+  import { checkIsFile, openUrl, killPty, resizePty, spawnPty, writePty, writePtyBytes } from "./api";
   import { onDropFiles, shellPaths } from "./drop";
   import { Find } from "./find.svelte";
   import FindBar from "./FindBar.svelte";
@@ -204,6 +204,7 @@
     scrollByLine(terminal);
     reportSignals(terminal);
     terminal.onData(send);
+    terminal.onBinary((data) => running() && writePtyBytes(id!, data));
     // A paste, so a program that asked for bracketed paste (zsh, Claude Code) takes it as one.
     onDropFiles(host, (paths) => {
       terminal.paste(shellPaths(paths));

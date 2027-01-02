@@ -69,6 +69,7 @@ macro_rules! with_commands {
         worktrees::create_worktree,
         pty::spawn_pty,
         pty::write_pty,
+        pty::write_pty_bytes,
         pty::resize_pty,
         pty::kill_pty,
         fs::affects_git,
@@ -115,7 +116,14 @@ mod tests {
 
     /// Commands that only queue or set something in memory, so they don't stall the window and their calls stay in order;
     /// one that touches the disk or a process must be async, not added here.
-    const SYNC_EXCEPTIONS: [&str; 5] = ["cancel_search", "keep_watched", "quit_app", "resize_pty", "write_pty"];
+    const SYNC_EXCEPTIONS: [&str; 6] = [
+        "cancel_search",
+        "keep_watched",
+        "quit_app",
+        "resize_pty",
+        "write_pty",
+        "write_pty_bytes",
+    ];
 
     /// A plain sync command answers on the thread that delivers it, which in the app is the window's main thread.
     #[test]

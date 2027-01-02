@@ -176,6 +176,11 @@ pub fn write_pty(ptys: State<Ptys>, id: u32, data: String) -> Result<(), Error> 
 }
 
 #[tauri::command]
+pub fn write_pty_bytes(ptys: State<Ptys>, id: u32, data: Vec<u8>) -> Result<(), Error> {
+    ptys.write(id, &data)
+}
+
+#[tauri::command]
 pub fn resize_pty(ptys: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), Error> {
     ptys.resize(id, cols, rows)
 }
