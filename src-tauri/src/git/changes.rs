@@ -233,6 +233,33 @@ pub fn read_base_text(path: &Path, file: &Path, base: String) -> Result<Option<S
         .flatten())
 }
 
+/// The numbers, from 1, of the lines of `file`, a file under `path`, that `commit` (a full hash) last wrote.
+#[tauri::command(async)]
+pub fn list_commit_lines(path: &Path, file: &Path, commit: String) -> Result<Vec<u32>, Error> {
+    let file = file.strip_prefix(path).map_err(|e| Error::path(file, e))?;
+    let name = file.display().to_string();
+    // Blame fails on a file git doesn't track or that is gone.
+    let tracked = list(path, &["--literal-pathspecs", "ls-files", "-z", "--", &name])?;
+    if tracked.is_empty() || !path.join(file).is_file() {
+        return Ok(Vec::new());
+    }
+    // No textconv: it runs a command the repository's config names. No revisions to skip: they would hide the commit's
+    // own lines, and blame fails when the configured list is missing.
+    let options = ["blame", "--porcelain", "--no-textconv", "--no-ignore-revs-file"];
+    let out = list(path, &[&options[..], &["--", &name]].concat())?;
+    let mut lines = Vec::new();
+    for line in out.lines() {
+        // A run of lines starts with `hash original-line line count`.
+        if let [hash, _, first, count] = line.split(' ').collect::<Vec<_>>()[..]
+            && hash == commit
+            && let (Ok(first), Ok(count)) = (first.parse::<u32>(), count.parse::<u32>())
+        {
+            lines.extend(first..first + count);
+        }
+    }
+    Ok(lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,6 +459,56 @@ mod tests {
                 (repo.join("edited"), Change::Modified),
             ])
         );
+    }
+
+    #[test]
+    fn a_commits_lines_are_those_of_the_working_file_it_last_wrote() {
+        let dir = committed();
+        let repo = dir.path();
+        let file = repo.join("sub/with space");
+        std::fs::write(&file, "one\ntwo\nthree\n").unwrap();
+        run(repo, &["add", "-A"]);
+        commit(repo, "two");
+        std::fs::write(&file, "one\n2\nthree\nfour\nfive\n").unwrap();
+        run(repo, &["add", "-A"]);
+        commit(repo, "three");
+        std::fs::write(&file, "new\none\n2\nthree\nfour\nfive\n").unwrap();
+        // A list of revisions to skip that isn't there fails a plain blame.
+        run(repo, &["config", "blame.ignoreRevsFile", "no-such-file"]);
+        let [three, two, _] = &list_base_commits(repo).unwrap()[..] else {
+            panic!("three commits")
+        };
+        let lines = |commit: &BaseCommit| list_commit_lines(&repo.join("sub"), &file, commit.hash.clone()).unwrap();
+
+        assert_eq!(lines(three), [3, 5, 6]);
+        assert_eq!(lines(two), [2, 4]);
+    }
+
+    #[test]
+    fn an_untracked_or_missing_file_has_no_commit_lines() {
+        let dir = committed();
+        let repo = dir.path();
+        std::fs::write(repo.join("untracked"), "x\n").unwrap();
+        std::fs::remove_file(repo.join("removed")).unwrap();
+        let head = list_base_commits(repo).unwrap()[0].hash.clone();
+
+        for file in ["untracked", "removed", "never"] {
+            assert_eq!(list_commit_lines(repo, &repo.join(file), head.clone()).unwrap(), [0; 0]);
+        }
+    }
+
+    #[test]
+    fn listing_commit_lines_does_not_run_the_textconv_command_of_the_repository() {
+        let dir = committed();
+        let repo = dir.path();
+        let ran = repo.join("ran");
+        std::fs::write(repo.join(".gitattributes"), "kept diff=probe\n").unwrap();
+        let textconv = format!("touch '{}'; cat", ran.display());
+        run(repo, &["config", "diff.probe.textconv", &textconv]);
+        let head = list_base_commits(repo).unwrap()[0].hash.clone();
+
+        assert_eq!(list_commit_lines(repo, &repo.join("kept"), head).unwrap(), [1]);
+        assert!(!ran.exists());
     }
 
     fn picks(dir: &Path) -> Vec<(BaseKind, String)> {

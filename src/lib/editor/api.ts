@@ -14,6 +14,10 @@ export const checkPathExists = (path: string): Promise<boolean> => invoke<boolea
 export const readBaseText = (path: string, file: string, base: string): Promise<string | null> =>
   invoke<string | null>("read_base_text", { path, file, base });
 
+/** The numbers, from 1, of the lines of `file`, under `path`, that the commit with the full hash `commit` last wrote. */
+export const listCommitLines = (path: string, file: string, commit: string): Promise<number[]> =>
+  invoke<number[]>("list_commit_lines", { path, file, commit });
+
 /** Whether to open a large file anyway. */
 export const askLarge = (name: string, megabytes: number): Promise<boolean> =>
   invoke<boolean>("ask_large", { name, megabytes });
