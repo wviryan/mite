@@ -126,9 +126,12 @@
       const mouse = term.modes.mouseTrackingMode;
       const taken = (mouse !== "none" && mouse !== "x10") || term.buffer.active.type === "alternate";
       if (!taken || event.shiftKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return true;
-      event.preventDefault();
       const screen = term.element!.querySelector(".xterm-screen")!;
-      const lines = count(event.deltaY, screen.clientHeight / term.rows);
+      const lineHeight = screen.clientHeight / term.rows;
+      // No height, no lines to count: xterm handles the event itself.
+      if (!(lineHeight > 0 && Number.isFinite(lineHeight))) return true;
+      event.preventDefault();
+      const lines = count(event.deltaY, lineHeight);
       const { clientX, clientY, ctrlKey, altKey, metaKey } = event;
       for (let line = 0; line < Math.abs(lines); line++) {
         event.target!.dispatchEvent(
