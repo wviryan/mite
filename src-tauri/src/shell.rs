@@ -10,6 +10,12 @@ pub fn reveal_path(path: &Path) -> Result<(), Error> {
     open(Command::new("open").arg("-R").arg(path))
 }
 
+/// Opens `path` in its default app, which for an app or a script runs it.
+#[tauri::command(async)]
+pub fn open_path(path: &Path) -> Result<(), Error> {
+    open(Command::new("open").arg(path))
+}
+
 /// Opens a web address in the default browser. Anything else is refused: `open` would start apps and files too.
 #[tauri::command(async)]
 pub fn open_url(url: &str) -> Result<(), Error> {

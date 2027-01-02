@@ -7,6 +7,7 @@ import {
   askOverwrite,
   askReload,
   askUnsaved,
+  checkIsBinary,
   listCommitLines,
   readBaseText,
   readFileSize,
@@ -65,9 +66,8 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
   await report(async () => {
     // Only a changed file can have a deleted row: one that is gone from disk opens at its committed text.
     const deleted = workspace.git.changeOf(path) !== undefined && !(await checkPathExists(path));
-    // A media file is never read as text. One gone from disk is read anyway, which fails as for any file.
-    const kind = deleted ? undefined : mediaKind(path);
-    const media = kind && (await checkPathExists(path)) ? kind : undefined;
+    // A media or other binary file is never read as text.
+    const media = deleted ? undefined : await shownAs(path);
     if (!deleted && !media && !(await confirmSize(workspace, path))) return;
     // The language pack loads before the state exists, so every tab is highlighted from its first frame.
     const doc = media ? "" : await (deleted ? committedText(workspace, path) : readFile(path));
@@ -87,6 +87,14 @@ async function load(workspace: Workspace, path: string, preview: boolean, pick: 
     if (overtaken && shown) workspace.tabs.activePath = shown;
     if (!deleted && !media) void loadBase(workspace, path);
   });
+}
+
+/** What the media tab for `path` shows, undefined for a text file. A media file gone from disk counts as text, so
+ *  reading it fails as for any file. */
+async function shownAs(path: string): Promise<Tab["media"]> {
+  const kind = mediaKind(path);
+  if (kind) return (await checkPathExists(path)) ? kind : undefined;
+  return (await checkIsBinary(path)) ? "binary" : undefined;
 }
 
 /** Whether `path` may be read: it is small enough, or the user opens it anyway. */

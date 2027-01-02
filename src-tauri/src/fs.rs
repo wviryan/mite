@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fs::File;
+use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -97,6 +98,19 @@ fn git_ignored<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) -> Result<H
 #[tauri::command(async)]
 pub fn read_file(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|e| Error::path(path, e))
+}
+
+/// How far into a file a NUL byte is looked for.
+const BINARY_PROBE: u64 = 8 * 1024;
+
+/// Whether `path` holds no text: a NUL byte near its start, as search skips such files.
+#[tauri::command(async)]
+pub fn check_is_binary(path: &Path) -> Result<bool, Error> {
+    let mut start = Vec::new();
+    File::open(path)
+        .and_then(|file| file.take(BINARY_PROBE).read_to_end(&mut start))
+        .map_err(|e| Error::path(path, e))?;
+    Ok(start.contains(&0))
 }
 
 /// Lets the webview load each of `paths` over the asset protocol, whose configured scope is empty.
@@ -250,6 +264,15 @@ pub(crate) mod tests {
         let scope = app.asset_protocol_scope();
         assert!(scope.is_allowed(dir.path().join("a.png")));
         assert!(!scope.is_allowed(dir.path().join("b.png")));
+    }
+
+    #[test]
+    fn a_file_with_a_nul_byte_near_its_start_is_binary() {
+        let late = format!("{}\0", "a".repeat(BINARY_PROBE as usize));
+        let dir = folder(&[("text", "one\n"), ("binary", "PK\0\x03"), ("late", &late)]);
+        let binary = |name| check_is_binary(&dir.path().join(name)).unwrap();
+
+        assert_eq!([binary("text"), binary("binary"), binary("late")], [false, true, false]);
     }
 
     #[test]

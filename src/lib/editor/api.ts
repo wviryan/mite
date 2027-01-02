@@ -7,6 +7,12 @@ export const writeFile = (path: string, contents: string) => invoke<void>("write
 /** The size of the file in bytes. */
 export const readFileSize = (path: string) => invoke<number>("read_file_size", { path });
 
+/** Whether the file holds no text. */
+export const checkIsBinary = (path: string) => invoke<boolean>("check_is_binary", { path });
+
+/** Opens the file in its default app. */
+export const openPath = (path: string) => invoke<void>("open_path", { path });
+
 /** Lets the webview load these files by their asset URL. */
 export const allowAsset = (paths: string[]) => invoke<void>("allow_asset", { paths });
 

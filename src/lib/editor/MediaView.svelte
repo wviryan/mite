@@ -1,6 +1,6 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { allowAsset } from "./api";
+  import { allowAsset, openPath, readFileSize } from "./api";
   import { editorStatus } from "./files.svelte";
   import type { Tab } from "./tabs.svelte";
 
@@ -8,17 +8,23 @@
 
   let src = $state<string>();
   let size = $state("");
+  let bytes = $state<number>();
+
+  const fail = (error: unknown) => (editorStatus.error = String(error));
 
   // Allowed here, not on open, so a renamed file's new path is allowed too. The version makes a changed file load anew.
   $effect(() => {
     const { path, version = 0 } = tab;
     let stale = false;
-    allowAsset([path]).then(
-      () => {
+    if (tab.media === "binary") {
+      readFileSize(path).then((read) => {
+        if (!stale) bytes = read;
+      }, fail);
+    } else {
+      allowAsset([path]).then(() => {
         if (!stale) src = `${convertFileSrc(path)}?v=${version}`;
-      },
-      (error) => (editorStatus.error = String(error)),
-    );
+      }, fail);
+    }
     return () => (stale = true);
   });
 
@@ -30,7 +36,12 @@
 
 <div bind:this={element} class="media" tabindex="-1">
   <div class="stage">
-    {#if src}
+    {#if tab.media === "binary"}
+      {#if bytes !== undefined}
+        <p>Binary file, {Math.ceil(bytes / 1024)} KB</p>
+      {/if}
+      <button onclick={() => openPath(tab.path).catch(fail)}>Open in default app</button>
+    {:else if src}
       <img {src} alt="" onload={measure} />
     {/if}
   </div>
@@ -47,6 +58,8 @@
 
   .stage {
     display: flex;
+    flex-direction: column;
+    gap: 8px;
     align-items: center;
     justify-content: center;
     min-width: 0;
@@ -60,6 +73,14 @@
     max-height: 100%;
     object-fit: contain;
     background: repeating-conic-gradient(var(--panel) 0 25%, var(--control-border) 0 50%) 0 0 / 16px 16px;
+  }
+
+  button {
+    padding: 6px 16px;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    color: inherit;
+    background: var(--panel);
   }
 
   footer {
