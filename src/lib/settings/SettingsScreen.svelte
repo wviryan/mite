@@ -4,8 +4,9 @@
   import { assign, groupCommands, holderOf, recordable } from "./record";
   import {
     type NumberSetting,
+    choices,
     endRecording,
-    fonts,
+    isChoice,
     passThrough,
     ranges,
     resetOverride,
@@ -86,14 +87,14 @@
         <tr>
           <td title={key}>{settingNames[key]}</td>
           <td>
-            {#if key === "code.font"}
+            {#if isChoice(key)}
               <select
                 aria-label={settingNames[key]}
                 value={settings[key]}
                 onchange={(event) => setSetting(key, event.currentTarget.value)}
               >
-                {#each fonts as font (font)}
-                  <option>{font}</option>
+                {#each choices[key] as [value, label] (value)}
+                  <option {value}>{label}</option>
                 {/each}
               </select>
             {:else}
