@@ -31,6 +31,7 @@
 
 - Inline `#[cfg(test)] mod tests`, test names are sentences, files in `tempfile` folders.
 - Shared fixtures: `fs::tests::{folder, repo}` and `git::tests::{branches, commit, run}`.
+- A test that needs the main thread (building a macOS menu) goes in `tests/` with `harness = false` (`tests/menu.rs`).
 
 ## Format and lint
 
