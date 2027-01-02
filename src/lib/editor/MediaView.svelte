@@ -49,6 +49,8 @@
       <img {src} alt="" onload={measure} />
     {:else if src && tab.media === "audio"}
       <audio {src} controls onerror={() => (unplayable = true)}></audio>
+    {:else if src && tab.media === "pdf"}
+      <iframe {src} title={tab.path}></iframe>
     {:else if src}
       <!-- A local file comes without a caption track. -->
       <!-- svelte-ignore a11y_media_has_caption -->
@@ -75,6 +77,12 @@
     min-width: 0;
     min-height: 0;
     padding: 16px;
+  }
+
+  iframe {
+    align-self: stretch;
+    flex: 1;
+    border: none;
   }
 
   img,

@@ -1,10 +1,11 @@
 /** What a media tab shows. */
-export type MediaKind = "image" | "audio" | "video";
+export type MediaKind = "image" | "audio" | "video" | "pdf";
 
 const extensions: Record<MediaKind, string[]> = {
   image: ["png", "jpg", "jpeg", "gif", "webp", "ico", "bmp"],
   audio: ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus"],
   video: ["mp4", "m4v", "mov", "webm"],
+  pdf: ["pdf"],
 };
 
 const kinds = new Map(
