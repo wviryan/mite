@@ -11,6 +11,7 @@ mod root;
 mod search;
 mod session;
 mod shell;
+mod title;
 mod walk;
 mod watch;
 
@@ -90,6 +91,7 @@ pub fn run() {
         .manage(pty::Ptys::default())
         .manage(watch::Watchers::default())
         .manage(search::Searches::default())
+        .setup(|app| Ok(title::show_version(app)?))
         .menu(quit::menu)
         .on_menu_event(quit::on_menu_event)
         .on_window_event(|window, event| match event {
