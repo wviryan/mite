@@ -32,41 +32,12 @@ impl Watchers {
         &self,
         root: &Path,
         shallow: bool,
-        mut on_change: impl FnMut(Vec<String>) + Send + 'static,
+        on_change: impl FnMut(Vec<String>) + Send + 'static,
     ) -> Result<u32, Error> {
         let resolved = root.canonicalize().map_err(|e| Error::path(root, e))?;
         let git_dirs = if shallow { None } else { git_dirs_outside(&resolved)? };
-        let given = root.to_path_buf();
-        let spell = move |path: &Path| match path.strip_prefix(&resolved) {
-            Ok(rel) if rel.as_os_str().is_empty() => given.clone(),
-            Ok(rel) => given.join(rel),
-            Err(_) => path.to_path_buf(),
-        };
-        let root_spelled = root.display().to_string();
-        let watched = root.to_path_buf();
         let kept = Kept::default();
-        let reported = kept.clone();
-        let followed = git_dirs.clone();
-        let handler = move |result: DebounceEventResult| match result {
-            Ok(DebouncedEventBatch::Events(events)) => {
-                let kept = reported.lock().unwrap();
-                let paths: Vec<String> = events
-                    .iter()
-                    .map(|e| spell(&e.path))
-                    .filter(|path| match path.strip_prefix(&watched) {
-                        Ok(inside) => !ignored(inside) || is_kept(path, &kept),
-                        Err(_) => followed.as_ref().is_some_and(|dirs| dirs.follows(path)),
-                    })
-                    .map(|path| path.display().to_string())
-                    .collect();
-                if !paths.is_empty() {
-                    on_change(paths)
-                }
-            }
-            // Rescan (and any later batch kind): events were dropped, so which paths changed is unknown.
-            Ok(_) => on_change(vec![root_spelled.clone()]),
-            Err(e) => eprintln!("watching {root_spelled}: {e}"),
-        };
+        let handler = handler(root, &resolved, kept.clone(), git_dirs.clone(), on_change);
         let mut debouncer = new_debouncer(Duration::from_millis(200), handler).map_err(Error::message)?;
         let mode = if shallow {
             RecursiveMode::NonRecursive
@@ -132,6 +103,46 @@ fn git_dirs_outside(root: &Path) -> Result<Option<GitDirs>, Error> {
     };
     let (own, common) = (PathBuf::from(own), PathBuf::from(common));
     Ok((!own.starts_with(root)).then_some(GitDirs { own, common }))
+}
+
+/// The debouncer callback for a watch of `root`: `on_change` gets the paths as [`Watchers::start`] describes them.
+/// `resolved` is `root` canonicalized; paths in `git_dirs` outside `root` pass when git views follow them.
+fn handler(
+    root: &Path,
+    resolved: &Path,
+    kept: Kept,
+    git_dirs: Option<GitDirs>,
+    mut on_change: impl FnMut(Vec<String>) + Send + 'static,
+) -> impl FnMut(DebounceEventResult) + Send + 'static {
+    let resolved = resolved.to_path_buf();
+    let given = root.to_path_buf();
+    let spell = move |path: &Path| match path.strip_prefix(&resolved) {
+        Ok(rel) if rel.as_os_str().is_empty() => given.clone(),
+        Ok(rel) => given.join(rel),
+        Err(_) => path.to_path_buf(),
+    };
+    let root_spelled = root.display().to_string();
+    let watched = root.to_path_buf();
+    move |result: DebounceEventResult| match result {
+        Ok(DebouncedEventBatch::Events(events)) => {
+            let kept = kept.lock().unwrap();
+            let paths: Vec<String> = events
+                .iter()
+                .map(|e| spell(&e.path))
+                .filter(|path| match path.strip_prefix(&watched) {
+                    Ok(inside) => !ignored(inside) || is_kept(path, &kept),
+                    Err(_) => git_dirs.as_ref().is_some_and(|dirs| dirs.follows(path)),
+                })
+                .map(|path| path.display().to_string())
+                .collect();
+            if !paths.is_empty() {
+                on_change(paths)
+            }
+        }
+        // Rescan (and any later batch kind): events were dropped, so which paths changed is unknown.
+        Ok(_) => on_change(vec![root_spelled.clone()]),
+        Err(e) => eprintln!("watching {root_spelled}: {e}"),
+    }
 }
 
 /// Whether a change to `path`, relative to the watched folder, is churn: anything inside a `node_modules` or `target`
@@ -310,6 +321,19 @@ mod tests {
         ] {
             assert_eq!(is_kept(Path::new(path), &kept), expected, "{path}");
         }
+    }
+
+    #[test]
+    fn dropped_events_report_the_root_for_a_rescan() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let resolved = dir.path().canonicalize().unwrap();
+        let on_change = move |paths| tx.send(paths).unwrap_or(());
+        let mut handle = handler(dir.path(), &resolved, Kept::default(), None, on_change);
+
+        handle(Ok(DebouncedEventBatch::Rescan));
+
+        assert_eq!(rx.try_recv(), Ok(vec![dir.path().display().to_string()]));
     }
 
     #[test]
