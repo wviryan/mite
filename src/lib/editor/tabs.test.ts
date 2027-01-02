@@ -263,7 +263,18 @@ test("a preview tab reloaded from disk stays a preview", () => {
   expect(paths(tabs)).toEqual(["/b"]);
 });
 
-test("only a Markdown tab switches to the reading view and back", () => {
+test("an SVG tab opens rendered and switches to its source and back", () => {
+  const tabs = new Tabs();
+  tabs.open("/icon.SVG", state("<svg/>"));
+  expect(tabs.active!.reading).toBe(true);
+
+  expect(tabs.toggleReading()).toBe(true);
+  expect(tabs.active!.reading).toBe(false);
+  tabs.toggleReading();
+  expect(tabs.active!.reading).toBe(true);
+});
+
+test("only a Markdown or SVG tab switches to the reading view and back", () => {
   const tabs = new Tabs();
   tabs.open("/a.ts", state(""));
   expect(tabs.toggleReading()).toBe(false);

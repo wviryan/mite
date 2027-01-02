@@ -12,6 +12,11 @@ const kinds = new Map(
   Object.entries(extensions).flatMap(([kind, names]) => names.map((name) => [name, kind as MediaKind] as const)),
 );
 
+/** Whether `path` names an SVG file, which opens as text shown rendered. */
+export function isSvg(path: string): boolean {
+  return /\.svg$/i.test(path);
+}
+
 /** The kind of media `path` names by its extension, undefined for any other file. */
 export function mediaKind(path: string): MediaKind | undefined {
   return kinds.get(/\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? "");

@@ -11,7 +11,7 @@ export const commands: Record<string, { chord: string; name: string }> = {
   "tab.previous": { chord: "Cmd+Alt+ArrowLeft", name: "Previous tab" },
   "edit.undo": { chord: "Cmd+Z", name: "Undo" },
   "edit.redo": { chord: "Cmd+Shift+Z", name: "Redo" },
-  "markdown.toggle": { chord: "Cmd+E", name: "Show Markdown rendered or as text" },
+  "markdown.toggle": { chord: "Cmd+E", name: "Show Markdown or SVG rendered or as text" },
   "tree.toggleIgnored": { chord: "Cmd+Shift+.", name: "Show or hide ignored files" },
   "tree.up": { chord: "ArrowUp", name: "Tree: previous row" },
   "tree.down": { chord: "ArrowDown", name: "Tree: next row" },

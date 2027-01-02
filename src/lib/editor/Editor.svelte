@@ -6,6 +6,7 @@
   import { screen } from "../settings/settings.svelte";
   import { refreshBases } from "./files.svelte";
   import MarkdownView from "./MarkdownView.svelte";
+  import { isSvg } from "./media";
   import MediaView from "./MediaView.svelte";
   import type { Tab } from "./tabs.svelte";
   import { type Workspace, workspaces } from "../workspace/workspaces.svelte";
@@ -94,7 +95,16 @@
 </script>
 
 <div bind:this={host} class={["host", { hidden: !workspace.tabs.active || reading || media }]}></div>
-{#if reading}
+{#if reading && isSvg(reading.path)}
+  <!-- Rendered from the current text, so unsaved edits show; an <img> never runs the SVG's scripts. -->
+  {#key reading}
+    <MediaView
+      tab={reading}
+      image={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(reading.state.doc.toString())}`}
+      bind:element={page}
+    />
+  {/key}
+{:else if reading}
   <!-- Keyed by tab, not path, so renaming the file leaves focus in the tree. -->
   {#key reading}
     <MarkdownView text={reading.state.doc.toString()} bind:element={page} />

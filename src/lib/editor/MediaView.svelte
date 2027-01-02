@@ -4,9 +4,12 @@
   import { editorStatus } from "./files.svelte";
   import type { Tab } from "./tabs.svelte";
 
-  let { tab, element = $bindable() }: { tab: Tab; element?: HTMLElement } = $props();
+  /** `image`, when given, is shown in place of the tab's file: an SVG tab's own text as a data URL. */
+  let { tab, image, element = $bindable() }: { tab: Tab; image?: string; element?: HTMLElement } = $props();
 
-  let src = $state<string>();
+  let loaded = $state<string>();
+  const src = $derived(image ?? loaded);
+  const kind = $derived(image ? "image" : tab.media);
   let size = $state("");
   let bytes = $state<number>();
   let unplayable = $state(false);
@@ -15,6 +18,7 @@
 
   // Allowed here, not on open, so a renamed file's new path is allowed too. The version makes a changed file load anew.
   $effect(() => {
+    if (image) return;
     const { path, version = 0 } = tab;
     let stale = false;
     unplayable = false;
@@ -24,7 +28,7 @@
       }, fail);
     } else {
       allowAsset([path]).then(() => {
-        if (!stale) src = `${convertFileSrc(path)}?v=${version}`;
+        if (!stale) loaded = `${convertFileSrc(path)}?v=${version}`;
       }, fail);
     }
     return () => (stale = true);
@@ -38,18 +42,18 @@
 
 <div bind:this={element} class="media" tabindex="-1">
   <div class="stage">
-    {#if tab.media === "binary" || unplayable}
+    {#if kind === "binary" || unplayable}
       {#if unplayable}
         <p>Can't play this file</p>
       {:else if bytes !== undefined}
         <p>Binary file, {Math.ceil(bytes / 1024)} KB</p>
       {/if}
       <button onclick={() => openPath(tab.path).catch(fail)}>Open in default app</button>
-    {:else if src && tab.media === "image"}
+    {:else if src && kind === "image"}
       <img {src} alt="" onload={measure} />
-    {:else if src && tab.media === "audio"}
+    {:else if src && kind === "audio"}
       <audio {src} controls onerror={() => (unplayable = true)}></audio>
-    {:else if src && tab.media === "pdf"}
+    {:else if src && kind === "pdf"}
       <iframe {src} title={tab.path}></iframe>
     {:else if src}
       <!-- A local file comes without a caption track. -->

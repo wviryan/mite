@@ -2,15 +2,15 @@ import type { EditorState, StateEffect, Text } from "@codemirror/state";
 import { renamedPath } from "../workspace/paths";
 import { setBase, setLines } from "./gutter";
 import { languageFor } from "./language";
-import type { MediaKind } from "./media";
+import { isSvg, type MediaKind } from "./media";
 
 /** An open file: its editor state (text, cursor, undo history) and the text last read from or written to disk,
  *  null once the file is gone from disk. `reveal` asks the editor to scroll the cursor into view. A `deleted` tab
  *  holds the committed text of a deleted file: it never changes and is never unsaved. The next preview tab replaces
  *  a `preview` one, so an edit or save, which gives it something to lose, ends the preview. The editor text breaks
  *  lines with "\n" alone; `eol` is the file's own line ending, written back on save. A `stale` tab's file couldn't
- *  be reread after a change on disk, so saving it may overwrite newer text. A `reading` tab shows its Markdown rendered
- *  in place of the editor. A `media` tab shows or plays its file itself, or a placeholder for a
+ *  be reread after a change on disk, so saving it may overwrite newer text. A `reading` tab shows its Markdown or SVG
+ *  rendered in place of the editor; an SVG tab opens so. A `media` tab shows or plays its file itself, or a placeholder for a
  *  `binary` one: its state stays empty and read-only, so it is never
  *  unsaved, and `version` counts the file's changes on disk. */
 export type Tab = {
@@ -56,7 +56,7 @@ export class Tabs {
   }
 
   /** Focuses the tab for `path`, adding it with `state` when it isn't open yet; a new preview tab takes the old
-   *  one's place. Opening an open preview tab without `preview` keeps it. */
+   *  one's place, and a new SVG tab opens rendered. Opening an open preview tab without `preview` keeps it. */
   open(
     path: string,
     state: EditorState,
@@ -66,7 +66,7 @@ export class Tabs {
     media?: Tab["media"],
   ) {
     if (!this.find(path)) {
-      const tab = { path, state, saved: state.doc, deleted, preview, eol, media };
+      const tab = { path, state, saved: state.doc, deleted, preview, eol, media, reading: isSvg(path) };
       const old = preview ? this.list.findIndex((tab) => tab.preview) : -1;
       if (old < 0) this.list.push(tab);
       else this.list[old] = tab;
@@ -74,10 +74,10 @@ export class Tabs {
     this.activePath = path;
   }
 
-  /** Switches the active tab between editor and reading view; false when it isn't a Markdown file. */
+  /** Switches the active tab between editor and reading view; false when it isn't a Markdown or SVG file. */
   toggleReading(): boolean {
     const tab = this.active;
-    if (!tab || tab.media || languageFor(tab.path)?.name !== "Markdown") return false;
+    if (!tab || tab.media || (languageFor(tab.path)?.name !== "Markdown" && !isSvg(tab.path))) return false;
     tab.reading = !tab.reading;
     return true;
   }
