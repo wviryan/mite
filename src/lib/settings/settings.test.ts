@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
-import { dispatchKey, recording } from "../keys/bindings.svelte";
+import { dispatchKey, keymapStatus, loadKeymap, recording, shortcuts } from "../keys/bindings.svelte";
 import { register, runCommand } from "../keys/commands";
 import {
   endRecording,
@@ -232,4 +232,22 @@ test("a setting is written only after the one before it, so the last change wins
   finish();
   await Promise.all([first, second]);
   expect(invoke).toHaveBeenLastCalledWith("set_override", { file: "settings", key: "editor.fontSize", value: 19 });
+});
+
+test("a reload's reply that arrives after a newer one's is ignored", async () => {
+  const replies: { resolve: (value: unknown) => void; reject: (error: Error) => void }[] = [];
+  vi.mocked(invoke).mockImplementation(() => new Promise((resolve, reject) => replies.push({ resolve, reject })));
+
+  const older = [loadSettings(), loadKeymap()];
+  const newer = [loadSettings(), loadKeymap()];
+  replies[2].resolve({ "editor.fontSize": 20 });
+  replies[3].resolve({ "file.save": "Cmd+Alt+S" });
+  await Promise.all(newer);
+  replies[0].resolve({ "editor.fontSize": 18 });
+  replies[1].reject(new Error("older"));
+  await Promise.all(older);
+
+  expect(settings["editor.fontSize"]).toBe(20);
+  expect(shortcuts.keymap["file.save"]).toBe("Cmd+Alt+S");
+  expect(keymapStatus.error).toBe("");
 });

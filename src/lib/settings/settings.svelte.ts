@@ -49,9 +49,14 @@ function accepts(key: Setting, value: unknown) {
 const expected = (key: Setting) =>
   key === "code.font" ? `one of ${fonts.join(", ")}` : `a whole number from ${ranges[key].join(" to ")}`;
 
+// Replies can arrive in either order: only the latest call's is applied.
+let loads = 0;
+
 export async function loadSettings() {
+  const load = ++loads;
   try {
     const overrides = await api.loadSettings();
+    if (load !== loads) return;
     const loaded = { ...defaults };
     const errors: string[] = [];
     for (const key of Object.keys(defaults) as Setting[]) {
@@ -64,7 +69,7 @@ export async function loadSettings() {
     screen.overridden = Object.keys(overrides);
     settingsStatus.error = errors.join("; ");
   } catch (error) {
-    settingsStatus.error = String(error);
+    if (load === loads) settingsStatus.error = String(error);
   }
 }
 
