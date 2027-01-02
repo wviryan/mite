@@ -15,6 +15,8 @@ mod walk;
 mod watch;
 
 use git::{branches, changes, worktrees};
+/// Public for `tests/menu.rs`, which must build it on the main thread.
+pub use quit::menu;
 use tauri::{Manager, WindowEvent};
 
 /// Passes every command to `callback`, so the app's handler and the thread test share one list.
