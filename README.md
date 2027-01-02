@@ -70,6 +70,7 @@ status bar to pick one of the last 50.
 - The editor margin shows green (added) and yellow (changed) bars and red triangles (deleted lines). Files missing from
   the base, or over about 1 MB, get none.
 - Long lines wrap, and the wrapped rows start under the line's indentation.
+- In Markdown, Enter on a numbered task (`- [ ] 11.`) starts the next one (`12.`); on an empty one it ends the list.
 
 Errors show at the bottom right until closed or until the action succeeds.
 
