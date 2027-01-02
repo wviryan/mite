@@ -30,36 +30,10 @@ impl Watchers {
         &self,
         root: &Path,
         shallow: bool,
-        mut on_change: impl FnMut(Vec<String>) + Send + 'static,
+        on_change: impl FnMut(Vec<String>) + Send + 'static,
     ) -> Result<u32, Error> {
-        let resolved = root.canonicalize().map_err(|e| Error::path(root, e))?;
-        let given = root.to_path_buf();
-        let spell = move |path: &Path| match path.strip_prefix(&resolved) {
-            Ok(rel) if rel.as_os_str().is_empty() => given.clone(),
-            Ok(rel) => given.join(rel),
-            Err(_) => path.to_path_buf(),
-        };
-        let root_spelled = root.display().to_string();
-        let watched = root.to_path_buf();
         let kept = Kept::default();
-        let reported = kept.clone();
-        let handler = move |result: DebounceEventResult| match result {
-            Ok(DebouncedEventBatch::Events(events)) => {
-                let kept = reported.lock().unwrap();
-                let paths: Vec<String> = events
-                    .iter()
-                    .map(|e| spell(&e.path))
-                    .filter(|path| !path.strip_prefix(&watched).is_ok_and(ignored) || is_kept(path, &kept))
-                    .map(|path| path.display().to_string())
-                    .collect();
-                if !paths.is_empty() {
-                    on_change(paths)
-                }
-            }
-            // Rescan (and any later batch kind): events were dropped, so which paths changed is unknown.
-            Ok(_) => on_change(vec![root_spelled.clone()]),
-            Err(e) => eprintln!("watching {root_spelled}: {e}"),
-        };
+        let handler = handler(root, kept.clone(), on_change)?;
         let mut debouncer = new_debouncer(Duration::from_millis(200), handler).map_err(Error::message)?;
         let mode = if shallow {
             RecursiveMode::NonRecursive
@@ -85,6 +59,40 @@ impl Watchers {
         let watcher = self.watchers.lock().unwrap().remove(&id);
         drop(watcher);
     }
+}
+
+/// The debouncer callback for a watch of `root`: `on_change` gets the paths as [`Watchers::start`] describes them.
+fn handler(
+    root: &Path,
+    kept: Kept,
+    mut on_change: impl FnMut(Vec<String>) + Send + 'static,
+) -> Result<impl FnMut(DebounceEventResult) + Send + 'static, Error> {
+    let resolved = root.canonicalize().map_err(|e| Error::path(root, e))?;
+    let given = root.to_path_buf();
+    let spell = move |path: &Path| match path.strip_prefix(&resolved) {
+        Ok(rel) if rel.as_os_str().is_empty() => given.clone(),
+        Ok(rel) => given.join(rel),
+        Err(_) => path.to_path_buf(),
+    };
+    let root_spelled = root.display().to_string();
+    let watched = root.to_path_buf();
+    Ok(move |result: DebounceEventResult| match result {
+        Ok(DebouncedEventBatch::Events(events)) => {
+            let kept = kept.lock().unwrap();
+            let paths: Vec<String> = events
+                .iter()
+                .map(|e| spell(&e.path))
+                .filter(|path| !path.strip_prefix(&watched).is_ok_and(ignored) || is_kept(path, &kept))
+                .map(|path| path.display().to_string())
+                .collect();
+            if !paths.is_empty() {
+                on_change(paths)
+            }
+        }
+        // Rescan (and any later batch kind): events were dropped, so which paths changed is unknown.
+        Ok(_) => on_change(vec![root_spelled.clone()]),
+        Err(e) => eprintln!("watching {root_spelled}: {e}"),
+    })
 }
 
 /// Whether a change to `path`, relative to the watched folder, is churn: anything inside a `node_modules` or `target`
@@ -261,6 +269,17 @@ mod tests {
         ] {
             assert_eq!(is_kept(Path::new(path), &kept), expected, "{path}");
         }
+    }
+
+    #[test]
+    fn dropped_events_report_the_root_for_a_rescan() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let mut handle = handler(dir.path(), Kept::default(), move |paths| tx.send(paths).unwrap_or(())).unwrap();
+
+        handle(Ok(DebouncedEventBatch::Rescan));
+
+        assert_eq!(rx.try_recv(), Ok(vec![dir.path().display().to_string()]));
     }
 
     #[test]
